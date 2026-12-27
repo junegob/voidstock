@@ -1,0 +1,291 @@
+// Game data and prices, shared by everyone. The database keeps the last copy, so that a restart
+// or an outage of another site never leaves the pages empty.
+import { version } from '../../../package.json';
+import { suggestPrice } from '#lib/stock.ts';
+import type { GameData, Offer, Price, RivenWeapon } from '#lib/types.ts';
+import * as c from './compile.ts';
+import { query } from './db.ts';
+import { MarketQueue } from './queue.ts';
+
+const env = process.env;
+const MARKET = env.TEST_ONLY_MARKET_URL ?? 'https://api.warframe.market';
+const ASSETS = env.TEST_ONLY_MARKET_URL ? `${MARKET}/assets/` : 'https://warframe.market/static/assets/';
+const WFCD = env.TEST_ONLY_DATA_URL ?? 'https://raw.githubusercontent.com/WFCD/warframe-items/master/data/json';
+const RECIPES = env.TEST_ONLY_DATA_URL ? `${WFCD}/ExportRecipes.json` : 'https://raw.githubusercontent.com/calamity-inc/warframe-public-export-plus/senpai/ExportRecipes.json';
+const WEEKLY = env.TEST_ONLY_DATA_URL ? `${WFCD}/weekly.json` : 'https://www-static.warframe.com/repos/weeklyRivensPC.json';
+export const USER_AGENT = `Voidstock/${version} (+https://junegob.eu/voidstock; privacy@junegob.eu)`;
+
+const MINUTE = 60_000;
+const DAY = 86_400_000;
+export const FRESH = 10 * MINUTE;
+/** The long list of parts does not need prices to the minute, and asking for all of them that often would be rude. */
+export const FRESH_FOR_LISTS = 6 * 60 * MINUTE;
+
+export const queue = new MarketQueue({
+	userAgent: USER_AGENT, onPause: (reason, ms) => console.error(`Pausing warframe.market for ${Math.round(ms / 1000)} s: ${reason}`),
+	 gapMs: env.TEST_ONLY_MARKET_URL ? 5 : 500, searchGapMs: env.TEST_ONLY_MARKET_URL ? 5 : 10_000
+});
+const market = async <T>(path: string, options = {}): Promise<T> =>
+	queue.get(`${MARKET}${path}`, async (r) => {
+		const body = (await r.json()) as { data: T | null; error: unknown };
+		if (body.data == null) throw new Error('warframe.market sent no data');
+		return body.data;
+	}, options);
+
+const EMPTY: GameData = { primes: [], relics: [], craftables: [], weapons: [], stats: [] };
+let game = EMPTY;
+let gameAt = 0;
+let weekly: { at: number; rows: c.WeeklyRiven[] } = { at: 0, rows: [] };
+let images = new Map<string, string>(); // file name -> path at warframe.market
+const prices = new Map<string, { offers: Offer[]; at: number }>();
+let known = new Set<string>(); // every item that may have a price
+
+export const getGame = () => game;
+export const getGameAge = () => gameAt;
+export const getWeekly = () => weekly;
+
+async function stored<T>(key: string): Promise<{ data: T; at: number } | null> {
+	const [row] = await query<{ data: T; fetched_at: Date }>('SELECT data, fetched_at FROM catalog WHERE key = $1', [key]);
+	return row ? { data: row.data, at: new Date(row.fetched_at).getTime() } : null;
+}
+const store = (key: string, data: unknown) =>
+	query('INSERT INTO catalog (key, data) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET data = excluded.data, fetched_at = now()', [key, JSON.stringify(data)]);
+
+/** The stored copy while it is young enough. If a new one cannot be had, the old one. */
+async function cached<T>(key: string, maxAge: number, load: () => Promise<T>): Promise<T> {
+	const old = await stored<T>(key);
+	if (old && Date.now() - old.at < maxAge) return old.data;
+	try {
+		const fresh = await load();
+		await store(key, fresh);
+		return fresh;
+	} catch (e) {
+		if (!old) throw e;
+		console.error(`Kept the old ${key}:`, (e as Error).message);
+		return old.data;
+	}
+}
+
+function use(data: GameData, items: c.MarketItem[], at: number) {
+	game = data;
+	gameAt = at;
+	images = new Map(items.filter(c.isPrimeSet).flatMap((i) => (i.i18n.en.thumb ? [[i.i18n.en.thumb.split('/').pop()!, i.i18n.en.thumb]] : [])));
+	known = new Set(data.primes.flatMap((p) => [p.id, ...p.parts.map((x) => x.id)]));
+}
+export const isKnownItem = (id: string) => known.has(id);
+const slugs = new Map<string, { slug: string; name: string }>();
+export function itemOf(id: string): { slug: string; name: string } | null {
+	if (!known.has(id)) return null;
+	if (!slugs.has(id)) for (const p of game.primes) {
+		slugs.set(p.id, { slug: p.slug, name: `${p.name} Set` });
+		for (const x of p.parts) slugs.set(x.id, { slug: x.slug, name: x.name });
+	}
+	return slugs.get(id) ?? null;
+}
+
+async function outside(url: string): Promise<Response> {
+	const r = await fetch(url, { headers: { 'user-agent': USER_AGENT }, signal: AbortSignal.timeout(90_000) });
+	if (!r.ok) throw new Error(`${new URL(url).host} answered with ${r.status}`);
+	return r;
+}
+const FILES = ['Warframes', 'Primary', 'Secondary', 'Melee', 'Sentinels', 'SentinelWeapons', 'Archwing', 'Arch-Gun', 'Arch-Melee', 'Pets', 'Misc', 'Resources', 'Gear', 'Fish'];
+
+/** Only slim items are kept, one file after the other, so that memory stays low. */
+async function loadWfcd() {
+	const items: c.WfcdItem[] = [];
+	const names: [string, string][] = [];
+	for (const file of FILES) {
+		for (const i of (await (await outside(`${WFCD}/${file}.json`)).json()) as c.WfcdItem[]) {
+			if (i.name) names.push([i.uniqueName, i.name]);
+			if (!i.masterable && i.criticalChance === undefined) continue;
+			const { uniqueName, name, category, type, masterable, masteryReq, criticalChance, criticalMultiplier, procChance, fireRate, magazineSize, damagePerShot } = i;
+			items.push({ uniqueName, name, category, type, masterable, masteryReq, criticalChance, criticalMultiplier, procChance, fireRate, magazineSize, damagePerShot });
+		}
+	}
+	const relics = c.compileRelics((await (await outside(`${WFCD}/Relics.json`)).json()) as c.WfcdRelic[]);
+	const recipes = Object.values((await (await outside(RECIPES)).json()) as Record<string, c.Recipe>).map(({ resultType, buildPrice, buildTime, ingredients }) => ({ resultType, buildPrice, buildTime, ingredients }));
+	return { items, names, relics, recipes };
+}
+
+/** What each set is made of. That hardly ever changes, so every answer is kept for 90 days. */
+async function loadSets(items: c.MarketItem[]) {
+	const sets = (await stored<Record<string, { at: number; parts: c.SetPart[] }>>('sets'))?.data ?? {};
+	let changed = 0;
+	for (const item of items.filter(c.isPrimeSet)) {
+		if (Date.now() - (sets[item.slug]?.at ?? 0) < 90 * DAY) continue;
+		try {
+			const { items: found } = await market<{ items: { id: string; slug: string; setRoot?: boolean; quantityInSet?: number; ducats?: number; i18n: { en: { name: string } } }[] }>(`/v2/item/${encodeURIComponent(item.slug)}/set`);
+			const parts = found.filter((p) => !p.setRoot).map((p) => ({ id: p.id, slug: p.slug, name: p.i18n.en.name, ducats: p.ducats ?? 0, n: p.quantityInSet ?? 1 }));
+			sets[item.slug] = { at: Date.now(), parts };
+			if (++changed % 25 === 0) await store('sets', sets);
+		} catch (e) {
+			console.error(`No parts for ${item.slug}:`, (e as Error).message);
+			if (queue.pausedUntil) break;
+		}
+	}
+	if (changed) await store('sets', sets);
+	return Object.fromEntries(Object.entries(sets).map(([slug, s]) => [slug, s.parts]));
+}
+
+export async function refreshGame() {
+	const items = await cached('items', DAY, () => market<c.MarketItem[]>('/v2/items').then((all) => all.filter((i) => i.tags.includes('prime')).map(({ id, slug, gameRef, tags, ducats, i18n }) => ({ id, slug, gameRef, tags, ducats, i18n: { en: { name: i18n.en.name, thumb: i18n.en.thumb } } }))));
+	const sets = await loadSets(items);
+	const marketWeapons = await cached('riven-weapons', DAY, () => market<c.MarketWeapon[]>('/v2/riven/weapons'));
+	const marketStats = await cached('riven-stats', DAY, () => market<c.MarketStat[]>('/v2/riven/attributes'));
+	const rows = await cached('weekly-rivens', DAY, async () => c.parseWeekly(await (await outside(WEEKLY)).text()));
+	weekly = { rows, at: (await stored('weekly-rivens'))!.at };
+	const wfcd = await loadWfcd();
+	const official = new Map(rows.flatMap((r) => (r.weapon ? [[r.weapon, r.type] as [string, string]] : [])));
+	const primes = c.compilePrimes(items, sets);
+	const data: GameData = {
+		primes,
+		relics: wfcd.relics,
+		craftables: c.compileCraftables(wfcd.items, wfcd.recipes, new Map(wfcd.names), new Set(primes.map((p) => p.ref))),
+		weapons: c.compileWeapons(marketWeapons, wfcd.items, official),
+		stats: c.compileStats(marketStats)
+	};
+	if (!data.primes.length || !data.relics.length || !data.craftables.length || !data.weapons.length) throw new Error('The new game data is incomplete');
+	await store('game', data);
+	slugs.clear();
+	use(data, items, Date.now());
+	console.log(`Game data: ${data.primes.length} primes, ${data.relics.length} relics, ${data.craftables.length} items, ${data.weapons.length} riven weapons`);
+}
+
+export async function startCatalog() {
+	const saved = await stored<GameData>('game');
+	const items = await stored<c.MarketItem[]>('items');
+	if (saved && items) use(saved.data, items.data, saved.at);
+	const rivens = await stored<c.WeeklyRiven[]>('weekly-rivens');
+	if (rivens) weekly = { rows: rivens.data, at: rivens.at };
+	for (const p of await query<{ item_id: string; offers: Offer[]; fetched_at: Date }>('SELECT item_id, offers, fetched_at FROM prices')) {
+		prices.set(p.item_id, { offers: p.offers, at: new Date(p.fetched_at).getTime() });
+	}
+	let next = 0;
+	let working = false;
+	const tick = async () => {
+		if (working || Date.now() < next) return;
+		working = true;
+		try {
+			if (Date.now() - gameAt > DAY) await refreshGame();
+			await loadPictures();
+			next = Date.now() + (queue.pausedUntil ? 1 : 60) * MINUTE;
+		} catch (e) {
+			console.error('Updating the game data failed:', (e as Error).message);
+			next = Date.now() + (gameAt ? 60 : 1) * MINUTE;
+		} finally {
+			working = false;
+		}
+	};
+	void tick();
+	setInterval(tick, MINUTE).unref();
+	setInterval(() => void refreshOpenSales().catch((e) => console.error('Checking sales failed:', e.message)), 30 * MINUTE).unref();
+}
+
+/** Prices of what is for sale, for people who were here in the last week. */
+async function refreshOpenSales() {
+	const rows = await query<{ item_id: string }>("SELECT DISTINCT s.item_id FROM sales s JOIN accounts a ON a.id = s.account_id WHERE s.trade_id IS NULL AND a.last_seen_at > now() - interval '7 days'");
+	wantPrices(rows.map((r) => r.item_id), 25 * MINUTE);
+}
+
+export function priceOf(id: string): Price | null {
+	const p = prices.get(id);
+	return p ? { suggested: suggestPrice(p.offers), offers: p.offers, at: p.at } : null;
+}
+export const pricesOf = (ids: string[]) => Object.fromEntries(ids.flatMap((id) => { const p = priceOf(id); return p ? [[id, p]] : []; })) as Record<string, Price>;
+
+async function fetchPrice(id: string, urgent: boolean) {
+	const item = itemOf(id);
+	if (!item) return;
+	const { sell } = await market<{ sell: { platinum: number; quantity: number }[] }>(`/v2/orders/item/${encodeURIComponent(item.slug)}/top`, { urgent });
+	const offers = sell.map((o) => ({ platinum: o.platinum, quantity: o.quantity }));
+	prices.set(id, { offers, at: Date.now() });
+	await query('INSERT INTO prices (item_id, offers) VALUES ($1, $2) ON CONFLICT (item_id) DO UPDATE SET offers = excluded.offers, fetched_at = now()', [id, JSON.stringify(offers)]);
+}
+/** Asks for prices older than `maxAge` in the background. Says how many are on the way. */
+export function wantPrices(ids: string[], maxAge: number): number {
+	const old = ids.filter((id) => known.has(id) && Date.now() - (prices.get(id)?.at ?? 0) > maxAge);
+	for (const id of old) fetchPrice(id, false).catch(() => {}); // the stored price and its age stay visible
+	return queue.pausedUntil ? 0 : old.length;
+}
+/** Waits for a price that is at most ten minutes old. If there is none to be had, the last one. */
+export async function freshPrice(id: string): Promise<Price | null> {
+	if (Date.now() - (prices.get(id)?.at ?? 0) > FRESH) await fetchPrice(id, true).catch(() => {});
+	return priceOf(id);
+}
+
+export interface Listing { item: string; name: string; platinum: number; quantity: number }
+const listings = new Map<string, { at: number; list: Listing[] }>();
+/** The offers someone shows publicly at warframe.market. Kept in memory only. */
+export async function publicListings(name: string): Promise<{ at: number; list: Listing[] } | 'missing' | null> {
+	const old = listings.get(name);
+	if (old && Date.now() - old.at < FRESH) return old;
+	try {
+		const orders = await market<{ type: string; platinum: number; quantity: number; itemId: string }[]>(`/v2/orders/user/${encodeURIComponent(name)}`, { urgent: true });
+		const list = orders.filter((o) => o.type === 'sell').flatMap((o) => { const i = itemOf(o.itemId); return i ? [{ item: o.itemId, name: i.name, platinum: o.platinum, quantity: o.quantity }] : []; });
+		if (listings.size > 500) listings.clear();
+		listings.set(name, { at: Date.now(), list });
+		return listings.get(name)!;
+	} catch (e) {
+		return (e as { status?: number }).status === 404 ? 'missing' : (old ?? null);
+	}
+}
+
+export interface RivenEstimate { asking: { low: number; middle: number; count: number; at: number } | null; problem: string | null; trades: { median: number; min: number; max: number; rerolled: boolean; at: number } | null }
+const searches = new Map<string, { at: number; asking: number[] }>();
+/**
+ * Asking prices come from the old v1 search, which the documentation does not describe: v2 has none.
+ * Trade prices are Digital Extremes' own weekly numbers, for the weapon as a whole.
+ */
+export async function estimateRiven(weapon: RivenWeapon, buffs: string[], rolls: number): Promise<RivenEstimate> {
+	const row = weekly.rows.find((r) => r.weapon === weapon.name.toUpperCase() && r.rerolled === rolls > 0);
+	const trades = row ? { median: row.median, min: row.min, max: row.max, rerolled: row.rerolled, at: weekly.at } : null;
+	const url = `${MARKET}/v1/auctions/search?${new URLSearchParams({ type: 'riven', weapon_url_name: weapon.slug, positive_stats: [...buffs].sort().join(','), buyout_policy: 'direct', sort_by: 'price_asc' })}`;
+	let found = searches.get(url);
+	let problem: string | null = null;
+	if (!found || Date.now() - found.at > 60 * MINUTE) {
+		try {
+			const asking = await queue.get(url, async (r) => {
+				const body = (await r.json()) as { payload?: { auctions?: { buyout_price: number | null; visible: boolean; closed: boolean }[] } };
+				if (!Array.isArray(body.payload?.auctions)) throw new Error('unknown answer');
+				return body.payload.auctions.flatMap((a) => (a.visible && !a.closed && a.buyout_price ? [a.buyout_price] : [])).sort((a, b) => a - b);
+			}, { search: true, urgent: true });
+			if (searches.size > 500) searches.clear();
+			searches.set(url, (found = { at: Date.now(), asking }));
+		} catch {
+			problem = 'Asking prices are not available right now.';
+		}
+	}
+	if (!found) return { asking: null, problem, trades };
+	// The cheaper half is what a buyer looks at. Dream prices at the end say nothing.
+	const cheap = found.asking.slice(0, Math.max(3, Math.ceil(found.asking.length / 2)));
+	if (found.asking.length < 3) return { asking: null, problem: 'Fewer than three similar rivens are listed, too few for an estimate.', trades };
+	return { asking: { low: cheap[0], middle: cheap[Math.floor(cheap.length / 2)], count: found.asking.length, at: found.at }, problem, trades };
+}
+
+interface Picture { type: string; bytes: Uint8Array }
+/** A small picture of a prime set, fetched once and then kept. Browsers and Cloudflare keep it for a year. */
+export async function picture(file: string): Promise<Picture | null> {
+	const path = images.get(file);
+	if (!path) return null;
+	const [have] = await query<Picture>('SELECT type, bytes FROM pictures WHERE file = $1', [file]);
+	if (have) return have;
+	const fresh = await queue.get(ASSETS + path, async (r) => {
+		const type = r.headers.get('content-type')?.split(';')[0] ?? '';
+		const bytes = Buffer.from(await r.arrayBuffer());
+		if (!['image/png', 'image/webp', 'image/jpeg'].includes(type) || bytes.length > 200_000) throw new Error('not a small picture');
+		return { type, bytes };
+	});
+	await query('INSERT INTO pictures (file, type, bytes) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [file, fresh.type, fresh.bytes]);
+	return fresh;
+}
+/** One after the other, so that prices people are waiting for get their turn in between. */
+async function loadPictures() {
+	const have = new Set((await query<{ file: string }>('SELECT file FROM pictures')).map((p) => p.file));
+	for (const file of images.keys()) {
+		if (have.has(file)) continue;
+		if (queue.pausedUntil) return;
+		await picture(file).catch((e) => console.error(`No picture ${file}:`, e.message));
+	}
+	const old = [...have].filter((f) => !images.has(f));
+	if (old.length) await query('DELETE FROM pictures WHERE file = ANY($1)', [old]);
+}

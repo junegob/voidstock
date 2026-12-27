@@ -1,0 +1,18 @@
+import { getGame, priceOf } from '#lib/server/catalog.ts';
+import { needAccount } from '#lib/server/guard.ts';
+import { getStock } from '#lib/server/overview.ts';
+import { availableCopies, copiesOnSale, protectedCopies } from '#lib/stock.ts';
+import type { PageServerLoad } from './$types';
+
+export const load = (async ({ locals, url }) => {
+	const account = needAccount(locals, url);
+	const { rows, sales, settings, owned, progress } = await getStock(account);
+	const primes = getGame().primes;
+	const free = availableCopies(owned, copiesOnSale(sales, primes), protectedCopies(primes, owned, progress));
+	// Whole sets that are free are often worth more than their parts.
+	const sets = primes.flatMap((p) => {
+		const n = Math.min(...p.parts.map((x) => Math.floor((free[x.id] ?? 0) / x.n)));
+		return n > 0 ? [{ id: p.id, slug: p.slug, name: `${p.name} Set`, image: p.image, free: n, price: priceOf(p.id) }] : [];
+	});
+	return { rows, sales, sets, threshold: settings.threshold, marketName: settings.marketName };
+}) satisfies PageServerLoad;

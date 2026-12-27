@@ -1,0 +1,29 @@
+import { advise, availableCopies, beatenBy, copiesOnSale, protectedCopies } from '#lib/stock.ts';
+import type { Price } from '#lib/types.ts';
+import { getGame, pricesOf } from './catalog.ts';
+import { getParts, getProgress, getSales, getSettings, nameIn } from './store.ts';
+
+export interface StockRow { id: string; slug: string; name: string; image: string | null; ducats: number; owned: number; onSale: number; kept: number; free: number; price: Price | null; advice: 'sell' | 'ducats' | 'unknown' }
+
+/** What someone has, what of it is free, and what to do with that. */
+export async function getStock(account: string) {
+	const game = getGame();
+	const [owned, progress, sales, settings] = await Promise.all([getParts(account), getProgress(account), getSales(account), getSettings(account)]);
+	const onSale = copiesOnSale(sales, game.primes);
+	const kept = protectedCopies(game.primes, owned, progress);
+	const free = availableCopies(owned, onSale, kept);
+	const prices = pricesOf([...Object.keys(owned), ...sales.map((s) => s.item)]);
+	const seen = new Set<string>();
+	const rows: StockRow[] = [];
+	for (const prime of game.primes) for (const part of prime.parts) {
+		if (!owned[part.id] || seen.has(part.id)) continue;
+		seen.add(part.id);
+		const price = prices[part.id] ?? null;
+		rows.push({ id: part.id, slug: part.slug, name: part.name, image: prime.image, ducats: part.ducats, owned: owned[part.id], onSale: onSale[part.id] ?? 0, kept: kept[part.id] ?? 0, free: free[part.id], price, advice: advise(price?.suggested, settings.threshold) });
+	}
+	const slugs = new Map(game.primes.flatMap((p) => [[p.id, p.slug] as const, ...p.parts.map((x) => [x.id, x.slug] as const)]));
+	return {
+		owned, progress, settings, rows,
+		sales: sales.filter((s) => slugs.has(s.item)).map((s) => ({ ...s, slug: slugs.get(s.item)!, name: nameIn(game, s.item), market: prices[s.item] ?? null, better: beatenBy(s.price, prices[s.item]?.suggested) }))
+	};
+}

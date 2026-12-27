@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest';
+import { advise, availableCopies, beatenBy, completion, copiesOnSale, protectedCopies, suggestPrice } from '../src/lib/stock.ts';
+import type { Prime } from '../src/lib/types.ts';
+
+const part = (id: string, n = 1, ducats = 45) => ({ id, slug: id, name: id, short: id, ducats, n });
+const prime = (id: string, parts: Prime['parts']): Prime => ({ id: `${id}-set`, slug: id, ref: `/ref/${id}`, name: id, image: null, kind: 'Melee', parts });
+// Two blades per set, like Fang Prime.
+const fang = prime('fang', [part('fang-bp'), part('fang-blade', 2)]);
+const lex = prime('lex', [part('lex-bp'), part('lex-barrel')]);
+const all = [fang, lex];
+const free = (owned: Record<string, number>, progress = {}, sales: { item: string; quantity: number }[] = []) =>
+	availableCopies(owned, copiesOnSale(sales, all), protectedCopies(all, owned, progress));
+
+describe('protection', () => {
+	it('keeps one full set, with the quantity each part needs', () => {
+		expect(protectedCopies(all, { 'fang-bp': 3, 'fang-blade': 5 }, {})).toEqual({ 'fang-bp': 1, 'fang-blade': 2 });
+		expect(free({ 'fang-bp': 3, 'fang-blade': 5 })).toEqual({ 'fang-bp': 2, 'fang-blade': 3 });
+	});
+	it('keeps parts of an incomplete set too, and never more than there are', () => {
+		expect(protectedCopies(all, { 'fang-blade': 1 }, {})).toEqual({ 'fang-blade': 1 });
+	});
+	it('ends when it is crafted, even if not mastered', () => {
+		expect(free({ 'fang-blade': 2 }, { '/ref/fang': { crafted: true, mastered: false } })).toEqual({ 'fang-blade': 2 });
+	});
+	it('treats mastered as crafted', () => {
+		expect(free({ 'fang-blade': 2 }, { '/ref/fang': { crafted: false, mastered: true } })).toEqual({ 'fang-blade': 2 });
+	});
+	it('releases only the prime that was crafted', () => {
+		expect(free({ 'fang-bp': 1, 'lex-bp': 1 }, { '/ref/fang': { crafted: true } })).toEqual({ 'fang-bp': 1, 'lex-bp': 0 });
+	});
+	it('adds up when two sets need the same part', () => {
+		const pair = prime('pair', [part('lex-barrel', 2)]);
+		expect(protectedCopies([lex, pair], { 'lex-barrel': 5 }, {})).toEqual({ 'lex-barrel': 3 });
+	});
+});
+
+describe('ducat availability', () => {
+	it('is owned minus for sale minus protected', () => {
+		expect(free({ 'fang-blade': 7 }, {}, [{ item: 'fang-blade', quantity: 3 }])).toEqual({ 'fang-blade': 2 });
+	});
+	it('counts a set for sale as its parts', () => {
+		expect(free({ 'fang-bp': 3, 'fang-blade': 6 }, {}, [{ item: 'fang-set', quantity: 1 }])).toEqual({ 'fang-bp': 1, 'fang-blade': 2 });
+	});
+	it('never goes below zero', () => {
+		expect(free({ 'fang-blade': 2 }, {}, [{ item: 'fang-blade', quantity: 2 }])).toEqual({ 'fang-blade': 0 });
+	});
+});
+
+describe('set completion', () => {
+	it('needs the full quantity of each part', () => {
+		expect(completion(fang, { 'fang-bp': 2, 'fang-blade': 3 })).toMatchObject({ sets: 1, have: 3, need: 3, missing: [] });
+		const c = completion(fang, { 'fang-bp': 1, 'fang-blade': 1 });
+		expect(c).toMatchObject({ sets: 0, have: 2, need: 3 });
+		expect(c.missing).toEqual([{ ...part('fang-blade', 2), n: 1 }]);
+	});
+	it('is empty without parts', () => expect(completion(fang, {})).toMatchObject({ sets: 0, have: 0 }));
+});
+
+describe('prices', () => {
+	const offers = (...p: number[]) => p.map((platinum) => ({ platinum, quantity: 1 }));
+	it('suggests the lowest one, but skips a single extreme one', () => {
+		expect(suggestPrice(offers(12, 10, 15))).toBe(10);
+		expect(suggestPrice(offers(1, 30, 31, 32))).toBe(30);
+		expect(suggestPrice(offers(1, 30))).toBe(1); // too few to tell
+		expect(suggestPrice(offers(1, 1, 30))).toBe(1);
+		expect(suggestPrice([])).toBeNull();
+	});
+	it('says ducats below the limit, selling from it on, and nothing without a price', () => {
+		expect([4, 5, 6, null].map((p) => advise(p, 5))).toEqual(['ducats', 'sell', 'sell', 'unknown']);
+	});
+	it('proposes a new price only when someone is cheaper', () => {
+		expect([beatenBy(20, 18), beatenBy(20, 20), beatenBy(20, 25), beatenBy(20, null)]).toEqual([18, null, null, null]);
+	});
+});

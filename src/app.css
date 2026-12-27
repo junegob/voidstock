@@ -1,0 +1,50 @@
+/* Only what Raid Planner adds to June's formal style, which is in lib/formal and stays unedited. */
+input:not([type='checkbox'], [type='radio'], [type='hidden']), select, textarea { width: 100%; }
+input[type='file'] { padding: 5px; }
+input::file-selector-button { font: inherit; padding: 3px 10px; margin-right: 10px; color: var(--text); background: var(--raised); border: 0; border-radius: 6px; }
+
+label { display: grid; align-content: start; gap: 4px; font-weight: 600; font-size: 14px; }
+label > input, label > select, label > textarea { font-weight: 400; }
+label > span { font-weight: 400; color: var(--muted); font-size: 13px; }
+.check { display: flex; align-items: center; gap: 8px; font-weight: 400; }
+.inline { display: flex; align-items: center; gap: 8px; }
+.inline select { width: auto; }
+
+.form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; align-items: end; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+/* An empty message area should not leave a gap. It stays in the page so screen readers announce it. */
+.form > [aria-live]:not(:has(*)) { position: absolute; }
+.narrow { width: 100%; max-width: 560px; }
+.back { display: inline-block; margin-bottom: 6px; color: var(--muted); text-decoration: none; font-size: 14px; }
+.back:hover { color: var(--text); }
+
+/* One list and one detail panel. On a phone the open detail takes the place of the list. */
+.head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 16px; }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 420px); gap: 20px; align-items: start; }
+.split.single { grid-template-columns: minmax(0, 1fr); }
+.split > .detail { position: sticky; top: 20px; display: grid; gap: 16px; max-height: calc(100dvh - 40px); overflow-y: auto; }
+.rows { display: grid; }
+.rows > li { border-top: 1px solid var(--line); }
+.rows > li:first-child { border-top: 0; }
+.line { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 10px; }
+a.line, button.line { width: 100%; justify-content: flex-start; background: none; border: 0; border-radius: 8px; color: inherit; text-align: left; text-decoration: none; font-weight: 400; white-space: normal; }
+a.line:hover, button.line:hover { background: var(--raised); }
+.line[aria-current='true'] { background: var(--tint); }
+.grow { flex: 1; min-width: 0; }
+.grow > strong { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.small { color: var(--muted); font-size: 13px; }
+.number { text-align: right; white-space: nowrap; }
+.number > strong { display: block; font-weight: 650; }
+.badge { padding: 1px 8px; border-radius: 6px; background: var(--raised); color: var(--muted); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.badge.accent { background: var(--tint); color: var(--accent); }
+.badge.warn { color: var(--warn); }
+.empty { padding: 28px 16px; text-align: center; color: var(--muted); }
+.stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.only-phone { display: none; }
+@media (max-width: 1000px) {
+	.split { grid-template-columns: minmax(0, 1fr); }
+	.split.open > :not(.detail) { display: none; }
+	.split > .detail { position: static; max-height: none; }
+	.only-phone { display: inline-flex; }
+}
