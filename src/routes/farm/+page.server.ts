@@ -1,13 +1,17 @@
-import { completion } from '#lib/stock.ts';
+import { easyMastery } from '#lib/mastery.ts';
+import { completion, copiesOnSale } from '#lib/stock.ts';
 import { getGame } from '#lib/server/catalog.ts';
 import { needAccount } from '#lib/server/guard.ts';
-import { getParts, getProgress, getRelics, getResources } from '#lib/server/store.ts';
+import { getParts, getProgress, getRelics, getResources, getSales } from '#lib/server/store.ts';
 import type { PageServerLoad } from './$types';
 
 export const load = (async ({ locals, url }) => {
 	const account = needAccount(locals, url);
-	const { primes, relics, craftables } = getGame();
-	const [owned, progress, mine, resources] = await Promise.all([getParts(account), getProgress(account), getRelics(account), getResources(account)]);
+	const game = getGame();
+	const { primes, relics, craftables } = game;
+	const [owned, progress, mine, resources, sales] = await Promise.all([getParts(account), getProgress(account), getRelics(account), getResources(account), getSales(account)]);
+	const onSale = copiesOnSale(sales, primes);
+	const free = Object.fromEntries(Object.entries(owned).map(([id, n]) => [id, Math.max(0, n - (onSale[id] ?? 0))]));
 	const goals = craftables.filter((c) => progress[c.ref]?.goal);
 	const byRef = new Map(primes.map((p) => [p.ref, p]));
 
@@ -43,6 +47,7 @@ export const load = (async ({ locals, url }) => {
 			.sort((a, b) => b.owned - a.owned || Number(a.vaulted) - Number(b.vaulted) || b.gives.length - a.gives.length),
 		needs: [...needs.values()].sort((a, b) => a.name.localeCompare(b.name)),
 		credits, resources,
+		easy: easyMastery(game, free, mine, resources, progress),
 		mastery: [...kinds].map(([kind, k]) => ({ kind, ...k })).sort((a, b) => b.all - a.all)
 	};
 }) satisfies PageServerLoad;

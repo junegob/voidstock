@@ -94,17 +94,20 @@ const FILES = ['Warframes', 'Primary', 'Secondary', 'Melee', 'Sentinels', 'Senti
 async function loadWfcd() {
 	const items: c.WfcdItem[] = [];
 	const names: [string, string][] = [];
+	const where: Record<string, string> = {};
 	for (const file of FILES) {
 		for (const i of (await (await outside(`${WFCD}/${file}.json`)).json()) as c.WfcdItem[]) {
 			if (i.name) names.push([i.uniqueName, i.name]);
+			const place = file === 'Resources' || file === 'Misc' ? c.placeIn(i.description) : null;
+			if (place) where[i.uniqueName] = place;
 			if (!i.masterable && i.criticalChance === undefined) continue;
-			const { uniqueName, name, category, type, masterable, masteryReq, criticalChance, criticalMultiplier, procChance, fireRate, magazineSize, damagePerShot } = i;
-			items.push({ uniqueName, name, category, type, masterable, masteryReq, criticalChance, criticalMultiplier, procChance, fireRate, magazineSize, damagePerShot });
+			const { uniqueName, name, category, type, masterable, masteryReq, bpCost, criticalChance, criticalMultiplier, procChance, fireRate, magazineSize, damagePerShot } = i;
+			items.push({ uniqueName, name, category, type, masterable, masteryReq, bpCost, criticalChance, criticalMultiplier, procChance, fireRate, magazineSize, damagePerShot });
 		}
 	}
 	const relics = c.compileRelics((await (await outside(`${WFCD}/Relics.json`)).json()) as c.WfcdRelic[]);
 	const recipes = Object.values((await (await outside(RECIPES)).json()) as Record<string, c.Recipe>).map(({ resultType, buildPrice, buildTime, ingredients }) => ({ resultType, buildPrice, buildTime, ingredients }));
-	return { items, names, relics, recipes };
+	return { items, names, where, relics, recipes };
 }
 
 /** What each set is made of. That hardly ever changes, so every answer is kept for 90 days. */
@@ -138,6 +141,7 @@ export async function refreshGame() {
 	const official = new Map(rows.flatMap((r) => (r.weapon ? [[r.weapon, r.type] as [string, string]] : [])));
 	const primes = c.compilePrimes(items, sets);
 	const data: GameData = {
+		where: wfcd.where,
 		primes,
 		relics: wfcd.relics,
 		craftables: c.compileCraftables(wfcd.items, wfcd.recipes, new Map(wfcd.names), new Set(primes.map((p) => p.ref))),
@@ -166,12 +170,12 @@ export async function startCatalog() {
 		if (working || Date.now() < next) return;
 		working = true;
 		try {
-			if (Date.now() - gameAt > DAY) await refreshGame();
+			if (Date.now() - gameAt > DAY || !game.where) await refreshGame();
 			await loadPictures();
 			next = Date.now() + (queue.pausedUntil ? 1 : 60) * MINUTE;
 		} catch (e) {
 			console.error('Updating the game data failed:', (e as Error).message);
-			next = Date.now() + (gameAt ? 60 : 1) * MINUTE;
+			next = Date.now() + (game.where ? 60 : 1) * MINUTE;
 		} finally {
 			working = false;
 		}

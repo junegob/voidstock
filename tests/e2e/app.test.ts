@@ -186,6 +186,27 @@ test('goals show missing parts, relics and resources', async ({ page }, info) =>
 	await noSideScroll(page);
 });
 
+test('easy mastery points come from the inventory', async ({ page }, info) => {
+	await logIn(page, me(info));
+	await tap(page, 'Fang Prime Blade').click();
+	await page.getByRole('button', { name: 'Already crafted: Lex Prime' }).click();
+	await page.getByRole('button', { name: 'Add a full set of Soma Prime' }).click();
+	await saved(page);
+	await page.goto(`${BASE}/farm`);
+	await page.getByRole('button', { name: 'Mastery', exact: true }).click();
+	const group = (title: string) => page.locator('section', { has: page.getByRole('heading', { name: title, exact: true }) });
+	await expect(group('Craft now')).toContainText('Soma Prime');
+	await expect(group('Within reach')).toContainText('Fang Prime');
+	await expect(group('Within reach')).toContainText('or 20 p'); // one more blade
+	await expect(group('Simple blueprints')).toContainText('credits');
+	await noSideScroll(page);
+	await group('Level up').getByRole('button', { name: 'Lex Prime is mastered' }).click();
+	await expect(group('Level up')).toHaveCount(0);
+	await group('Craft now').getByRole('button', { name: 'Make Soma Prime a goal' }).click();
+	await page.getByRole('button', { name: 'Goals', exact: true }).click();
+	await expect(page.getByText('Soma Prime', { exact: true })).toBeVisible();
+});
+
 test('settings, listings, export and deletion', async ({ page }, info) => {
 	await logIn(page, me(info));
 	await tap(page, 'Fang Prime Blade').click();

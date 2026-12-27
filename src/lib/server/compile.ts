@@ -7,7 +7,7 @@ export interface MarketWeapon { slug: string; gameRef: string; group: string; ri
 export interface MarketStat { slug: string; exclusiveTo?: string[]; positiveOnly?: boolean; negativeOnly?: boolean; i18n: { en: { name: string } } }
 /** What is used of WFCD/warframe-items. */
 export interface WfcdItem {
-	uniqueName: string; name?: string; category?: string; type?: string; masterable?: boolean; masteryReq?: number; productCategory?: string;
+	uniqueName: string; name?: string; category?: string; type?: string; masterable?: boolean; masteryReq?: number; bpCost?: number; description?: string; productCategory?: string;
 	criticalChance?: number; criticalMultiplier?: number; procChance?: number; fireRate?: number; magazineSize?: number; damagePerShot?: number[]; totalDamage?: number;
 }
 export interface WfcdRelic { uniqueName: string; name: string; locations?: { location: string; chance: number }[]; rewards: { chance: number; item: { warframeMarket?: { id: string } } }[] }
@@ -51,6 +51,13 @@ export function compileRelics(relics: WfcdRelic[]): Relic[] {
 /** "/Lotus/.../OrokinCell" -> "Orokin Cell", for the few things without a name in the lists. */
 const readable = (ref: string) => ref.split('/').pop()!.replace(/([a-z])([A-Z0-9])/g, '$1 $2');
 
+/** Resources that ordinary missions give. Clan research, Forma, Nitain and open world materials take more effort. */
+const COMMON = new Set(['Salvage', 'AlloyPlate', 'Ferrite', 'PolymerBundle', 'Plastids', 'Rubedo', 'Nanospores', 'Circuits', 'Morphic', 'Gallium', 'Cryotic', 'OxiumAlloy', 'Neurode', 'NeuralSensor', 'OrokinCell', 'ControlModule'].map((n) => `/Lotus/Types/Items/MiscItems/${n}`));
+/** 200 points per rank for what fights beside or carries you, 100 for weapons. */
+const pointsFor = (i: WfcdItem) => (['Warframes', 'Sentinels', 'Pets', 'Archwing'].includes(i.category ?? '') || i.type === 'K-Drive Component' ? 6000 : 3000);
+/** "... Location: Mars, Phobos and Europa." -> "Mars, Phobos and Europa" */
+export const placeIn = (description?: string) => /Location:\s*(?:Obtained by )?([^\n]+?)\.?\s*$/.exec(description ?? '')?.[1] ?? null;
+
 export function compileCraftables(items: WfcdItem[], recipes: Recipe[], names: Map<string, string>, primeRefs: Set<string>): Craftable[] {
 	const byResult = new Map(recipes.map((r) => [r.resultType, r]));
 	const result = new Map<string, Craftable>();
@@ -77,7 +84,10 @@ export function compileCraftables(items: WfcdItem[], recipes: Recipe[], names: M
 		);
 		result.set(item.uniqueName, {
 			ref: item.uniqueName, name: item.name, kind: item.category ?? 'Other', mr: item.masteryReq ?? 0,
-			credits, hours: Math.round(seconds / 3600), needs: list.sort((a, b) => a.name.localeCompare(b.name))
+			credits, hours: Math.round(seconds / 3600), needs: list.sort((a, b) => a.name.localeCompare(b.name)),
+			points: pointsFor(item),
+			// The main blueprint of a warframe costs credits too, but its parts come from bosses.
+			...(item.bpCost && item.category !== 'Warframes' && list.length && !primeRefs.has(item.uniqueName) && list.every((n) => COMMON.has(n.ref)) && { blueprint: item.bpCost })
 		});
 	}
 	return [...result.values()].sort((a, b) => a.name.localeCompare(b.name));

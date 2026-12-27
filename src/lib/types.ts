@@ -3,12 +3,15 @@ export interface PrimePart { id: string; slug: string; name: string; short: stri
 export interface Prime { id: string; slug: string; ref: string; name: string; image: string | null; kind: string; parts: PrimePart[] }
 export interface Relic { name: string; vaulted: boolean; rewards: { id: string; chance: number }[]; places: { where: string; chance: number }[] }
 export interface Need { ref: string; name: string; n: number }
-export interface Craftable { ref: string; name: string; kind: string; mr: number; credits: number; hours: number; needs: Need[] }
+export interface Craftable { ref: string; name: string; kind: string; mr: number; credits: number; hours: number; needs: Need[];
+	/** Mastery points for reaching rank 30. */ points?: number;
+	/** What the blueprint costs in credits, only for weapons made of common resources. */ blueprint?: number }
 export type RivenClass = 'rifle' | 'shotgun' | 'pistol' | 'archgun' | 'melee';
 export interface WeaponStats { name: string; crit: number; critDamage: number; status: number; rate: number; magazine: number; slash: number }
 export interface RivenWeapon { slug: string; name: string; cls: RivenClass; best: WeaponStats | null }
 export interface RivenStat { slug: string; name: string; only: string[] | null; positiveOnly: boolean; negativeOnly: boolean }
-export interface GameData { primes: Prime[]; relics: Relic[]; craftables: Craftable[]; weapons: RivenWeapon[]; stats: RivenStat[] }
+/** `where` says where resources are found. It is missing in data stored by versions before 0.2. */
+export interface GameData { where?: Record<string, string>; primes: Prime[]; relics: Relic[]; craftables: Craftable[]; weapons: RivenWeapon[]; stats: RivenStat[] }
 
 /** One cheap online offer. */
 export interface Offer { platinum: number; quantity: number }
