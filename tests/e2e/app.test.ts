@@ -162,7 +162,8 @@ test('a riven gets grades, advice and an honest price', async ({ page }, info) =
 	await expect(page.getByText('Not possible here')).toBeVisible();
 	await page.getByRole('button', { name: 'Estimate the price' }).click();
 	await expect(page.getByText('Based on asking prices')).toBeVisible();
-	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	// Reloading too early would cancel the request.
+	await Promise.all([page.waitForResponse('**/api/riven'), page.getByRole('button', { name: 'Save', exact: true }).click()]);
 	await page.reload();
 	await expect(page.getByRole('button', { name: /^Soma/ })).toBeVisible();
 	await noSideScroll(page);

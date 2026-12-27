@@ -47,7 +47,7 @@
 	function source(m: MissingPart) {
 		const price = prices[m.id]?.suggested;
 		const from = m.mine.length ? `in your ${m.mine.map((r) => `${r.name} (${r.owned})`).join(', ')}` : m.farm ? `${m.farm.relic}, from ${m.farm.where}` : 'only in vaulted relics';
-		return from + (price ? `, or ${price * m.n} p` : '');
+		return from + (price ? `, or ${price * m.n}\u00a0p` : '');
 	}
 	async function mastered(ref: string) {
 		saver.set('progress', ref, { goal: false, ...data.progress[ref], crafted: true, mastered: true });
