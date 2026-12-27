@@ -17,6 +17,8 @@ export const USER_AGENT = `Voidstock/${version} (+https://junegob.eu/voidstock; 
 
 const MINUTE = 60_000;
 const DAY = 86_400_000;
+/** Raise this when compile.ts changes, so that stored game data is replaced right after an update. */
+const GAME_SHAPE = 2;
 export const FRESH = 10 * MINUTE;
 /** The long list of parts does not need prices to the minute, and asking for all of them that often would be rude. */
 export const FRESH_FOR_LISTS = 6 * 60 * MINUTE;
@@ -101,8 +103,8 @@ async function loadWfcd() {
 			const place = file === 'Resources' || file === 'Misc' ? c.placeIn(i.description) : null;
 			if (place) where[i.uniqueName] = place;
 			if (!i.masterable && i.criticalChance === undefined) continue;
-			const { uniqueName, name, category, type, masterable, masteryReq, bpCost, criticalChance, criticalMultiplier, procChance, fireRate, magazineSize, damagePerShot } = i;
-			items.push({ uniqueName, name, category, type, masterable, masteryReq, bpCost, criticalChance, criticalMultiplier, procChance, fireRate, magazineSize, damagePerShot });
+			const { uniqueName, name, category, type, productCategory, masterable, masteryReq, bpCost, criticalChance, criticalMultiplier, procChance, fireRate, magazineSize, damagePerShot } = i;
+			items.push({ uniqueName, name, category, type, productCategory, masterable, masteryReq, bpCost, criticalChance, criticalMultiplier, procChance, fireRate, magazineSize, damagePerShot });
 		}
 	}
 	const relics = c.compileRelics((await (await outside(`${WFCD}/Relics.json`)).json()) as c.WfcdRelic[]);
@@ -141,6 +143,7 @@ export async function refreshGame() {
 	const official = new Map(rows.flatMap((r) => (r.weapon ? [[r.weapon, r.type] as [string, string]] : [])));
 	const primes = c.compilePrimes(items, sets);
 	const data: GameData = {
+		shape: GAME_SHAPE,
 		where: wfcd.where,
 		primes,
 		relics: wfcd.relics,
@@ -170,12 +173,12 @@ export async function startCatalog() {
 		if (working || Date.now() < next) return;
 		working = true;
 		try {
-			if (Date.now() - gameAt > DAY || !game.where) await refreshGame();
+			if (Date.now() - gameAt > DAY || game.shape !== GAME_SHAPE) await refreshGame();
 			await loadPictures();
 			next = Date.now() + (queue.pausedUntil ? 1 : 60) * MINUTE;
 		} catch (e) {
 			console.error('Updating the game data failed:', (e as Error).message);
-			next = Date.now() + (game.where ? 60 : 1) * MINUTE;
+			next = Date.now() + (game.shape === GAME_SHAPE ? 60 : 1) * MINUTE;
 		} finally {
 			working = false;
 		}

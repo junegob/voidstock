@@ -53,6 +53,18 @@ const readable = (ref: string) => ref.split('/').pop()!.replace(/([a-z])([A-Z0-9
 
 /** Resources that ordinary missions give. Clan research, Forma, Nitain and open world materials take more effort. */
 const COMMON = new Set(['Salvage', 'AlloyPlate', 'Ferrite', 'PolymerBundle', 'Plastids', 'Rubedo', 'Nanospores', 'Circuits', 'Morphic', 'Gallium', 'Cryotic', 'OxiumAlloy', 'Neurode', 'NeuralSensor', 'OrokinCell', 'ControlModule'].map((n) => `/Lotus/Types/Items/MiscItems/${n}`));
+const BY_TYPE: Record<string, string> = { Necramech: 'Archwings and Necramechs', 'Kitgun Component': 'Kitguns', 'Zaw Component': 'Zaws', 'K-Drive Component': 'K-Drives' };
+const BY_CATEGORY: Record<string, string> = { Archwing: 'Archwings and Necramechs', 'Arch-Gun': 'Archguns', 'Arch-Melee': 'Archmelee' };
+const PETS: [RegExp, string][] = [[/ Kavat$/, 'Kavats'], [/ (Moa|Hound)$/i, 'MOAs and Hounds'], [/ (Predasite|Vulpaphyla)$/, 'Predasites and Vulpaphylas'], [/./, 'Kubrows']];
+/** One of SECTIONS in mastery.ts. */
+export function sectionOf(i: WfcdItem): string {
+	if (i.productCategory === 'OperatorAmps') return 'Amps';
+	// The dataset calls these primary weapons.
+	if (i.productCategory === 'SentinelWeapons') return 'Companion weapons';
+	if (i.category === 'Pets') return PETS.find(([name]) => name.test(i.name ?? ''))![1];
+	return BY_TYPE[i.type ?? ''] ?? BY_CATEGORY[i.category ?? ''] ?? i.category ?? 'Other';
+}
+const feedsHelminth = (i: WfcdItem) => i.category === 'Warframes' && i.type !== 'Necramech' && !/ (Prime|Umbra)$/.test(i.name ?? '');
 /** 200 points per rank for what fights beside or carries you, 100 for weapons. */
 const pointsFor = (i: WfcdItem) => (['Warframes', 'Sentinels', 'Pets', 'Archwing'].includes(i.category ?? '') || i.type === 'K-Drive Component' ? 6000 : 3000);
 /** "... Location: Mars, Phobos and Europa." -> "Mars, Phobos and Europa" */
@@ -63,6 +75,8 @@ export function compileCraftables(items: WfcdItem[], recipes: Recipe[], names: M
 	const result = new Map<string, Craftable>();
 	for (const item of items) {
 		if (!item.name || (!item.masterable && !primeRefs.has(item.uniqueName))) continue;
+		// Orion comes with Sirius: the game lists both, but only one is built and gives mastery.
+		if (item.productCategory === 'SpecialItems') continue;
 		const needs = new Map<string, number>();
 		let credits = 0;
 		let seconds = 0;
@@ -83,9 +97,10 @@ export function compileCraftables(items: WfcdItem[], recipes: Recipe[], names: M
 			ref.startsWith('/Lotus/Types/Recipes/') && primeRefs.has(item.uniqueName) ? [] : [{ ref, name: names.get(ref) ?? readable(ref), n }]
 		);
 		result.set(item.uniqueName, {
-			ref: item.uniqueName, name: item.name, kind: item.category ?? 'Other', mr: item.masteryReq ?? 0,
+			ref: item.uniqueName, name: item.name, kind: sectionOf(item), mr: item.masteryReq ?? 0,
 			credits, hours: Math.round(seconds / 3600), needs: list.sort((a, b) => a.name.localeCompare(b.name)),
 			points: pointsFor(item),
+			...(feedsHelminth(item) && { helminth: true }),
 			// The main blueprint of a warframe costs credits too, but its parts come from bosses.
 			...(item.bpCost && item.category !== 'Warframes' && list.length && !primeRefs.has(item.uniqueName) && list.every((n) => COMMON.has(n.ref)) && { blueprint: item.bpCost })
 		});

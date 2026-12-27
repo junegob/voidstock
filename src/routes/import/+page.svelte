@@ -7,6 +7,7 @@
 	import IconButton from '#lib/components/IconButton.svelte';
 	import NoData from '#lib/components/NoData.svelte';
 	import Picture from '#lib/components/Picture.svelte';
+	import { bySection } from '#lib/mastery.ts';
 	import { completion, type Counts, type ProgressMap } from '#lib/stock.ts';
 	import type { Prime } from '#lib/types.ts';
 	let { data } = $props();
@@ -16,7 +17,7 @@
 	const relics = $state<Counts>(untrack(() => ({ ...data.relics })));
 	const progress = $state<ProgressMap>(untrack(() => structuredClone($state.snapshot(data.progress))));
 	const saver = new Saver();
-	const STEPS = [['parts', 'Parts'], ['mastery', 'Mastered'], ['relics', 'Relics']] as const;
+	const STEPS = [['parts', 'Parts'], ['mastery', 'Mastered'], ['helminth', 'Helminth'], ['relics', 'Relics']] as const;
 	let step = $state<(typeof STEPS)[number][0]>('parts');
 	let search = $state('');
 	let field = $state<HTMLInputElement>();
@@ -26,7 +27,7 @@
 	type Change = { kind: Kind; key: string; to: unknown };
 	let history = $state.raw<{ what: string; back: Change[] }[]>([]);
 	let said = $state('');
-	const read = (c: { kind: Kind; key: string }) => (c.kind === 'progress' ? { crafted: false, mastered: false, goal: false, ...progress[c.key] } : ((c.kind === 'parts' ? parts : relics)[c.key] ?? 0));
+	const read = (c: { kind: Kind; key: string }) => (c.kind === 'progress' ? { crafted: false, mastered: false, goal: false, helminth: false, ...progress[c.key] } : ((c.kind === 'parts' ? parts : relics)[c.key] ?? 0));
 	function write(changes: Change[]) {
 		for (const c of changes) {
 			if (c.kind === 'progress') progress[c.key] = c.to as object;
@@ -51,16 +52,18 @@
 		if (n >= 0 && n <= 99_999) change(`${name}: ${n}`, [{ kind, key, to: n }]);
 	};
 	const fullSet = (p: Prime) => change(`${p.name}: one full set`, p.parts.map((x) => ({ kind: 'parts', key: x.id, to: (parts[x.id] ?? 0) + x.n })));
-	const flag = (ref: string, name: string, which: 'crafted' | 'mastered') => {
+	const flag = (ref: string, name: string, which: 'crafted' | 'mastered' | 'helminth') => {
 		const now = read({ kind: 'progress', key: ref }) as Record<string, boolean>;
-		change(`${name}: ${now[which] ? 'not ' : ''}${which}`, [{ kind: 'progress', key: ref, to: { ...now, [which]: !now[which] } }]);
+		change(`${name}: ${now[which] ? 'not ' : ''}${which === 'helminth' ? 'given to the Helminth' : which}`, [{ kind: 'progress', key: ref, to: { ...now, [which]: !now[which] } }]);
 	};
 
 	const words = $derived(search.toLowerCase().split(/\s+/).filter(Boolean));
 	const fits = (name: string) => { const n = name.toLowerCase(); return words.every((w) => n.includes(w)); };
 	const shownPrimes = $derived(data.primes.filter((p) => fits(p.name) || p.parts.some((x) => fits(x.name))));
 	const shownItems = $derived(step === 'mastery' ? data.items.filter((i) => fits(i.name)) : []);
-	const kinds = $derived([...new Set(shownItems.map((i) => i.kind))].sort());
+	const kinds = $derived([...new Set(shownItems.map((i) => i.kind))].sort(bySection));
+	const feedable = $derived(data.items.filter((i) => i.helminth));
+	const fed = $derived(feedable.filter((i) => progress[i.ref]?.helminth).length);
 	const shownRelics = $derived(step === 'relics' ? data.relicNames.filter((r) => fits(r.name)) : []);
 	const total = $derived(Object.values(parts).reduce((a, b) => a + b, 0));
 
@@ -118,6 +121,11 @@
 <svelte:head><title>Checklist – Voidstock</title></svelte:head>
 <svelte:window onkeydown={keys} />
 
+{#snippet flagButton(ref: string, name: string, which: 'mastered' | 'helminth')}
+	{const on = $derived(!!progress[ref]?.[which])}
+	<button type="button" data-tap="1" class={['flag', { on }]} aria-pressed={on} onclick={() => flag(ref, name, which)}><span>{name}</span>{#if on}<Icon name="check" />{/if}</button>
+{/snippet}
+
 {#snippet chip(kind: 'parts' | 'relics', key: string, name: string, short: string, need: number)}
 	{const n = $derived((kind === 'parts' ? parts : relics)[key] ?? 0)}
 	<span class={['chip', { has: n > 0 }]}>
@@ -169,15 +177,15 @@
 		{#each kinds as kind (kind)}
 			<h2 class="kind">{kind}</h2>
 			<div class="many">
-				{#each shownItems.filter((i) => i.kind === kind) as i (i.ref)}
-					{const on = $derived(!!progress[i.ref]?.mastered)}
-					<button type="button" data-tap="1" class={['flag', { on }]} aria-pressed={on} onclick={() => flag(i.ref, i.name, 'mastered')}><span>{i.name}</span>{#if on}<Icon name="check" />{/if}</button>
-				{/each}
+				{#each shownItems.filter((i) => i.kind === kind) as i (i.ref)}{@render flagButton(i.ref, i.name, 'mastered')}{/each}
 			</div>
 		{:else}<p class="empty">Nothing matches “{search}”.</p>{/each}
+	{:else if step === 'helminth'}
+		<p class="hint">Tap every warframe you gave to the Helminth. {fed} of {feedable.length} done.</p>
+		<div class="many below">{#each feedable.filter((i) => fits(i.name)) as i (i.ref)}{@render flagButton(i.ref, i.name, 'helminth')}{:else}<p class="empty">{search ? `Nothing matches “${search}”.` : 'The list of warframes is being updated. Try again in a few minutes.'}</p>{/each}</div>
 	{:else}
 		<p class="hint">Tap a relic for every copy you have, of any refinement.</p>
-		<div class="many relics">{#each shownRelics as r (r.name)}{@render chip('relics', r.name, `${r.name} relic`, r.name, 1)}{:else}<p class="empty">Nothing matches “{search}”.</p>{/each}</div>
+		<div class="many below">{#each shownRelics as r (r.name)}{@render chip('relics', r.name, `${r.name} relic`, r.name, 1)}{:else}<p class="empty">Nothing matches “{search}”.</p>{/each}</div>
 	{/if}
 </div>
 
@@ -205,7 +213,7 @@
 	.less { flex: none; width: 34px; padding: 0; background: none; color: var(--muted); touch-action: manipulation; }
 	.kind { margin: 18px 0 8px; }
 	.many { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 6px; }
-	.relics { margin-top: 12px; }
+	.below { margin-top: 12px; }
 	.flag { justify-content: space-between; font-weight: 500; font-size: 14px; white-space: normal; text-align: left; line-height: 1.2; content-visibility: auto; contain-intrinsic-size: auto 44px; }
 	.many .empty { grid-column: 1 / -1; }
 	@media (max-width: 800px) {

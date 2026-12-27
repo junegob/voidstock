@@ -9,7 +9,7 @@ export const load = (async ({ locals, url }) => {
 	const [parts, progress, owned, settings] = await Promise.all([getParts(account), getProgress(account), getRelics(account), getSettings(account)]);
 	return {
 		primes, parts, progress, relics: owned, imported: settings.imported,
-		items: craftables.map(({ ref, name, kind }) => ({ ref, name, kind })),
+		items: craftables.map(({ ref, name, kind, helminth }) => ({ ref, name, kind, helminth: !!helminth })),
 		relicNames: relics.map((r) => ({ name: r.name, vaulted: r.vaulted }))
 	};
 }) satisfies PageServerLoad;

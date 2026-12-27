@@ -13,7 +13,7 @@ const everything = async (a: string) => { const { exported_at, ...rest } = await
 
 beforeEach(async () => {
 	[june, other] = [await t.account(), await t.account()];
-	await store.saveChanges(june, { parts: { blade: 9, bp: 4 }, relics: { 'Axi A1': 2 }, resources: { '/cell': 7 }, progress: { '/fang': { crafted: true, mastered: true, goal: true } } }, game);
+	await store.saveChanges(june, { parts: { blade: 9, bp: 4 }, relics: { 'Axi A1': 2 }, resources: { '/cell': 7 }, progress: { '/fang': { crafted: true, mastered: true, goal: true, helminth: true } } }, game);
 	const sold = await store.markForSale(june, { item: 'blade', quantity: 1, price: 10 }, game);
 	ids = {
 		trade: await store.markSold(june, sold, 1, '2026-12-01', game),
@@ -22,6 +22,13 @@ beforeEach(async () => {
 	};
 	await store.saveSettings(june, 12, 'june');
 	before = await everything(june);
+});
+
+it('pages from before the Helminth leave it alone', async () => {
+	await store.saveChanges(june, { progress: { '/fang': { crafted: true, mastered: false, goal: false } } }, game);
+	expect((await store.getProgress(june))['/fang']).toEqual({ crafted: true, mastered: false, goal: false, helminth: true });
+	await store.saveChanges(june, { progress: { '/fang': { crafted: true, mastered: false, goal: false, helminth: false } } }, game);
+	expect((await store.getProgress(june))['/fang'].helminth).toBe(false);
 });
 
 describe('another account', () => {

@@ -48,7 +48,7 @@ export const getRelics = async (account: string): Promise<Counts> =>
 export const getResources = async (account: string): Promise<Counts> =>
 	toMap(await query<{ k: string; v: number }>('SELECT ref AS k, quantity::float8 AS v FROM resources WHERE account_id = $1', [account]));
 export async function getProgress(account: string, q: Query = query): Promise<ProgressMap> {
-	const rows = await q<{ ref: string; crafted: boolean; mastered: boolean; goal: boolean }>('SELECT ref, crafted, mastered, goal FROM progress WHERE account_id = $1', [account]);
+	const rows = await q<{ ref: string; crafted: boolean; mastered: boolean; goal: boolean; helminth: boolean }>('SELECT ref, crafted, mastered, goal, helminth FROM progress WHERE account_id = $1', [account]);
 	return Object.fromEntries(rows.map(({ ref, ...rest }) => [ref, rest]));
 }
 export const getSales = (account: string, q: Query = query) =>
@@ -72,7 +72,7 @@ async function changing<T>(account: string, work: (q: Query) => Promise<T>): Pro
 	});
 }
 
-export interface Changes { parts?: Record<string, number>; relics?: Record<string, number>; resources?: Record<string, number>; progress?: Record<string, { crafted: boolean; mastered: boolean; goal: boolean }> }
+export interface Changes { parts?: Record<string, number>; relics?: Record<string, number>; resources?: Record<string, number>; progress?: Record<string, { crafted: boolean; mastered: boolean; goal: boolean; helminth?: boolean }> }
 const TABLES = { parts: ['item_id', 99_999], relics: ['name', 99_999], resources: ['ref', 9_999_999_999] } as const;
 /** Sets quantities, as the checklists send them. Sending the same twice changes nothing. */
 export async function saveChanges(account: string, changes: Changes, game: GameData) {
@@ -105,14 +105,18 @@ export async function saveChanges(account: string, changes: Changes, game: GameD
 			}
 		}
 		for (const [ref, p] of Object.entries(changes.progress ?? {})) {
-			if (!refs.has(ref) || [p?.crafted, p?.mastered, p?.goal].some((b) => typeof b !== 'boolean')) throw new Refused('Unknown item. Reload the page.');
+			if (!refs.has(ref) || [p?.crafted, p?.mastered, p?.goal, p?.helminth ?? false].some((b) => typeof b !== 'boolean')) throw new Refused('Unknown item. Reload the page.');
 		}
 		const progress = Object.entries(changes.progress ?? {});
 		if (progress.length) {
 			await q(
-				`INSERT INTO progress (account_id, ref, crafted, mastered, goal) SELECT $1, * FROM unnest($2::text[], $3::boolean[], $4::boolean[], $5::boolean[])
-				 ON CONFLICT (account_id, ref) DO UPDATE SET crafted = excluded.crafted, mastered = excluded.mastered, goal = excluded.goal`,
-				[account, progress.map(([r]) => r), progress.map(([, p]) => p.crafted), progress.map(([, p]) => p.mastered), progress.map(([, p]) => p.goal)]
+				// Pages opened before an update don't send `helminth`. Then it stays as it is.
+				`INSERT INTO progress (account_id, ref, crafted, mastered, goal, helminth)
+				 SELECT $1, n.ref, n.crafted, n.mastered, n.goal, coalesce(n.helminth, p.helminth, false)
+				 FROM unnest($2::text[], $3::boolean[], $4::boolean[], $5::boolean[], $6::boolean[]) AS n (ref, crafted, mastered, goal, helminth)
+				 LEFT JOIN progress p ON p.account_id = $1 AND p.ref = n.ref
+				 ON CONFLICT (account_id, ref) DO UPDATE SET crafted = excluded.crafted, mastered = excluded.mastered, goal = excluded.goal, helminth = excluded.helminth`,
+				[account, progress.map(([r]) => r), progress.map(([, p]) => p.crafted), progress.map(([, p]) => p.mastered), progress.map(([, p]) => p.goal), progress.map(([, p]) => p.helminth ?? null)]
 			);
 		}
 	});
@@ -259,7 +263,7 @@ export async function exportAccount(account: string, unseal: (s: string | null) 
 		logins: logins.map((l) => ({ provider: l.provider, user_id: unseal(l.subject), name: unseal(l.name) })),
 		sessions: await query('SELECT last_seen_at FROM sessions WHERE account_id = $1', [account]),
 		parts: await query('SELECT item_id, quantity FROM parts WHERE account_id = $1', [account]),
-		progress: await query('SELECT ref, crafted, mastered, goal FROM progress WHERE account_id = $1', [account]),
+		progress: await query('SELECT ref, crafted, mastered, goal, helminth FROM progress WHERE account_id = $1', [account]),
 		relics: await query('SELECT name, quantity FROM relics WHERE account_id = $1', [account]),
 		resources: await query('SELECT ref, quantity::float8 AS quantity FROM resources WHERE account_id = $1', [account]),
 		sales: await query('SELECT id, item_id, quantity, price, trade_id, created_at FROM sales WHERE account_id = $1', [account]),

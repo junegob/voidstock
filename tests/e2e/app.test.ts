@@ -81,6 +81,21 @@ test('mastery and relics have the same quick lists', async ({ page }, info) => {
 	await noSideScroll(page);
 });
 
+test('the Helminth list has warframes only, without primes', async ({ page }, info) => {
+	await logIn(page, me(info));
+	await page.getByRole('button', { name: 'Helminth', exact: true }).click();
+	await expect(page.locator('[data-tap]')).toHaveText(['Ash', 'Rhino', 'Volt']);
+	await page.getByRole('button', { name: 'Rhino', exact: true }).click();
+	await expect(page.getByText('1 of 3 done')).toBeVisible();
+	await saved(page);
+	await noSideScroll(page);
+	await page.reload();
+	await page.getByRole('button', { name: 'Helminth', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Rhino', exact: true })).toHaveAttribute('aria-pressed', 'true');
+	await page.getByRole('button', { name: 'Mastered', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Rhino', exact: true })).toHaveAttribute('aria-pressed', 'false');
+});
+
 test('selling: suggestion, mark, sold, undo', async ({ page }, info) => {
 	await logIn(page, me(info));
 	for (let i = 0; i < 4; i++) await tap(page, 'Fang Prime Blade').click();

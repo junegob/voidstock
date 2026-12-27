@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { easyMastery, inMyRelics, rankAtLeast } from '../src/lib/mastery.ts';
+import { bySection, easyMastery, inMyRelics, rankAtLeast } from '../src/lib/mastery.ts';
 import { compileCraftables, placeIn } from '../src/lib/server/compile.ts';
 import type { Craftable, GameData } from '../src/lib/types.ts';
 
@@ -52,6 +52,23 @@ it('knows the lowest possible rank', () => {
 	expect(rankAtLeast(ten, {})).toBe(0);
 	expect(rankAtLeast(ten, Object.fromEntries(ten.map((t) => [t.ref, { mastered: true }])))).toBe(3); // 30,000 points; rank 3 takes 22,500, rank 4 40,000
 	expect(rankAtLeast([thing('/a', { mr: 8 })], { '/a': { mastered: true } })).toBe(8);
+});
+
+it('lists Sirius and Orion once, in the sections of the codex, and knows what the Helminth takes', () => {
+	const item = (name: string, category: string, type: string, productCategory: string) => ({ uniqueName: '/' + name, name, category, type, productCategory, masterable: true });
+	const items = [
+		item('Smeeta Kavat', 'Pets', 'Pets', 'KubrowPets'), item('Helminth Charger', 'Pets', 'Pets', 'KubrowPets'), item('Para Moa', 'Pets', 'Pets', 'Pistols'),
+		item('Bo', 'Melee', 'Melee', 'Melee'), item('Itzal', 'Archwing', 'Archwing', 'SpaceSuits'), item('Voidrig', 'Warframes', 'Necramech', 'MechSuits'),
+		item('Sirius & Orion', 'Warframes', 'Warframe', 'Suits'), item('Orion & Sirius', 'Warframes', 'Warframe', 'SpecialItems'),
+		item('Ash Prime', 'Warframes', 'Warframe', 'Suits'), item('Excalibur Umbra', 'Warframes', 'Warframe', 'Suits'), item('Sirocco', 'Primary', 'Pistol', 'OperatorAmps'), item('Akaten', 'Primary', 'Companion Weapon', 'SentinelWeapons')
+	];
+	const found = compileCraftables(items, [], new Map(), new Set());
+	expect(found.filter((c) => c.helminth).map((c) => c.name)).toEqual(['Sirius & Orion']);
+	expect(found.sort((a, b) => bySection(a.kind, b.kind)).map((c) => [c.kind, c.name])).toEqual([
+		['Warframes', 'Ash Prime'], ['Warframes', 'Excalibur Umbra'], ['Warframes', 'Sirius & Orion'],
+		['Archwings and Necramechs', 'Itzal'], ['Archwings and Necramechs', 'Voidrig'], ['Melee', 'Bo'],
+		['Kubrows', 'Helminth Charger'], ['Kavats', 'Smeeta Kavat'], ['MOAs and Hounds', 'Para Moa'], ['Companion weapons', 'Akaten'], ['Amps', 'Sirocco']
+	]);
 });
 
 it('reads places, points and simple blueprints from the game data', () => {

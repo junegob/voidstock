@@ -1,4 +1,4 @@
-import { easyMastery } from '#lib/mastery.ts';
+import { bySection, easyMastery } from '#lib/mastery.ts';
 import { completion, copiesOnSale } from '#lib/stock.ts';
 import { getGame } from '#lib/server/catalog.ts';
 import { needAccount } from '#lib/server/guard.ts';
@@ -48,6 +48,6 @@ export const load = (async ({ locals, url }) => {
 		needs: [...needs.values()].sort((a, b) => a.name.localeCompare(b.name)),
 		credits, resources,
 		easy: easyMastery(game, free, mine, resources, progress),
-		mastery: [...kinds].map(([kind, k]) => ({ kind, ...k })).sort((a, b) => b.all - a.all)
+		mastery: [...kinds].map(([kind, k]) => ({ kind, ...k })).sort((a, b) => bySection(a.kind, b.kind))
 	};
 }) satisfies PageServerLoad;

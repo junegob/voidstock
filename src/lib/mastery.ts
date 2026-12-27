@@ -2,6 +2,11 @@
 import { completion, isCrafted, type Counts, type ProgressMap } from './stock.ts';
 import type { Craftable, GameData } from './types.ts';
 
+/** The sections of the checklist, in the order of the codex. */
+export const SECTIONS = ['Warframes', 'Archwings and Necramechs', 'Primary', 'Secondary', 'Kitguns', 'Melee', 'Zaws', 'Sentinels', 'Kubrows', 'Kavats', 'MOAs and Hounds', 'Predasites and Vulpaphylas', 'Companion weapons', 'Archguns', 'Archmelee', 'K-Drives', 'Amps'];
+const place = (kind: string) => (SECTIONS.indexOf(kind) + 1 || SECTIONS.length + 1);
+export const bySection = (a: string, b: string) => place(a) - place(b) || a.localeCompare(b);
+
 export interface MissingPart { id: string; name: string; n: number; mine: { name: string; owned: number; chance: number }[]; farm: { relic: string; where: string } | null }
 export interface MissingNeed { name: string; n: number; where: string | null }
 export interface Suggestion { ref: string; name: string; points: number; slug: string | null; image: string | null; have: number; need: number; missing: MissingPart[]; needs: MissingNeed[]; /** Whether the game data lists any resources at all. */ knowsNeeds: boolean; credits: number; blueprint: number; hours: number; tooHigh: number | null }
