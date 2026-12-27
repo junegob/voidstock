@@ -40,7 +40,11 @@ test('new people start with the checklist, which saves by itself', async ({ page
 
 test('the checklist works with the keyboard alone', async ({ page }, info) => {
 	await logIn(page, me(info));
-	await page.keyboard.press('/');
+	// Keys pressed before the page's script has started go nowhere.
+	await expect(async () => {
+		await page.keyboard.press('/');
+		await expect(page.getByRole('searchbox')).toBeFocused({ timeout: 200 });
+	}).toPass();
 	await page.keyboard.type('fang');
 	await page.keyboard.press('Enter');
 	await page.keyboard.press('Enter');
