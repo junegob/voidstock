@@ -16,7 +16,7 @@
 	import RelicGroups from '#lib/components/RelicGroups.svelte';
 	import StarChart from '#lib/components/StarChart.svelte';
 	import TextBox from '#lib/components/TextBox.svelte';
-	import { keyOf, rankedName, ranksOf } from '#lib/items.ts';
+	import { fitsTab, keyOf, rankedName, ranksOf } from '#lib/items.ts';
 	import { HELMINTH_ABILITY } from '#lib/helminth.ts';
 	import { listAt, EXTRA_LISTS, SECTIONS, tabOf, tabsOf, type ListId } from '#lib/lists.ts';
 	import { bySection, chartPoints, HIGHEST_RANK, INTRINSICS, pieceName } from '#lib/mastery.ts';
@@ -122,7 +122,7 @@
 	const tabs = $derived.by(() => {
 		if (step === 'ranks' || step === 'missions' || step === 'helminth') return [];
 		// All of them come first, as in the game.
-		if (extraList) return [ALL, ...extraList.tabs.filter((t) => extras.some((x) => x.type === t))];
+		if (extraList) return [ALL, ...extraList.tabs.filter((t) => extras.some((x) => fitsTab(x.type, t)))];
 		const found = step === 'relics' ? [...new Set(data.relicNames.map((r) => r.name.split(' ')[0]))] : tabsOf((step === 'primes' ? data.primes : step === 'blueprints' ? data.blueprints : data.items).map((i) => i.kind));
 		return found.length > 1 ? [...found, ALL] : [];
 	});
@@ -163,7 +163,7 @@
 	const FEW = 60;
 	let shownMost = $state(FEW);
 	const holds = (x: { id: string; max: number; arcane?: boolean }, counts: Counts) => ranksFor(x).some((r) => counts[keyOf(x.id, r)] > 0);
-	const extrasFitting = $derived(extraList ? extras.filter((x) => (tab === ALL || x.type === tab) && fits(x.name) && (filter === 'all' || words.length > 0 || holds(x, before.parts) || holds(x, parts))) : []);
+	const extrasFitting = $derived(extraList ? extras.filter((x) => (tab === ALL || fitsTab(x.type, tab)) && fits(x.name) && (filter === 'all' || words.length > 0 || holds(x, before.parts) || holds(x, parts))) : []);
 	// They come by rarity.
 	const extrasFound = $derived(order === 'name' ? extrasFitting.toSorted((a, b) => a.name.localeCompare(b.name)) : extrasFitting);
 	const missionFits = (m: (typeof data.missions)[number]) => fits(`${m.name} ${m.planet} ${m.type}`) && (filter === 'all' || (before.missions[m.id] ?? 0) < (filter === 'open' ? 1 : 2));

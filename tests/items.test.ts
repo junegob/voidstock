@@ -1,6 +1,6 @@
 import { FLAT, symbolOf } from '../src/lib/server/framed.ts';
 import { describe, expect, it } from 'vitest';
-import { lastCopies, itemIn, keyOf, ranksOf, splitKey } from '../src/lib/items.ts';
+import { fitsTab, lastCopies, itemIn, keyOf, ranksOf, splitKey } from '../src/lib/items.ts';
 import { compileExtras, type MarketItem, modFacts, type WfcdMod } from '../src/lib/server/compile.ts';
 import { game } from './database.ts';
 
@@ -22,7 +22,7 @@ describe('mods and arcanes', () => {
 		const typed = compileExtras(Object.keys(types).map((gameRef) => item(gameRef, ['mod'], { gameRef })), facts);
 		expect(Object.fromEntries(typed.map((x) => [x.id, x.type]))).toEqual({ a: 'Melee', b: 'Railjack', c: 'Primary', d: 'Rivens', e: 'Other', f: 'Archwing', g: 'Rivens' });
 		const tagged = compileExtras([item('Claw', ['mod', 'claws', 'melee']), item('Gun', ['mod', 'archgun', 'archwing', 'primary']), item('Aura', ['mod', 'aura']), item('Pack', ['mod', 'syndicate'], { gameRef: '/pack' }), item('Veiled', ['mod'], { subtypes: ['unrevealed', 'revealed'] })]);
-		expect(Object.fromEntries(tagged.map((x) => [x.id, x.type]))).toEqual({ Claw: 'Companion', Gun: 'Archwing', Aura: 'Warframe', Pack: 'Other', Veiled: 'Rivens' });
+		expect(Object.fromEntries(tagged.map((x) => [x.id, x.type]))).toEqual({ Claw: 'Beast', Gun: 'Archwing', Aura: 'Warframe', Pack: 'Other', Veiled: 'Rivens' });
 	});
 	it('are as rare as the game says, which knows more than the market', () => {
 		const found = compileExtras([item('Tempo', ['arcane_enhancement'], { gameRef: '/tempo' }), item('Wrong', ['mod', 'rare'], { gameRef: '/wrong' }), item('Unknown', ['mod', 'rare'])], { '/tempo': { rarity: 'Common' }, '/wrong': { rarity: 'Uncommon' } });
@@ -40,6 +40,13 @@ describe('mods and arcanes', () => {
 		const mods = [mod('Umbral Fiber'), mod('Flow'), mod('Hidden', { excludeFromCodex: true }), mod('Later', { introduced: { name: 'TBA' } }), mod('Never', { introduced: undefined }), mod('Umbra', { type: 'Mod Set Mod' })];
 		const found = compileExtras([item('Flow', ['mod', 'rare'])], Object.fromEntries(mods.map((m) => [m.uniqueName, modFacts(m)])));
 		expect(found.map((x) => [x.name, x.type, x.max, !!x.unlisted])).toEqual([['Umbral Fiber', 'Warframe', 10, true], ['Flow', 'Other', 0, false]]);
+	});
+	it('tell beasts from robotic companions, and know what fits both', () => {
+		const pets = { Swipe: 'Kavat Claws', Hunt: 'Huras Kubrow', Recovery: 'BEAST', Trample: 'Helminth Charger', Case: 'Carrier', Array: 'ROBOTIC', Audit: 'Hound', Vitality: 'COMPANION' };
+		const facts = { ...Object.fromEntries(Object.entries(pets).map(([k, pet]) => [k, { type: 'Companion Mod', pet }])), Frenzied: { type: 'Posture Mod' } };
+		const found = Object.fromEntries(compileExtras(Object.keys(facts).map((gameRef) => item(gameRef, ['mod'], { gameRef })), facts).map((x) => [x.id, x.type]));
+		expect(found).toEqual({ Swipe: 'Beast', Hunt: 'Beast', Recovery: 'Beast', Trample: 'Beast', Case: 'Robotic', Array: 'Robotic', Audit: 'Robotic', Vitality: 'Companion', Frenzied: 'Beast' });
+		expect(['Beast', 'Robotic', 'Melee'].map((tab) => fitsTab('Companion', tab))).toEqual([true, true, false]);
 	});
 	it('keep one copy, of the highest rank that is not for sale', () => {
 		const extras = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];

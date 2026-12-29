@@ -25,7 +25,7 @@ export const USER_AGENT = `Voidstock/${version} (+https://junegob.eu/voidstock; 
 const MINUTE = 60_000;
 const DAY = 86_400_000;
 /** Raise this when compile.ts changes, so that stored game data is replaced right after an update. */
-const GAME_SHAPE = 19;
+const GAME_SHAPE = 20;
 export const FRESH = 10 * MINUTE;
 /** The long list of parts does not need prices to the minute, and asking for all of them that often would be rude. */
 export const FRESH_FOR_LISTS = 6 * 60 * MINUTE;
@@ -142,7 +142,7 @@ const loadOrigins = () =>
 
 /** What the game says about mods and arcanes. Without it their tags have to do. */
 const loadModFacts = () =>
-	cached('mod-facts-3', DAY, async () => {
+	cached('mod-facts-4', DAY, async () => {
 		const facts: Record<string, c.ModFacts> = {};
 		for (const file of ['Mods', 'Arcanes']) for (const mod of (await (await outside(`${WFCD}/${file}.json`)).json()) as c.WfcdMod[]) facts[mod.uniqueName] = c.modFacts(mod);
 		return facts;

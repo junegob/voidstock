@@ -14,6 +14,9 @@ export const rankedName = (x: { name: string; max: number }, rank: number) => (x
 /** What can be chosen. Arcanes are often kept half way, mods are traded at the lowest or highest rank. */
 export const ranksOf = (x: { max: number; arcane?: boolean }) => (x.arcane ? Array.from({ length: x.max + 1 }, (_, r) => r) : x.max ? [0, x.max] : [0]);
 
+/** Mods for any companion are with the beasts and with the robotic ones, as in the game. */
+export const fitsTab = (type: string, tab: string) => type === tab || (type === 'Companion' && (tab === 'Beast' || tab === 'Robotic'));
+
 /** One copy of every mod and arcane is kept: the highest rank that is not marked for sale. */
 export function lastCopies(extras: { id: string }[], owned: Record<string, number>, onSale: Record<string, number>): Record<string, number> {
 	const ids = new Set(extras.map((x) => x.id));
