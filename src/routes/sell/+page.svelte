@@ -14,7 +14,7 @@
 	import PartCard from '#lib/components/PartCard.svelte';
 	import HeroFigure from '#lib/components/HeroFigure.svelte';
 	import Picker from '#lib/components/Picker.svelte';
-	import Picture from '#lib/components/Picture.svelte';
+	import SaleCard from '#lib/components/SaleCard.svelte';
 	import { advise, bestSales, spareText, type Counts } from '#lib/stock.ts';
 	import type { Price } from '#lib/types.ts';
 	let { data } = $props();
@@ -179,12 +179,7 @@
 			{/if}
 			<ul class="part-cards">
 				{#each data.sales as s (s.id)}
-					<li class="card sale">
-						<div class="top">
-							{#if s.image}<Picture file={s.image} size={56} />{:else}<span class="blank"><Icon name="tag" /></span>{/if}
-							<span class="grow"><strong>{s.name}</strong><span class="small">{s.quantity} × {s.price} p{#if s.market}, lowest online {s.market.suggested ?? '–'} p, {ago(s.market.at)}{/if}</span></span>
-							<strong>{(s.quantity * s.price).toLocaleString('en')} p</strong>
-						</div>
+					<SaleCard {s} about={s.market ? `, lowest online ${s.market.suggested ?? '–'} p, ${ago(s.market.at)}` : ''}>
 						{#if s.better !== null}<button type="button" onclick={() => act('reprice', { id: s.id, price: s.better })} title="Someone sells for less. Change it at warframe.market too.">Change to {s.better} p</button>{/if}
 						<div class="does">
 							{#if s.slug}<a class="button icon quiet" href={marketUrl(s.slug)} target="_blank" rel="noreferrer" aria-label="Open {s.name} at warframe.market" title="Open at warframe.market"><Icon name="external" /></a>{/if}
@@ -194,7 +189,7 @@
 							{#if s.quantity > 1}<input type="number" min="1" max={s.quantity} aria-label="How many of {s.name} were sold" value={amounts[s.id] ?? s.quantity} onchange={(e) => (amounts[s.id] = Number(e.currentTarget.value))} />{/if}
 							<button type="button" class="primary" aria-label="Sold: {s.name}" onclick={() => act('sold', { id: s.id, quantity: Math.min(amounts[s.id] ?? s.quantity, s.quantity), date: today() })}><Icon name="check" />Sold</button>
 						</div>
-					</li>
+					</SaleCard>
 				{:else}<li class="card empty all">Nothing is marked for sale.</li>{/each}
 			</ul>
 		{:else if !data.marketName}
@@ -246,11 +241,7 @@
 	section { margin-top: 24px; }
 	section > .small { margin-bottom: 10px; }
 	section > h2 { margin-bottom: 6px; }
-	.sale { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
-	.top { display: flex; align-items: flex-start; gap: 12px; }
-	.top .small { display: block; }
 	.when { text-align: right; }
-	.blank { display: grid; flex: none; place-items: center; width: 56px; height: 56px; border-radius: 8px; background: var(--tint); color: var(--accent); }
 	.does { display: flex; align-items: center; gap: 6px; margin-top: auto; }
 	.does input { width: 64px; }
 	.all { grid-column: 1 / -1; }

@@ -225,7 +225,12 @@ describe('public profiles', () => {
 	const name = () => `p${june.slice(0, 8)}`;
 	const read = async (viewer: string | null) => {
 		const person = await people.findPerson(viewer, name());
-		return person && people.readPerson(viewer, person, game);
+		return person && people.readPerson(viewer, person.id);
+	};
+	/** The groups that have something in them. */
+	const filled = (t: people.Theirs) => {
+		const n = (x: object) => Object.keys(x).length > 0;
+		return { inventory: n(t.parts) || n(t.gear), relics: n(t.relics), rivens: n(t.rivens), progress: n(t.progress) || n(t.ranks) || n(t.missions), goals: n(t.goals), sales: n(t.sales) };
 	};
 	beforeEach(async () => {
 		await store.saveName(june, name());
@@ -234,38 +239,38 @@ describe('public profiles', () => {
 	it('are private until somebody changes that, and only their owner sees them', async () => {
 		expect(await store.getSharing(june)).toEqual({ public: false, shown: ['inventory', 'relics', 'rivens', 'progress', 'goals'] });
 		expect([await read(other), await read(null)]).toEqual([null, null]);
-		expect((await people.everyone(other, game)).some((p) => p.name === name())).toBe(false);
-		expect((await read(june))!.profile.relics).toHaveLength(1);
+		expect(Object.keys((await read(june))!.relics)).toHaveLength(1);
 	});
 	it('show only the chosen groups, to everybody', async () => {
 		for (const group of all) {
 			await store.saveSharing(june, true, [group]);
 			for (const viewer of [other, null]) {
-				const { profile, known } = (await read(viewer))!;
-				expect(Object.keys(profile)).toEqual([group]);
-				expect([!!Object.keys(known.parts!).length, !!Object.keys(known.relics!).length, !!Object.keys(known.missions!).length, !!known.goals!.length]).toEqual([group === 'inventory', group === 'relics', group === 'progress', group === 'goals']);
+				const theirs = (await read(viewer))!;
+				expect(filled(theirs)).toEqual(Object.fromEntries(all.map((g) => [g, g === group])));
+				expect(JSON.stringify(theirs.progress)).not.toContain('goal');
 			}
-			const listed = (await people.everyone(other, game)).find((p) => p.name === name())!;
-			expect([!!listed.known.parts, !!listed.known.relics, !!listed.known.missions, !!listed.known.goals!.length]).toEqual([group === 'inventory', group === 'relics', group === 'progress', group === 'goals']);
 		}
 		await store.saveSharing(june, true, []);
-		expect((await read(other))!.profile).toEqual({});
+		expect(Object.values(filled((await read(other))!))).toEqual(all.map(() => false));
+	});
+	it('are found by the whole name only', async () => {
+		await store.saveSharing(june, true, all);
+		const found = async (search: string) => (await people.findPerson(other, search))?.name ?? null;
+		expect([await found(name()), await found(name().toUpperCase())]).toEqual([name(), name()]);
+		for (const search of ['', name().slice(0, -1), name().slice(1), name() + 'x', '%', 'p%', '_'.repeat(name().length)]) expect(await found(search)).toBeNull();
 	});
 	it('close again at once, and never show the rest', async () => {
 		await store.saveSharing(june, true, all);
-		const { profile } = (await read(null))!;
-		expect(profile.sales!.map((s) => [s.name, s.price])).toEqual(expect.arrayContaining([['Primed Flow', 40], ['Fang Prime blade', 10]]));
-		expect(profile.sales).toHaveLength(2); // not the one that was sold
-		expect(profile.goals).toMatchObject([{ name: 'Rhino', have: 1, need: 2 }]);
-		expect(JSON.stringify(profile)).not.toMatch(/cell|market|threshold|2026-12-01|notes/i);
+		const theirs = (await read(null))!;
+		expect(theirs.sales.map((s) => s.price).sort()).toEqual([10, 40]); // not the one that was sold
+		expect(theirs.goals).toEqual(['/rhino']);
+		expect(JSON.stringify(theirs)).not.toMatch(/cell|market|threshold|2026-12-01|notes/i);
 		await store.saveSharing(june, false, all);
 		expect([await read(other), await read(null)]).toEqual([null, null]);
 	});
-	it('hold back even if a caller asks for more than is shown', async () => {
-		await store.saveSharing(june, true, ['relics']);
-		const person = (await people.findPerson(other, name()))!;
-		const { profile } = await people.readPerson(other, { ...person, shown: [...all] }, game);
-		expect([profile.inventory, profile.rivens, profile.goals, profile.sales, profile.progress!.helminth]).toEqual([[], [], [], [], []]);
+	it('hold back even if a caller asks for somebody private', async () => {
+		await store.saveSharing(june, false, all);
+		for (const viewer of [other, null]) expect(Object.values(filled(await people.readPerson(viewer, june)))).toEqual(all.map(() => false));
 	});
 	it('are only changed by their owner, and only to what exists', async () => {
 		await store.saveSharing(other, true, all);

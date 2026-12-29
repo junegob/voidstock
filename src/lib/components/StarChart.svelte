@@ -4,7 +4,7 @@
 	import type { Counts } from '#lib/stock.ts';
 	import type { Mission } from '#lib/types.ts';
 	import Icon from './Icon.svelte';
-	let { missions, done, fits, unfold, set }: { missions: Mission[]; /** 1 is normal, 2 the Steel Path too. */ done: Counts; fits: (m: Mission) => boolean; /** Shows every mission, for searching. */ unfold: boolean; set: (what: string, to: Counts) => void } = $props();
+	let { missions, done, fits, unfold, set }: { missions: Mission[]; /** 1 is normal, 2 the Steel Path too. */ done: Counts; fits: (m: Mission) => boolean; /** Shows every mission, for searching. */ unfold: boolean; /** Without it nothing can be changed. */ set?: (what: string, to: Counts) => void } = $props();
 	const WAYS = [[1, 'Normal'], [2, 'Steel Path']] as const;
 	const planets = $derived(byPlanet(missions));
 	const opened = $state<Record<string, boolean>>({});
@@ -14,18 +14,19 @@
 	/** Marks all of them, or takes the mark away if all have it. */
 	function all(where: string, list: Mission[], way: 1 | 2, name: string) {
 		const full = count(list, way) === list.length;
-		set(`${where}, ${name}: ${full ? 'nothing' : 'everything'} done`, Object.fromEntries(list.filter((m) => full || level(m) < way).map((m) => [m.id, full ? way - 1 : way])));
+		set?.(`${where}, ${name}: ${full ? 'nothing' : 'everything'} done`, Object.fromEntries(list.filter((m) => full || level(m) < way).map((m) => [m.id, full ? way - 1 : way])));
 	}
-	const one = (m: Mission, way: 1 | 2) => set(`${m.name}: ${level(m) >= way ? 'not ' : ''}done${way === 2 ? ' on the Steel Path' : ''}`, { [m.id]: level(m) >= way ? way - 1 : way });
+	const one = (m: Mission, way: 1 | 2) => set?.(`${m.name}: ${level(m) >= way ? 'not ' : ''}done${way === 2 ? ' on the Steel Path' : ''}`, { [m.id]: level(m) >= way ? way - 1 : way });
 </script>
 
 {#snippet ways(where: string, list: Mission[])}
 	<div class="ways">
 		{#each WAYS as [way, name] (way)}
 			{const n = $derived(count(list, way))}
-			<button type="button" class={['way', { full: n === list.length }]} aria-pressed={n === list.length} aria-label="{where}, {name}: {n} of {list.length} done. {n === list.length ? 'Clear all' : 'Mark all'}" title={n === list.length ? 'Clear all' : 'Mark all'} onclick={() => all(where, list, way, name)}>
+			{#if !set}<span class={['way', { full: n === list.length }]}><span>{name}</span><small>{n} of {list.length}</small><i style="width: {(n / list.length) * 100}%"></i></span>
+			{:else}<button type="button" class={['way', { full: n === list.length }]} aria-pressed={n === list.length} aria-label="{where}, {name}: {n} of {list.length} done. {n === list.length ? 'Clear all' : 'Mark all'}" title={n === list.length ? 'Clear all' : 'Mark all'} onclick={() => all(where, list, way, name)}>
 				<span>{name}</span><small>{n} of {list.length}</small><i style="width: {(n / list.length) * 100}%"></i>
-			</button>
+			</button>{/if}
 		{/each}
 	</div>
 {/snippet}
@@ -45,8 +46,9 @@
 					<div class="nodes">
 						{#each shown as m (m.id)}
 							<span class={['node', { has: level(m) }]}>
-								<button type="button" data-tap="1" class="tap" aria-pressed={level(m) > 0} aria-label={m.name} onclick={() => one(m, 1)}><span>{m.name}<small>{m.type}{gives(m)}</small></span>{#if level(m)}<span class="pop"><Icon name="check" /></span>{/if}</button>
-								<button type="button" class={['steel', { on: level(m) > 1 }]} aria-pressed={level(m) > 1} aria-label="Steel Path: {m.name}" title="Done on the Steel Path" onclick={() => one(m, 2)}>SP</button>
+								{#if !set}<span class="tap"><span>{m.name}<small>{m.type}{gives(m)}</small></span>{#if level(m)}<span class="pop" role="img" aria-label="Done"><Icon name="check" /></span>{/if}</span>{#if level(m) > 1}<span class="steel on" title="Done on the Steel Path">SP</span>{/if}
+								{:else}<button type="button" data-tap="1" class="tap" aria-pressed={level(m) > 0} aria-label={m.name} onclick={() => one(m, 1)}><span>{m.name}<small>{m.type}{gives(m)}</small></span>{#if level(m)}<span class="pop"><Icon name="check" /></span>{/if}</button>
+								<button type="button" class={['steel', { on: level(m) > 1 }]} aria-pressed={level(m) > 1} aria-label="Steel Path: {m.name}" title="Done on the Steel Path" onclick={() => one(m, 2)}>SP</button>{/if}
 							</span>
 						{/each}
 					</div>
@@ -79,6 +81,10 @@
 	.tap { flex: 1; min-width: 0; justify-content: space-between; padding: 6px 4px 6px 10px; background: none; font-weight: 500; font-size: 14px; white-space: normal; text-align: left; line-height: 1.2; touch-action: manipulation; }
 	.tap:hover:not(:disabled) { border-color: transparent; }
 	.tap small { display: block; margin-top: 2px; color: var(--muted); }
+	span.way { display: flex; align-items: center; gap: 8px; min-height: 40px; background: var(--raised); border-radius: 8px; }
+	span.way.full { background: var(--tint); }
+	span.tap { display: flex; align-items: center; min-height: 40px; }
+	span.steel { display: grid; place-items: center; border-radius: 8px; }
 	.pop { color: var(--accent); }
 	.steel { flex: none; width: 40px; padding: 0; background: none; color: var(--muted); font-size: 13px; touch-action: manipulation; }
 	.steel.on, .steel.on:hover { background: var(--accent); color: var(--on-accent); }

@@ -1,6 +1,6 @@
 // Riven maths, from https://wiki.warframe.com/w/Riven_Mods as of 27 December 2026.
 // Every weapon has a disposition of 1.2. Nothing is guessed: a stat that is not in BASE gets no grade.
-import type { RivenClass, RivenStat, WeaponStats } from './types.ts';
+import type { RivenClass, RivenStat, RivenWeapon, WeaponStats } from './types.ts';
 
 const DISPOSITION = 1.2;
 export const MAX_RANK = 8;
@@ -269,3 +269,13 @@ export function advise(riven: EnteredRiven, rolls: number, weapon: WeaponStats |
 	if (riven.stats.some((s) => isSpliced(s.slug))) reasons.push('The spliced stat stays when you roll.');
 	return { verdict: promising ? 'better' : 'reroll', short, reasons };
 }
+
+export const VERDICT: Record<Advice['verdict'], string> = { keep: 'Keep it', better: 'Good, but can be better', reroll: 'Roll again', unsure: 'Not enough data' };
+export const RIVEN_TABS = [['all', 'All'], ['keep', 'Keep'], ['better', 'Can be better'], ['reroll', 'Roll again']] as const;
+/** Everything there is to say about a riven. Null if the weapon is not known. */
+export function judge(r: { rank: number; rolls: number; stats: EnteredStat[] }, w: Pick<RivenWeapon, 'cls' | 'best'> | null | undefined, nameOf: (slug: string) => string) {
+	if (!w) return null;
+	const riven = { cls: w.cls, rank: r.rank, stats: r.stats };
+	return { grades: grade(riven), fits: r.stats.map((s) => fit(s.slug, w.cls, w.best)), advice: advise(riven, r.rolls, w.best, nameOf) };
+}
+export type Judged = NonNullable<ReturnType<typeof judge>>;

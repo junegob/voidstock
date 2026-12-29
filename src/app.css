@@ -60,6 +60,8 @@ a.line:hover, button.line:hover { background: var(--raised); }
 
 /* Part cards of Sell and Ducats, and what orders them. */
 .tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 12px; }
+.riven-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 12px; align-items: stretch; }
+.riven-cards > .empty { grid-column: 1 / -1; }
 .part-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px; }
 
 /* A small icon on a tinted square, in front of a number or a heading. */

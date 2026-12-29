@@ -6,7 +6,7 @@ export const GROUPS = [
 	{ id: 'inventory', name: 'Inventory', icon: 'box', about: 'Prime parts, blueprints, mods and arcanes' },
 	{ id: 'relics', name: 'Relics', icon: 'relic', about: '' },
 	{ id: 'rivens', name: 'Rivens', icon: 'riven', about: '' },
-	{ id: 'progress', name: 'Progress', icon: 'list', about: 'Mastery, star chart, intrinsics and Helminth' },
+	{ id: 'progress', name: 'Progress', icon: 'list', about: 'Crafted, mastered, star chart, intrinsics and Helminth' },
 	{ id: 'goals', name: 'Goals', icon: 'star', about: 'What you want to craft' },
 	{ id: 'sales', name: 'For sale', icon: 'tag', about: 'What you have listed on Sell, with prices' }
 ] as const satisfies { id: string; name: string; icon: IconName; about: string }[];

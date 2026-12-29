@@ -12,6 +12,7 @@
 	import TextBox from '#lib/components/TextBox.svelte';
 	import { page } from '$app/state';
 	import { GROUPS, type Group } from '#lib/sharing.ts';
+	import { viewUrl } from '#lib/views.ts';
 	let { data, form } = $props();
 	const several = $derived(data.logins.filter((l) => l.connected).length > 1);
 	let threshold = $state(untrack(() => data.settings?.threshold ?? 5));
@@ -33,7 +34,7 @@
 	let open = $state(untrack(() => data.sharing?.public ?? false));
 	let shown = $state<Group[]>(untrack(() => data.sharing?.shown ?? []));
 	let shared = $state<{ ok: boolean; text: string } | null>(null);
-	const profile = $derived(resolve('/people/[name]', { name: data.name || '-' }));
+	const profile = $derived(viewUrl(data.name || '-'));
 	/** Nothing is shown to anybody before this is saved. */
 	async function share(e: SubmitEvent) {
 		e.preventDefault();
@@ -74,7 +75,7 @@
 		{#if data.name}
 			<form class="card form" id="profile" onsubmit={share}>
 				{@render title('people', 'Profile')}
-				<label class="check"><input type="checkbox" bind:checked={open} /><span class="on"><strong>Public</strong>Anyone with the link can see it, and it is listed on People.</span></label>
+				<label class="check"><input type="checkbox" bind:checked={open} /><span class="on"><strong>Public</strong>Anyone who knows your name or has the link can see it.</span></label>
 				{#if open}
 					<fieldset><legend>What others see</legend>
 						{#each GROUPS as g (g.id)}<label class={['check', { apart: g.id === 'sales' }]}><input type="checkbox" value={g.id} bind:group={shown} /><span class="on"><strong>{g.name}</strong>{g.about}</span></label>{/each}

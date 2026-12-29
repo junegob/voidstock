@@ -10,11 +10,11 @@
 	import FarmHead from '#lib/components/FarmHead.svelte';
 	import Empty from '#lib/components/Empty.svelte';
 	import Estimate from '#lib/components/Estimate.svelte';
+	import GoalCard from '#lib/components/GoalCard.svelte';
 	import HeroFigure from '#lib/components/HeroFigure.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import ResourceCard from '#lib/components/ResourceCard.svelte';
-	import Picture from '#lib/components/Picture.svelte';
 	import RelicGem from '#lib/components/RelicGem.svelte';
 	import Stepper from '#lib/components/Stepper.svelte';
 	import TextBox from '#lib/components/TextBox.svelte';
@@ -158,15 +158,11 @@
 			{@render finder()}
 			<ul class="part-cards">
 				{#each data.goals as g (g.ref)}
-					<li class="card goal">
-						<div class="top">{#if g.image}<Picture file={g.image} size={72} />{:else}<span class="emblem"><Icon name="target" /></span>{/if}
-							<span class="grow"><strong>{g.name}</strong><span class="small">{g.done ? 'Crafted' : g.parts ? `${g.parts.have} of ${g.parts.need} parts` : 'Not crafted'}</span>
-								{#if g.parts && !g.done}<span class="bar"><i style="width: {Math.round((g.parts.have / g.parts.need) * 100)}%"></i></span>{/if}</span></div>
-						<div class="foot"><span class="small grow">{[g.mr && `Mastery rank ${g.mr}`, g.hours && !g.done && `${g.hours} h to craft`].filter(Boolean).join(', ')}</span>
-							{#if !g.done}<IconButton type="button" class="quiet" icon="hammer" label="{g.name} is crafted" onclick={() => crafted(g.ref, g.name)} />{/if}
-							{#if g.slug}<a class="button icon quiet" href="{resolve('/farm/sets')}?set={g.slug}" aria-label="Parts of {g.name}" title="Parts"><Icon name="layers" /></a>{/if}
-							<IconButton type="button" class="quiet" icon="cross" label="Remove the goal {g.name}" onclick={() => goal(g.ref, false)} /></div>
-					</li>
+					<GoalCard {g}>
+						{#if !g.done}<IconButton type="button" class="quiet" icon="hammer" label="{g.name} is crafted" onclick={() => crafted(g.ref, g.name)} />{/if}
+						{#if g.slug}<a class="button icon quiet" href="{resolve('/farm/sets')}?set={g.slug}" aria-label="Parts of {g.name}" title="Parts"><Icon name="layers" /></a>{/if}
+						<IconButton type="button" class="quiet" icon="cross" label="Remove the goal {g.name}" onclick={() => goal(g.ref, false)} />
+					</GoalCard>
 				{/each}
 			</ul>
 		{:else}<Empty icon="target" title="What do you want to craft?" text="Choose something, and see which parts, relics and resources it still needs.">{@render finder()}</Empty>{/if}
@@ -236,12 +232,7 @@
 	.kind { margin-bottom: 8px; }
 	.stack > :global(.hero) { margin: 0; }
 	.go { margin-top: 14px; }
-	.goal { display: flex; flex-direction: column; padding: 0; }
 	.top { display: flex; flex: 1; align-items: center; gap: 12px; }
-	.goal .top { padding: 12px; }
-	.goal .small { display: block; }
-	.goal .bar { display: block; height: 6px; margin-top: 6px; }
-	.foot { display: flex; align-items: center; gap: 2px; padding: 4px 6px 4px 12px; border-top: 1px solid var(--line); }
 	.part { display: grid; align-content: start; gap: 8px; padding: 12px; }
 	.gems { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 	.gems span { display: inline-flex; align-items: center; gap: 5px; }

@@ -10,7 +10,7 @@ warframe.market password or token either. Everything is typed in by hand, and ev
 
 - People log in with Discord or Google. Only the id and the display name are kept, both encrypted.
   Then they choose a name for Voidstock, which nobody else can have.
-- Profiles are private. Whoever wants to can make theirs public and choose what it shows, to find others to play with.
+- Profiles are private. Whoever wants to can make theirs public and choose what it shows. Whoever knows the name can open it and see what they could do together.
 - Set contents, ducats and prices come from [warframe.market](https://warframe.market). Relics, recipes and weapon
   stats come from [warframe-items](https://github.com/WFCD/warframe-items) and
   [warframe-public-export-plus](https://github.com/calamity-inc/warframe-public-export-plus), drop places from

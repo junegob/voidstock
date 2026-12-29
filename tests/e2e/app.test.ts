@@ -1014,16 +1014,23 @@ test('a profile is private until its owner shares it, and shows only what they c
 	await saved(page);
 	const post = (action: string, data: object) => page.evaluate(async ([a, d]) => (await fetch(`/voidstock/api/${a}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: d })).status, [action, JSON.stringify(data)] as const);
 	const { parts } = await page.evaluate(async () => (await fetch('/voidstock/account/export')).json());
-	expect(await post('sell', { item: parts[0].item_id, quantity: 1, price: 77, sure: true })).toBe(200);
+	expect(await post('sell', { item: parts[0].item_id, quantity: 1, price: 76543, sure: true })).toBe(200);
 	// Somebody else, and a visitor without a login.
 	const context = { baseURL: info.project.use.baseURL, extraHTTPHeaders: { 'x-test-address': info.testId } };
 	const other = await (await browser.newContext(context)).newPage();
 	const visitor = await (await browser.newContext(context)).newPage();
 	await logIn(other, me(info).slice(0, 58) + '-o');
 	for (const p of [other, visitor]) expect((await p.goto(`${BASE}/people/${name}`))!.status()).toBe(404);
-	await other.goto(`${BASE}/people`);
+	const find = async (text: string) => {
+		await other.goto(`${BASE}/people`);
+		await other.getByRole('textbox', { name: 'Name in Voidstock' }).fill(text);
+		await other.keyboard.press('Enter');
+	};
+	const none = (text: string) => expect(other.getByText(`No public profile with the name ${text}.`)).toBeVisible();
+	await find(name);
+	await none(name);
 	await expect(other.getByText('Your profile is private.')).toBeVisible();
-	await expect(other.getByRole('link', { name, exact: true })).toHaveCount(0);
+	await noSideScroll(other);
 
 	await page.goto(`${BASE}/account`);
 	await expect(async () => {
@@ -1038,22 +1045,35 @@ test('a profile is private until its owner shares it, and shows only what they c
 
 	const answer = (await visitor.goto(`${BASE}/people/${name}`))!;
 	expect([answer.status(), answer.headers()['x-robots-tag']]).toEqual([200, 'noindex, nofollow']);
-	await expect(visitor.getByText('Fang Prime Blade')).toBeVisible();
 	await expect(visitor.getByText('Log in to see what you could do together.')).toBeVisible();
-	expect(await visitor.content()).not.toContain('77');
-	await expect(visitor.getByRole('group', { name: 'Show' }).getByRole('button', { name: 'For sale' })).toHaveCount(0);
+	expect(await visitor.content()).not.toMatch(/76,?543/);
+	await expect(visitor.getByRole('main').getByRole('link', { name: 'For sale' })).toHaveCount(0);
 	await noSideScroll(visitor);
+	expect((await visitor.goto(`${BASE}/people/${name}/sales`))!.status()).toBe(404);
+	expect((await visitor.goto(`${BASE}/people/${name}/nothing`))!.status()).toBe(404);
+	// The pages look like one's own, but nothing can be changed.
+	await visitor.goto(`${BASE}/people/${name}`);
+	for (const list of ['Primes', 'Blueprints', 'Relics', 'Mods', 'Arcanes', 'Mastered', 'Star chart', 'Intrinsics', 'Helminth', 'Rivens', 'Goals']) {
+		await visitor.getByRole('main').getByRole('link', { name: list, exact: true }).click();
+		await expect(visitor.getByRole('heading', { level: 1 })).toContainText(list);
+		await expect(visitor.locator('[data-tap], [data-less], input[type=number]')).toHaveCount(0);
+		await expect(visitor.getByRole('button', { name: /Add|Undo|Mark all|crafted/ })).toHaveCount(0);
+		await noSideScroll(visitor);
+		if (list === 'Primes') await expect(visitor.getByRole('listitem').filter({ hasText: 'Fang Prime' })).toContainText('Blade');
+		await visitor.getByRole('heading', { level: 1 }).getByRole('link', { name }).click();
+	}
 	expect((await visitor.request.get(`${BASE}/people`, { maxRedirects: 0 })).status()).toBe(303);
 
 	await page.getByRole('checkbox', { name: /^For sale/ }).check();
 	await page.getByRole('button', { name: 'Save profile' }).click();
 	await expect(page.getByText('Saved. Your profile is public.')).toBeVisible();
-	await other.goto(`${BASE}/people`);
-	await other.getByRole('link', { name, exact: true }).click();
+	await find(name.slice(0, -1)); // a part of it is not enough
+	await none(name.slice(0, -1));
+	await find(name);
 	await expect(other.getByRole('region', { name: 'Together' })).toBeVisible();
 	await expect(async () => {
-		await other.getByRole('button', { name: 'For sale' }).click();
-		await expect(other.getByText('77 p')).toBeVisible({ timeout: 500 });
+		await other.getByRole('main').getByRole('link', { name: 'For sale' }).click({ timeout: 1000 });
+		await expect(other.getByRole('main').getByText('76,543 p', { exact: true })).toBeVisible({ timeout: 500 });
 	}).toPass();
 	await noSideScroll(other);
 

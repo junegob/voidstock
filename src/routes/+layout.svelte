@@ -11,6 +11,8 @@
 	import ThemeButton from '#lib/components/ThemeButton.svelte';
 	import { FARM, farmAt, farmUrl, TRADES, tradesAt, tradesUrl } from '#lib/pages.ts';
 	import { listAt, listsOf, listUrl, SECTIONS } from '#lib/lists.ts';
+	import type { Group } from '#lib/sharing.ts';
+	import { viewsOf, viewUrl } from '#lib/views.ts';
 	let { data, children } = $props();
 
 	// On a wide screen the menu shrinks to icons and stays that way; on a phone it opens and closes.
@@ -48,11 +50,20 @@
 			// lasts until the page closes
 		}
 	}
+	/** The profile that is open. Its pages are in the menu, like one's own. */
+	const person = $derived(page.route.id === '/people/[name]/[[view]]' ? (page.data.person as { name: string; shown: Group[] } | undefined) : undefined);
 	const label = $derived(phone ? (open ? 'Close menu' : 'Open menu') : small ? 'Expand menu' : 'Collapse menu');
 </script>
 
 {#snippet item(href: string, icon: IconName, text: string, current: boolean)}
 	<a {href} title={small ? text : undefined} aria-current={current ? 'page' : undefined}><Icon name={icon} /><span class="text">{text}</span></a>
+{/snippet}
+
+{#snippet profile()}
+	{#if person}<div class="sub" role="group" aria-label="Profile of {person.name}">
+		{@render item(viewUrl(person.name), 'person', person.name, !page.params.view)}
+		{#each viewsOf(person.shown) as v (v.id)}{@render item(viewUrl(person.name, v.id), v.icon, v.name, page.params.view === v.id)}{/each}
+	</div>{/if}
 {/snippet}
 
 {#snippet fold(id: keyof typeof unfolded, icon: IconName, text: string, items: Snippet)}
@@ -83,14 +94,15 @@
 					{#snippet trades()}{#each TRADES as t (t.id)}{@render item(tradesUrl(t.id), t.icon, t.name, trading === t.id)}{/each}{/snippet}
 					{@render fold('trades', 'swap', 'Trades', trades)}
 					{@render item(resolve('/rivens'), 'riven', 'Rivens', page.route.id === '/rivens')}
-					{@render item(resolve('/people'), 'people', 'People', !!page.route.id?.startsWith('/people'))}
+					{@render item(resolve('/people'), 'people', 'People', page.route.id === '/people')}
+					{@render profile()}
 					{#snippet farm()}{#each FARM as f (f.id)}{@render item(farmUrl(f.id), f.icon, f.name, farming === f.id)}{/each}{/snippet}
 					{@render fold('farm', 'target', 'Farming', farm)}
 					{#each SECTIONS as s (s.id)}
 						{#snippet lists()}{#each listsOf(s.id) as l (l.id)}{@render item(listUrl(l.id), l.icon, l.name, list?.id === l.id)}{/each}{/snippet}
 						{@render fold(s.id, s.icon, s.name, lists)}
 					{/each}
-				{/if}
+				{:else}{@render profile()}{/if}
 			</nav>
 			<div class="foot"><div class="on-desktop">{@render account()}</div><ThemeButton /></div>
 		</div>

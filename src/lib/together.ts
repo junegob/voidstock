@@ -36,6 +36,3 @@ export function together(game: GameData, me: Known, them: Known): Together {
 		goals: game.craftables.filter((c) => both.has(c.ref)).map((c) => c.name)
 	};
 }
-const upTo = (list: unknown[]) => Math.min(list.length, 10);
-/** Who comes first. Parts somebody needs count most, and a long list of one thing doesn't outweigh the rest. */
-export const matchScore = (t: Together) => 3 * (upTo(t.forMe) + upTo(t.forThem)) + 2 * upTo(t.goals) + upTo(t.relics) + upTo(t.missions);
