@@ -4,7 +4,7 @@
 	import { resolve } from '$app/paths';
 	import { ago, followPrices, Saver } from '#lib/client.svelte.ts';
 	import Craft from '#lib/components/Craft.svelte';
-	import FarmTabs from '#lib/components/FarmTabs.svelte';
+	import FarmHead from '#lib/components/FarmHead.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import RelicGem from '#lib/components/RelicGem.svelte';
 	import NoData from '#lib/components/NoData.svelte';
@@ -72,8 +72,6 @@
 	});
 </script>
 
-<svelte:head><title>Prime sets – Voidstock</title></svelte:head>
-
 {#snippet card({ p, c, spare }: Row, group: string)}
 	<li class={['card', 'set', { ready: group === 'ready', current: data.open === p.slug }]}>
 		<a class="about" href="?set={p.slug}" data-sveltekit-noscroll aria-current={data.open === p.slug}>
@@ -97,11 +95,9 @@
 	</li>
 {/snippet}
 
-<div class="head">
-	<h1>Farming</h1>
+<FarmHead current="sets">
 	<span class="small" role="status">{saver.state === 'saved' ? '' : saver.state === 'saving' ? 'Saving' : `${saver.problem} Trying again`}</span>
-	<FarmTabs current="sets" />
-</div>
+</FarmHead>
 <Craft bind:this={craft} onchange={(now) => { Object.assign(owned, now.parts); Object.assign(progress, now.progress); }} />
 {#if !data.primes.length}<NoData />{:else}
 	<div class={['split', { open, single: !open }]}>

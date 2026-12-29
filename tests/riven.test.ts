@@ -100,9 +100,22 @@ describe('advice', () => {
 	const crit: WeaponStats = { name: 'Soma Prime', crit: 0.3, critDamage: 3, status: 0.1, rate: 15, magazine: 200, slash: 0.5 };
 	const ask = (stats: EnteredStat[], rolls = 0, w: WeaponStats | null = crit) => advise({ cls: 'rifle', rank: 8, stats }, rolls, w, (s) => s);
 	it('judges a stat by the weapon', () => {
-		expect(fit('critical_chance', 'rifle', crit)!.fit).toBe(3);
-		expect(fit('critical_chance', 'rifle', { ...crit, crit: 0.05 })!.fit).toBe(1);
-		expect(fit('critical_chance', 'rifle', null)).toBeNull();
+		const f = (slug: string, cls: RivenClass, w: WeaponStats | null = crit) => fit(slug, cls, w)?.fit;
+		expect([f('critical_damage', 'rifle'), f('critical_chance', 'rifle', null), f('toxin_damage', 'rifle'), f('cold_damage', 'shotgun'), f('zoom', 'rifle')]).toEqual([3, 2, 2, 1, 0]);
+		expect([f('punch_through', 'pistol'), f('punch_through', 'rifle'), f('electric_damage', 'melee'), f('electric_damage', 'rifle'), f('toxin_damage', 'melee')]).toEqual([2, 1, 2, 1, 1]);
+		expect([f('status_chance', 'shotgun'), f('status_chance', 'shotgun', { ...crit, crit: 0.05, status: 0.4 })]).toEqual([1, 2]);
+		expect([f('range', 'melee'), f('range', 'melee', { ...crit, name: 'Glaive Prime' }), f('critical_chance', 'melee', { ...crit, name: 'Glaive Prime' })]).toEqual([3, 1, 3]);
+		expect(f('something_new', 'rifle')).toBeUndefined();
+	});
+	it('has room between keeping and rolling again', () => {
+		// The Steflos from the report: Multishot and Cold, both low, never rolled.
+		const steflos = advise({ cls: 'shotgun', rank: 0, stats: [buff('cold_damage', 11.2), buff('multishot', 15)] }, 0, null, (s) => s);
+		expect([steflos.verdict, steflos.short]).toEqual(['reroll', 'Only multishot suits this weapon']);
+		const two = ask([buff('multishot', 107), buff('critical_chance', 180)]);
+		expect([two.verdict, two.short]).toEqual(['better', 'Needs a third useful buff or a harmless curse']);
+		expect(two.reasons.join(' ')).toContain('900 kuva');
+		expect(ask([buff('multishot', 81), buff('critical_chance', 135), buff('critical_damage', 108)]).verdict).toBe('keep');
+		expect(ask([buff('multishot', 73.5), buff('critical_chance', 122.5), buff('critical_damage', 98)])).toMatchObject({ verdict: 'better', short: 'Every number rolled low' });
 	});
 	it('keeps two good buffs with a harmless curse, and gives reasons', () => {
 		const a = ask([buff('multishot', 130), buff('critical_chance', 220), curse('zoom', -35)]);
@@ -115,7 +128,7 @@ describe('advice', () => {
 		expect(a.verdict).toBe('reroll');
 		expect(a.reasons.join(' ')).toContain('3,500 kuva');
 	});
-	it('does not guess without data', () => expect(ask([buff('multishot', 100), buff('critical_chance', 180)], 0, null).verdict).toBe('unsure'));
+	it('does not guess about stats it does not know', () => expect(ask([buff('multishot', 100), buff('something_new', 180)], 0).verdict).toBe('unsure'));
 });
 
 it('finds stats by parts of words and by what players call them', () => {

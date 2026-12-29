@@ -8,6 +8,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import NoData from '#lib/components/NoData.svelte';
+	import PageTitle from '#lib/components/PageTitle.svelte';
 	import Picture from '#lib/components/Picture.svelte';
 	import RelicGem from '#lib/components/RelicGem.svelte';
 	import RelicGroups from '#lib/components/RelicGroups.svelte';
@@ -238,8 +239,7 @@
 
 <div class="bar-top">
 	<div class="head">
-		<h1>{section.name} <span class="where">{list.name}</span></h1>
-		<select class="lists" aria-label="List" value={step} onchange={(e) => goto(listUrl(e.currentTarget.value as ListId))}>{#each SECTIONS as s (s.id)}<optgroup label={s.name}>{#each listsOf(s.id) as l (l.id)}<option value={l.id}>{l.name}</option>{/each}</optgroup>{/each}</select>
+		<PageTitle section={section.name} name={list.name} label="List" groups={SECTIONS.map((x) => ({ name: x.name, pages: listsOf(x.id).map((l) => ({ name: l.name, url: listUrl(l.id) })) }))} />
 		<div class="tools">
 			<span class="small" role="status">{saver.state === 'saved' ? 'Saved' : saver.state === 'saving' ? 'Saving' : `${saver.problem} Trying again`}</span>
 			<IconButton type="button" icon="undo" label={history.length ? `Undo: ${history.at(-1)!.what}` : 'Nothing to undo'} disabled={!history.length} onclick={undo} />
@@ -303,10 +303,14 @@
 		<p class="hint">Tap every warframe you gave to the Helminth. {fed} of {feedable.length} done.</p>
 		<div class="codex below">{#each feedable.filter((i) => itemFits(i.ref, 'helminth') && fits(`${i.name} ${i.ability ?? ''}`)) as i (i.ref)}{@render flagButton(i.ref, i.name, 'helminth', i.image, false, i.ability)}{:else}<p class="empty">{feedable.length ? nothing : 'The list of warframes is being updated. Try again in a few minutes.'}</p>{/each}</div>
 	{:else}
-		<p class="hint">Tap a relic for every copy you have, or type the number. {filter === 'owned' ? 'Search to add another one, for example B5.' : 'All refinements count together.'}</p>
+		<div class="adding">
+			<p class="hint">Tap a relic for every copy you have, or type the number. All refinements count together.</p>
+			{#if filter === 'owned'}<button type="button" class="primary" onclick={() => choose('all')}><Icon name="plus" />Add relics</button>
+			{:else if Object.values(relics).some((n) => n > 0)}<button type="button" onclick={() => choose('owned')}><Icon name="check" />Show only mine</button>{/if}
+		</div>
 		<div class="relics">
 			<RelicGroups relics={shownRelics} eras={tab === ALL}>{#snippet tile(r, short)}{@render chip('relics', r.name, `${r.name} relic`, short, 1)}{/snippet}</RelicGroups>
-			{#if !shownRelics.length}<p class="empty">{filter === 'owned' && !search ? 'None of these yet. Search for a relic to add it, or choose Everything.' : nothing}</p>{/if}
+			{#if !shownRelics.length}<p class="empty">{filter === 'owned' && !search ? 'None of these yet.' : nothing}</p>{/if}
 		</div>
 	{/if}
 </div>
@@ -315,8 +319,6 @@
 	.bar-top { position: sticky; top: 0; z-index: 3; margin: -26px -4px 12px; padding: 20px 4px 12px; background: var(--bg); }
 	.head { margin-bottom: 10px; }
 	.head { flex-wrap: nowrap; min-height: 40px; }
-	.where { color: var(--muted); font-weight: 500; }
-	.lists { display: none; }
 	.tools, .controls, .find { display: flex; align-items: center; gap: 10px; }
 	.controls { flex-wrap: wrap; justify-content: space-between; }
 	.controls .segments { flex: 0 1 auto; }
@@ -350,6 +352,8 @@
 	.kind { margin: 18px 0 8px; }
 	.many { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 6px; }
 	.relics { margin-top: 12px; }
+	.adding { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; }
+	.adding button { flex: none; }
 	/* A wall of zeros says nothing. */
 	.relics .chip:not(:hover, :focus-within) .count::placeholder { color: transparent; }
 	.below { margin-top: 12px; }
@@ -372,11 +376,9 @@
 		.codex { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
 		.flag .tap { padding-inline: 8px; font-size: 13px; }
 		.bar-top { top: 61px; margin: -18px -4px 10px; padding-top: 10px; }
-		/* The field next to it says where you are. */
-		.head h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-		.lists { display: block; flex: 1; width: auto; min-width: 0; }
 		.controls { flex-flow: column-reverse nowrap; align-items: stretch; }
 		.find { flex: none; max-width: none; }
 		.primes { grid-template-columns: minmax(0, 1fr); }
+		.adding { flex-direction: column; align-items: stretch; }
 	}
 </style>

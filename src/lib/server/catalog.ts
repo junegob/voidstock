@@ -1,5 +1,6 @@
 // Game data and prices, shared by everyone. The database keeps the last copy, so that a restart
 // or an outage of another site never leaves the pages empty.
+import { resourceList } from '#lib/mastery.ts';
 import { version } from '../../../package.json';
 import { suggestPrice } from '#lib/stock.ts';
 import type { GameData, Offer, Price, RivenWeapon } from '#lib/types.ts';
@@ -22,7 +23,7 @@ export const USER_AGENT = `Voidstock/${version} (+https://junegob.eu/voidstock; 
 const MINUTE = 60_000;
 const DAY = 86_400_000;
 /** Raise this when compile.ts changes, so that stored game data is replaced right after an update. */
-const GAME_SHAPE = 10;
+const GAME_SHAPE = 11;
 export const FRESH = 10 * MINUTE;
 /** The long list of parts does not need prices to the minute, and asking for all of them that often would be rude. */
 export const FRESH_FOR_LISTS = 6 * 60 * MINUTE;
@@ -76,7 +77,7 @@ function use(data: GameData, items: c.MarketItem[], at: number) {
 	game = data;
 	gameAt = at;
 	images = new Map(items.filter(c.isPrimeSet).flatMap((i) => (i.i18n.en.thumb ? [[i.i18n.en.thumb.split('/').pop()!, ASSETS + i.i18n.en.thumb] as [string, string]] : [])));
-	for (const { image } of [...data.craftables, ...data.weapons]) if (image && !images.has(image)) images.set(image, PICTURES + encodeURIComponent(image));
+	for (const { image } of [...data.craftables, ...data.weapons, ...Object.values(data.resources ?? {})]) if (image && !images.has(image)) images.set(image, PICTURES + encodeURIComponent(image));
 	known = new Set(data.primes.flatMap((p) => [p.id, ...p.parts.map((x) => x.id)]));
 }
 export const isKnownItem = (id: string) => known.has(id);
@@ -102,11 +103,13 @@ async function loadWfcd(origins: c.Origins) {
 	const items: c.WfcdItem[] = [];
 	const names: [string, string][] = [];
 	const where: Record<string, string> = {};
+	const stuff: NonNullable<GameData['resources']> = {};
 	for (const file of FILES) {
 		for (const i of (await (await outside(`${WFCD}/${file}.json`)).json()) as c.WfcdItem[]) {
 			if (i.name) names.push([i.uniqueName, i.name]);
 			const place = file === 'Resources' || file === 'Misc' ? c.placeIn(i.description) : null;
 			if (place) where[i.uniqueName] = place;
+			if (file === 'Resources' || file === 'Misc') stuff[i.uniqueName] = { image: i.imageName, type: i.type };
 			if (!c.givesMastery(i) && i.criticalChance === undefined) continue;
 			const { uniqueName, name, category, type, productCategory, masterable, masteryReq, bpCost, marketCost, criticalChance, criticalMultiplier, procChance, fireRate, magazineSize, damagePerShot, maxLevelCap, imageName } = i;
 			items.push({ uniqueName, name, category, type, productCategory, masterable, masteryReq, bpCost, marketCost, criticalChance, criticalMultiplier, procChance, fireRate, magazineSize, damagePerShot, maxLevelCap, imageName });
@@ -115,7 +118,7 @@ async function loadWfcd(origins: c.Origins) {
 	items.push(c.PLEXUS);
 	const relics = c.compileRelics((await (await outside(`${WFCD}/Relics.json`)).json()) as c.WfcdRelic[], origins.relics);
 	const recipes = Object.entries((await (await outside(RECIPES)).json()) as Record<string, c.Recipe>).map(([blueprint, { resultType, buildPrice, buildTime, ingredients }]) => ({ blueprint, resultType, buildPrice, buildTime, ingredients }));
-	return { items, names, where, relics, recipes };
+	return { items, names, where, stuff, relics, recipes };
 }
 
 /** Where things come from. Nice to have: without it the suggestions only say less. */
@@ -172,12 +175,14 @@ export async function refreshGame() {
 	const wfcd = await loadWfcd(origins);
 	const official = new Map(rows.flatMap((r) => (r.weapon ? [[r.weapon, r.type] as [string, string]] : [])));
 	const primes = c.compilePrimes(items, sets);
+	const craftables = c.compileCraftables(wfcd.items, wfcd.recipes, new Map(wfcd.names), new Set(primes.map((p) => p.ref)), origins);
 	const data: GameData = {
 		shape: GAME_SHAPE,
 		where: wfcd.where,
 		primes,
 		relics: wfcd.relics,
-		craftables: c.compileCraftables(wfcd.items, wfcd.recipes, new Map(wfcd.names), new Set(primes.map((p) => p.ref)), origins),
+		craftables,
+		resources: Object.fromEntries(resourceList(craftables).flatMap(({ ref }) => (wfcd.stuff[ref] ? [[ref, wfcd.stuff[ref]]] : []))),
 		weapons: c.compileWeapons(marketWeapons, wfcd.items, official),
 		stats: c.compileStats(marketStats),
 		missions

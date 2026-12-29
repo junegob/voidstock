@@ -3,21 +3,23 @@
 	import { beforeNavigate, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
-	import { ago, followPrices, Saver } from '#lib/client.svelte.ts';
+	import { followPrices, Saver } from '#lib/client.svelte.ts';
 	import Craft from '#lib/components/Craft.svelte';
 	import EasyItem from '#lib/components/EasyItem.svelte';
 	import Estimate from '#lib/components/Estimate.svelte';
-	import FarmTabs, { viewOf, type FarmView } from '#lib/components/FarmTabs.svelte';
+	import FarmHead from '#lib/components/FarmHead.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
+	import ResourceCard from '#lib/components/ResourceCard.svelte';
 	import Stepper from '#lib/components/Stepper.svelte';
 	import TextBox from '#lib/components/TextBox.svelte';
+	import { farmAt, farmUrl } from '#lib/pages.ts';
 	import { listUrl } from '#lib/lists.ts';
-	import { CREDITS } from '#lib/mastery.ts';
+	import { CREDITS, RESOURCE_GROUPS } from '#lib/mastery.ts';
 	import type { Price } from '#lib/types.ts';
 	let { data } = $props();
 	const saver = new Saver();
-	let view = $state<FarmView>(untrack(() => viewOf(page.url.searchParams.get('view'))));
+	const view = $derived(farmAt('/farm', page.url.searchParams.get('view'))!);
 	let search = $state('');
 	const have = $state<Record<string, number>>(untrack(() => ({ ...data.resources })));
 	const mine = $state<Record<string, number>>(untrack(() => Object.fromEntries(data.relics.map((r) => [r.name, r.owned]))));
@@ -39,13 +41,22 @@
 		await craft?.ask(ref, name);
 	}
 	const dates = $state<Record<string, number>>(untrack(() => ({ ...data.dates })));
-	const age = (ref: string) => (dates[ref] ? ` · ${ago(dates[ref])}` : have[ref] ? '' : ' · not entered');
 	/** Entering the same number again confirms it, so its age starts over. */
 	const entered = $derived([CREDITS, ...data.needs.map((n) => n.ref)].filter((ref) => have[ref]));
 	const confirmAll = () => entered.forEach((ref) => setHave(ref, have[ref]));
-	let everything = $state(untrack(() => !data.goals.length));
+	const FOR_GOALS = 'For my goals';
+	let tab = $state<string>(untrack(() => (data.goals.length ? FOR_GOALS : RESOURCE_GROUPS[0])));
 	let find = $state('');
-	const stock = $derived([{ ref: CREDITS, name: 'Credits' }, ...data.all].filter((r) => r.name.toLowerCase().includes(find.trim().toLowerCase())));
+	const stock = $derived([{ ref: CREDITS, name: 'Credits', image: null, where: null, group: RESOURCE_GROUPS[0] as string }, ...data.all]);
+	const known = $derived(new Map(stock.map((r) => [r.ref, r])));
+	const words = $derived(find.trim().toLowerCase());
+	/** Searching goes through all of them, by name or place, whatever tab is open. */
+	const shown = $derived(stock.filter((r) => (words ? `${r.name} ${r.where ?? ''}`.toLowerCase().includes(words) : r.group === tab)));
+	const wanted = $derived([...(data.credits ? [{ ref: CREDITS, name: 'Credits', n: data.credits, by: [] as string[] }] : []), ...data.needs]);
+	// Sorted by the numbers from the server, so that nothing moves away while typing.
+	const lacking = $derived(wanted.filter((n) => (data.resources[n.ref] ?? 0) < n.n).sort((a, b) => (data.resources[b.ref] ?? 0) / b.n - (data.resources[a.ref] ?? 0) / a.n));
+	const enough = $derived(wanted.filter((n) => !lacking.includes(n)));
+	const ready = $derived(wanted.filter((n) => (have[n.ref] ?? 0) >= n.n).length);
 	const setHave = (ref: string, n: number) => { have[ref] = n; dates[ref] = Date.now(); saver.set('resources', ref, n); };
 	const GROUPS = [
 		['level', 'Level up', 'You crafted these already.'],
@@ -61,7 +72,6 @@
 	const anyEasy = $derived(GROUPS.some(([id]) => data.easy[id].length));
 	onMount(() => followPrices([...new Set(data.easy.finish.flatMap((s) => s.missing.map((m) => m.id)))], (p) => (prices = { ...prices, ...p })));
 
-	const amount = (n: number) => n.toLocaleString('en');
 	async function mastered(ref: string) {
 		saver.set('progress', ref, { goal: false, ...data.progress[ref], crafted: true, mastered: true });
 		await saver.flush();
@@ -73,8 +83,12 @@
 	});
 </script>
 
-<svelte:head><title>Farming – Voidstock</title></svelte:head>
-<div class="head"><h1>Farming</h1><FarmTabs current={view} choose={(to) => (view = to)} /></div>
+{#snippet need(n: (typeof wanted)[number])}
+	{const r = $derived(known.get(n.ref))}
+	<ResourceCard name={n.name} image={r?.image ?? null} where={r?.where ?? null} have={have[n.ref] ?? 0} need={n.n} by={n.by} at={dates[n.ref]} onchange={(v) => setHave(n.ref, v)} />
+{/snippet}
+
+<FarmHead current={view} />
 <div aria-live="polite">{#if saver.problem}<p class="notice error">{saver.problem} Trying again.</p>{/if}</div>
 
 <Craft bind:this={craft} onchange={(now) => { Object.assign(have, now.resources); return invalidateAll(); }} />
@@ -134,25 +148,23 @@
 	</ul>
 {:else}
 	<div class="stack">
-	<div class="bar-filters">
-		<div class="segments" role="group" aria-label="Filter"><button type="button" aria-pressed={!everything} onclick={() => (everything = false)}>For my goals</button><button type="button" aria-pressed={everything} onclick={() => (everything = true)}>Everything</button></div>
-		{#if !everything && entered.length}<IconButton type="button" icon="check" label="These numbers are still right" onclick={confirmAll} />{/if}
-		{#if everything}<TextBox type="search" placeholder="Search" label="Search" bind:value={find} />{/if}
-	</div>
-	<ul class="card rows list">
-		{#if everything}
-			{#each stock as r (r.ref)}
-				<li class="line"><span class="grow"><strong>{r.name}</strong></span><span class="wide"><Stepper value={have[r.ref] ?? 0} max={9_999_999_999} label={r.name} onchange={(v) => setHave(r.ref, v)} /></span></li>
-			{:else}<li class="empty">Nothing matches “{find}”.</li>{/each}
+		<div class="bar-filters">
+			<div class="segments" role="group" aria-label="Resources">{#each [FOR_GOALS, ...RESOURCE_GROUPS] as t (t)}<button type="button" aria-pressed={!words && tab === t} onclick={() => { tab = t; find = ''; }}>{t}</button>{/each}</div>
+			<TextBox type="search" placeholder="Search by name or place" label="Search" bind:value={find} />
+		</div>
+		<p class="small">Type what you have. 250k and 1.5m work too, and +500 adds what you just found.</p>
+		{#if words || tab !== FOR_GOALS}
+			<ul class="stock">{#each shown as r (r.ref)}<ResourceCard name={r.name} image={r.image} where={r.where} have={have[r.ref] ?? 0} onchange={(v) => setHave(r.ref, v)} />{:else}<li class="empty">Nothing matches “{find}”.</li>{/each}</ul>
+		{:else if !wanted.length}
+			<p class="card empty">{data.goals.length ? 'Your goals need no resources.' : 'Add a goal, and you see here what it needs.'} <a href={farmUrl('goals')}>{data.goals.length ? 'Your goals' : 'Add a goal'}</a></p>
 		{:else}
-		{#if data.credits}<li class="line"><span class="grow"><strong>Credits</strong><span class="small">{(have[CREDITS] ?? 0) >= data.credits ? 'Enough' : `${amount(data.credits - (have[CREDITS] ?? 0))} more`} of {amount(data.credits)}{age(CREDITS)}</span></span>
-			<span class="wide"><Stepper value={have[CREDITS] ?? 0} max={9_999_999_999} label="Credits" onchange={(v) => setHave(CREDITS, v)} /></span></li>{/if}
-		{#each data.needs as n (n.ref)}
-			<li class="line"><span class="grow"><strong>{n.name}</strong><span class="small">{(have[n.ref] ?? 0) >= n.n ? 'Enough' : `${(n.n - (have[n.ref] ?? 0)).toLocaleString('en')} more`} of {n.n.toLocaleString('en')}{age(n.ref)}</span></span>
-				<span class="wide"><Stepper value={have[n.ref] ?? 0} max={9_999_999_999} label={n.name} onchange={(v) => setHave(n.ref, v)} /></span></li>
-		{:else}<li class="empty">{data.goals.length ? 'Your goals need no resources.' : 'Add a goal to see what it needs.'}</li>{/each}
+			<section class="card ready">
+				<div class="between"><h2>{ready === wanted.length ? 'You have everything for your goals' : `${ready} of ${wanted.length} ready`}</h2>{#if entered.length}<button type="button" onclick={confirmAll}><Icon name="check" />These numbers are still right</button>{/if}</div>
+				<div class="bar"><i style="width: {Math.round((ready / wanted.length) * 100)}%"></i></div>
+			</section>
+			{#if lacking.length}<section><h2 class="kind">Still needed</h2><ul class="stock">{#each lacking as n (n.ref)}{@render need(n)}{/each}</ul></section>{/if}
+			{#if enough.length}<section><h2 class="kind">Enough</h2><ul class="stock">{#each enough as n (n.ref)}{@render need(n)}{/each}</ul></section>{/if}
 		{/if}
-	</ul>
 	</div>
 {/if}
 
@@ -163,10 +175,16 @@
 	.line .bar { display: block; max-width: 260px; height: 6px; margin-top: 5px; }
 	.find { position: relative; max-width: 480px; }
 	.found { position: absolute; z-index: 2; left: 0; right: 0; top: 46px; padding: 6px; }
-	.bar-filters { display: flex; flex-wrap: wrap; gap: 10px; }
+	.bar-filters { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; }
 	.bar-filters :global(.text-box) { width: auto; flex: 1; min-width: 160px; max-width: 360px; }
+	@media (max-width: 800px) { .bar-filters :global(.text-box) { flex-basis: 100%; max-width: none; } }
 	.block { display: block; }
-	.wide :global(input) { width: 92px !important; }
+	.stock { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 10px; }
+	.stock > .empty { grid-column: 1 / -1; }
+	.kind { margin-bottom: 8px; }
+	.ready { display: grid; gap: 10px; }
+	.ready .between { flex-wrap: wrap; min-height: 40px; }
+	.ready .bar { height: 8px; }
 	.relic { padding-block: 10px; }
 	@media (max-width: 500px) { .relic { flex-wrap: wrap; } .relic .grow { flex-basis: 100%; } }
 </style>

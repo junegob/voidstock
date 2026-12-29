@@ -1,5 +1,6 @@
 <script lang="ts">
 	// What is worth more at Baro Ki'Teer than to other players.
+	import TradesTitle from '#lib/components/TradesTitle.svelte';
 	import { onMount } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -49,9 +50,8 @@
 	}
 </script>
 
-<svelte:head><title>Ducats – Voidstock</title></svelte:head>
 
-<div class="head"><h1>Ducats</h1></div>
+<div class="head"><TradesTitle current="ducats" /></div>
 <div class="stack">
 	<div aria-live="polite">
 		{#if problem}<p class="notice error">{problem}</p>{/if}

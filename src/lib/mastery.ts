@@ -24,6 +24,10 @@ export function resourceList(craftables: Craftable[]): { ref: string; name: stri
 	const all = new Map(craftables.flatMap((c) => c.needs).filter((n) => !made.has(n.ref) && !isPart(n.ref) && !belongs(n.name)).map((n) => [n.ref, n.name]));
 	return [...all].map(([ref, name]) => ({ ref, name })).sort((a, b) => a.name.localeCompare(b.name));
 }
+/** How the resources are sorted: by the way people get them. */
+export const RESOURCE_GROUPS = ['From missions', 'Special', 'Gems and alloys', 'Fish'] as const;
+export const resourceGroup = (ref: string, type = ''): (typeof RESOURCE_GROUPS)[number] =>
+	COMMON.has(ref) || ref === CREDITS ? 'From missions' : /Gem|Alloy/.test(type) ? 'Gems and alloys' : /Fish/.test(type) ? 'Fish' : 'Special';
 const isPart = (ref: string) => /\/(Recipes|Weapons|WeaponParts)\//.test(ref);
 
 export interface MissingPart { id: string; name: string; n: number; mine: { name: string; owned: number; chance: number }[]; farm: { relic: string; where: string } | null; /** Only for what is not a prime: its place, or null if nobody knows. */ where?: string | null }

@@ -9,6 +9,7 @@
 	import IconButton from '#lib/components/IconButton.svelte';
 	import Logo from '#lib/components/Logo.svelte';
 	import ThemeButton from '#lib/components/ThemeButton.svelte';
+	import { FARM, farmAt, farmUrl, TRADES, tradesAt, tradesUrl } from '#lib/pages.ts';
 	import { listAt, listsOf, listUrl, SECTIONS } from '#lib/lists.ts';
 	let { data, children } = $props();
 
@@ -24,14 +25,17 @@
 		narrow.addEventListener('change', read);
 		return () => narrow.removeEventListener('change', read);
 	});
-	// Trades, Inventory and Progress fold out in place. Going to one of their pages unfolds them too.
+	// Trades, Farming, Inventory and Progress fold out in place. Going to one of their pages unfolds them too.
 	const list = $derived(page.route.id === '/[section]/[[list]]' ? listAt(page.params.section, page.params.list) : undefined);
-	const inside = $derived({ trades: page.route.id === '/sell' || page.route.id === '/ducats' || page.route.id === '/trades', inventory: list?.section === 'inventory', progress: list?.section === 'progress' });
+	const trading = $derived(tradesAt(page.route.id));
+	const farming = $derived(farmAt(page.route.id, page.url.searchParams.get('view')));
+	const inside = $derived({ farm: !!farming, trades: !!trading, inventory: list?.section === 'inventory', progress: list?.section === 'progress' });
 	const unfolded = $state(untrack(() => ({ ...inside })));
 	afterNavigate(({ from }) => {
 		open = false;
 		if (from?.route.id === page.route.id && from?.params?.section === page.params.section) return;
 		if (inside.trades) unfolded.trades = true;
+		if (farming) unfolded.farm = true;
 		if (list) unfolded[list.section] = true;
 	});
 	function toggle() {
@@ -75,10 +79,11 @@
 				{@render item(resolve('/'), 'home', 'Overview', page.route.id === '/')}
 				{#if data.signedIn}
 					{@render item(resolve('/open'), 'relic', 'Open a relic', page.route.id === '/open')}
-					{#snippet trades()}{@render item(resolve('/sell'), 'tag', 'Sell', page.route.id === '/sell')}{@render item(resolve('/ducats'), 'coin', 'Ducats', page.route.id === '/ducats')}{@render item(resolve('/trades'), 'clock', 'History', page.route.id === '/trades')}{/snippet}
+					{#snippet trades()}{#each TRADES as t (t.id)}{@render item(tradesUrl(t.id), t.icon, t.name, trading === t.id)}{/each}{/snippet}
 					{@render fold('trades', 'swap', 'Trades', trades)}
 					{@render item(resolve('/rivens'), 'wave', 'Rivens', page.route.id === '/rivens')}
-					{@render item(resolve('/farm'), 'target', 'Farming', !!page.route.id?.startsWith('/farm'))}
+					{#snippet farm()}{#each FARM as f (f.id)}{@render item(farmUrl(f.id), f.icon, f.name, farming === f.id)}{/each}{/snippet}
+					{@render fold('farm', 'target', 'Farming', farm)}
 					{#each SECTIONS as s (s.id)}
 						{#snippet lists()}{#each listsOf(s.id) as l (l.id)}{@render item(listUrl(l.id), l.icon, l.name, list?.id === l.id)}{/each}{/snippet}
 						{@render fold(s.id, s.icon, s.name, lists)}

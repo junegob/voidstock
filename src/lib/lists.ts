@@ -4,7 +4,7 @@ import type { IconName } from './components/Icon.svelte';
 
 export const SECTIONS = [
 	{ id: 'inventory', name: 'Inventory', icon: 'box' },
-	{ id: 'progress', name: 'Progress', icon: 'laurel' }
+	{ id: 'progress', name: 'Progress', icon: 'list' }
 ] as const satisfies { id: string; name: string; icon: IconName }[];
 export type SectionId = (typeof SECTIONS)[number]['id'];
 

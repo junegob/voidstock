@@ -1,4 +1,5 @@
 <script lang="ts">
+	import TradesTitle from '#lib/components/TradesTitle.svelte';
 	import { listUrl } from '#lib/lists.ts';
 	import { onMount, untrack } from 'svelte';
 	import { goto, invalidateAll } from '$app/navigation';
@@ -88,7 +89,6 @@
 	});
 </script>
 
-<svelte:head><title>Sell – Voidstock</title></svelte:head>
 
 {#snippet row(r: { id: string; slug: string; name: string; image: string | null; free: number; ducats?: number; price: Price | null }, kind: string)}
 	<li>
@@ -100,7 +100,7 @@
 	</li>
 {/snippet}
 
-<div class="head"><h1>Sell</h1><div class="segments">{#each VIEWS as [id, name] (id)}<button type="button" aria-pressed={view === id} onclick={() => (view = id)}>{name}{id === 'open' && data.sales.length ? ` (${data.sales.length})` : ''}</button>{/each}</div></div>
+<div class="head"><TradesTitle current="sell" /><div class="segments">{#each VIEWS as [id, name] (id)}<button type="button" aria-pressed={view === id} onclick={() => (view = id)}>{name}{id === 'open' && data.sales.length ? ` (${data.sales.length})` : ''}</button>{/each}</div></div>
 <div aria-live="polite">
 	{#if problem && !item}<p class="notice error gap">{problem}</p>{/if}
 	{#if sold}<p class="notice gap undo">Sold, logged and taken out of your parts. <button type="button" onclick={() => { const id = sold; sold = null; void act('undo', { id }); }}><Icon name="undo" />Undo</button></p>{/if}

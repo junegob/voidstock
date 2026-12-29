@@ -1,4 +1,5 @@
 <script lang="ts">
+	import TradesTitle from '#lib/components/TradesTitle.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { Problem, send, today } from '#lib/client.svelte.ts';
 	import Icon from '#lib/components/Icon.svelte';
@@ -61,9 +62,8 @@
 	let notes = $state('');
 </script>
 
-<svelte:head><title>Trade history – Voidstock</title></svelte:head>
 
-<div class="head"><h1>Trade history</h1><IconButton type="button" class={adding ? 'quiet' : 'primary'} icon={adding ? 'cross' : 'plus'} label={adding ? 'Close' : 'Log a trade'} onclick={() => (adding = !adding)} /></div>
+<div class="head"><TradesTitle current="trades" /><IconButton type="button" class={adding ? 'quiet' : 'primary'} icon={adding ? 'cross' : 'plus'} label={adding ? 'Close' : 'Log a trade'} onclick={() => (adding = !adding)} /></div>
 <div class="stack">
 	<div aria-live="polite">{#if problem}<p class="notice error">{problem}</p>{/if}</div>
 	{#if adding}

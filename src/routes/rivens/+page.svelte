@@ -15,7 +15,7 @@
 	interface Line { slug: string; value: number | null }
 	const empty = (): Line => ({ slug: '', value: null });
 	const blank = () => ({ id: null as string | null, weapon: '', rank: 8 as number | null, rolls: 0 as number | null, buffs: [empty(), empty(), empty()], curse: empty() });
-	const VERDICT: Record<Advice['verdict'], string> = { keep: 'Keep it', reroll: 'Roll again', unsure: 'Not enough data' };
+	const VERDICT: Record<Advice['verdict'], string> = { keep: 'Keep it', better: 'Good, but can be better', reroll: 'Roll again', unsure: 'Not enough data' };
 	const CLASS = { rifle: 'Rifle', shotgun: 'Shotgun', pistol: 'Pistol', archgun: 'Archgun', melee: 'Melee' };
 	let form = $state(blank());
 	let open = $state(false);
@@ -34,7 +34,7 @@
 		return { grades: grade(riven), fits: r.stats.map((s) => fit(s.slug, w.cls, w.best)), advice: advise(riven, r.rolls, w.best, nameOf) };
 	};
 	const rivens = $derived(data.rivens.map((r) => ({ r, w: weapons.get(r.weapon) ?? null, judged: judge(r) })));
-	const TABS = [['all', 'All'], ['keep', 'Keep'], ['reroll', 'Roll again']] as const;
+	const TABS = [['all', 'All'], ['keep', 'Keep'], ['better', 'Can be better'], ['reroll', 'Roll again']] as const;
 	let tab = $state<(typeof TABS)[number][0]>('all');
 	const inTab = (t: string) => rivens.filter((x) => t === 'all' || x.judged?.advice.verdict === t);
 	const listed = $derived(inTab(tab));
@@ -184,7 +184,7 @@
 					<ul class="lines">
 						{#each r.stats as s, i (s.slug)}<li>{@render letter(judged?.grades[i])}<span class={['grow', { curse: s.curse }]}>{nameOf(s.slug)}</span><strong>{display(s.slug, sizeOf(s.slug, s.value), s.curse)}</strong></li>{/each}
 					</ul>
-					{#if judged}<span class={['badge', { accent: judged.advice.verdict === 'keep' }]}>{VERDICT[judged.advice.verdict]}</span>{/if}
+					{#if judged}<p class="why"><span class={['badge', { accent: judged.advice.verdict === 'keep' }]}>{VERDICT[judged.advice.verdict]}</span><span class="small">{judged.advice.short}</span></p>{/if}
 				</li>
 			{:else}{#if data.rivens.length}<li class="empty">None of your rivens.</li>{/if}{/each}
 		</ul>
@@ -227,7 +227,7 @@
 	.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 12px; align-items: stretch; }
 	.cards > .empty { grid-column: 1 / -1; }
 	.riven { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 0 14px 14px; overflow: hidden; }
-	.riven > .badge { align-self: flex-start; margin-top: auto; }
+	.why { display: grid; justify-items: start; gap: 4px; margin-top: auto; }
 	.riven.current { outline: 2px solid var(--accent); outline-offset: -1px; }
 	/* The purple of a riven, cut at June's 20 degrees. */
 	.top { position: relative; display: flex; align-items: center; gap: 12px; margin: 0 -14px; padding: 10px 6px 10px 14px; background: linear-gradient(110deg, var(--tint) 62%, transparent 62.3%); }

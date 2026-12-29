@@ -1,4 +1,4 @@
-import { bySection, chartPoints, easyMastery, pieceName, placeOf, resourceList } from '#lib/mastery.ts';
+import { bySection, chartPoints, easyMastery, pieceName, placeOf, resourceGroup, resourceList } from '#lib/mastery.ts';
 import { copiesOnSale } from '#lib/stock.ts';
 import { getGame } from '#lib/server/catalog.ts';
 import { goalsOf } from '#lib/server/overview.ts';
@@ -6,8 +6,9 @@ import { needAccount } from '#lib/server/guard.ts';
 import { getGear, getParts, getProgress, getMissions, getRanks, getRelics, getResourceDates, getResources, getSales } from '#lib/server/store.ts';
 import type { PageServerLoad } from './$types';
 
-export const load = (async ({ locals, url }) => {
-	const account = needAccount(locals, url);
+export const load = (async ({ locals, untrack, url }) => {
+	// The pages under this address share everything, so changing between them loads nothing.
+	const account = untrack(() => needAccount(locals, url));
 	const game = getGame();
 	const { primes, relics, craftables } = game;
 	const [owned, progress, mine, resources, sales, dates, gear, ranks, missions] = await Promise.all([getParts(account), getProgress(account), getRelics(account), getResources(account), getSales(account), getResourceDates(account), getGear(account), getRanks(account), getMissions(account)]);
@@ -29,12 +30,12 @@ export const load = (async ({ locals, url }) => {
 		missingGear.set(p.id, { id: p.id, name: pieceName(g.name, p), where: placeOf(g, p), have: gear[p.id] ?? 0, n: (missingGear.get(p.id)?.n ?? 0) + p.n });
 	}
 	const missingIds = new Set(missing.map((m) => m.id));
-	const needs = new Map<string, { ref: string; name: string; n: number }>();
+	const needs = new Map<string, { ref: string; name: string; n: number; by: string[] }>();
 	let credits = 0;
 	for (const g of goals) {
 		if (progress[g.ref]?.crafted || progress[g.ref]?.mastered) continue;
 		credits += g.credits;
-		for (const n of g.needs) needs.set(n.ref, { ...n, n: (needs.get(n.ref)?.n ?? 0) + n.n });
+		for (const n of g.needs) needs.set(n.ref, { ...n, n: (needs.get(n.ref)?.n ?? 0) + n.n, by: [...(needs.get(n.ref)?.by ?? []), g.name] });
 	}
 	const kinds = new Map<string, { done: number; all: number }>();
 	const primeOnly = new Set(primes.map((p) => p.ref));
@@ -52,7 +53,8 @@ export const load = (async ({ locals, url }) => {
 		relics: relics.map((r) => ({ name: r.name, vaulted: r.vaulted, places: r.places, owned: mine[r.name] ?? 0, gives: r.rewards.filter((x) => missingIds.has(x.id)).map((x) => ({ id: x.id, name: wanted.get(x.id)!.name, chance: x.chance })) })).filter((r) => r.gives.length)
 			.sort((a, b) => b.owned - a.owned || Number(a.vaulted) - Number(b.vaulted) || b.gives.length - a.gives.length),
 		needs: [...needs.values()].sort((a, b) => a.name.localeCompare(b.name)),
-		credits, resources, dates, all: resourceList(craftables),
+		credits, resources, dates, 
+		all: resourceList(craftables).map(({ ref, name }) => ({ ref, name, image: game.resources?.[ref]?.image ?? null, where: game.where?.[ref] ?? null, group: resourceGroup(ref, game.resources?.[ref]?.type) })),
 		easy: easyMastery(game, free, mine, resources, progress, gear, ranks, chart),
 		ranks, chart, scored: craftables.filter((c) => progress[c.ref]?.mastered).map(({ ref, points, forty }) => ({ ref, points, forty })),
 		mastery: [...kinds].map(([kind, k]) => ({ kind, ...k })).sort((a, b) => bySection(a.kind, b.kind))

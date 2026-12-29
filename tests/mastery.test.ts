@@ -1,3 +1,4 @@
+import { readAmount } from '../src/lib/amount.ts';
 import { describe, expect, it } from 'vitest';
 import { bySection, easyMastery, gist, inMyRelics, chartPoints, byPlanet, pieceName, placeOf, pointsOf, rankAtLeast, rankFor, rankName, resourceList } from '../src/lib/mastery.ts';
 import { compileMissions, compileCraftables, compileOrigins, compileRelics, placeIn, PLEXUS } from '../src/lib/server/compile.ts';
@@ -206,4 +207,10 @@ it('reads places, points and simple blueprints from the game data', () => {
 	const recipes = [{ resultType: '/bo', ingredients: [{ ItemType: `${M}Morphic`, ItemCount: 1 }] }, { resultType: '/dera', ingredients: [{ ItemType: '/Lotus/Types/Items/Research/EnergyComponent', ItemCount: 2 }] }];
 	const found = Object.fromEntries(compileCraftables(items, recipes, new Map(), new Set()).map((c) => [c.name, [c.points, c.blueprint]]));
 	expect(found).toEqual({ Bo: [3000, 15000], Dera: [3000, undefined], Rhino: [6000, undefined], Runway: [6000, undefined] });
+});
+
+it('reads amounts the way people type them', () => {
+	expect(['250k', '1.5m', '1,5M', '250,000', '250.000', '1 200', '', '2b'].map((t) => readAmount(t, 7))).toEqual([250_000, 1_500_000, 1_500_000, 250_000, 250_000, 1200, 0, 2_000_000_000]);
+	expect([readAmount('+500', 700), readAmount('-1k', 700), readAmount('99b')]).toEqual([1200, 0, 9_999_999_999]);
+	expect(['abc', '5x', '1.2.3', '--5'].map((t) => readAmount(t))).toEqual([null, null, null, null]);
 });

@@ -180,37 +180,45 @@ export type Fit = 0 | 1 | 2 | 3;
 export const FIT_NAMES = ['Useless', 'Weak', 'Good', 'Great'];
 const percent = (n: number) => `${Math.round(n * 1000) / 10}%`;
 
-/** How much a stat does for this weapon, by rules anyone can check. */
+/** Thrown melee weapons live from their heavy attack, which turns the usual order around. */
+const THROWN = /\b(Cerata|Falcor|Glaive|Halikar|Kestrel|Orvius|Pathocyst|Xoris)\b/;
+/**
+ * How much people want a stat on this weapon. Checked in December 2026 against a community guide to good rolls (44bananas, update 44.1.2)
+ * and against how often stats are found together on warframe.market. What works everywhere needs no data about the weapon.
+ */
 export function fit(slug: string, cls: RivenClass, w: WeaponStats | null): { fit: Fit; why: string } | null {
 	const of = (f: Fit, why: string) => ({ fit: f, why });
-	const isMelee = cls === 'melee';
-	const needs = (value: number, great: number, good: number, what: string) =>
-		value >= great ? of(3, `${what} is high at ${percent(value)}`) : value >= good ? of(2, `${what} is fair at ${percent(value)}`) : of(1, `${what} is only ${percent(value)}`);
+	const melee = cls === 'melee';
+	const thrown = melee && !!w && THROWN.test(w.name);
+	/** Guns that cause status effects far more often than they crit. */
+	const statusGun = !melee && !!w && w.status >= 0.3 && w.status > w.crit;
+	const HEAVY = 'Only for heavy attack builds';
 	switch (slug) {
+		case 'critical_damage': return thrown ? of(2, 'Raises heavy attacks that crit') : of(3, 'The most wanted stat on almost every weapon');
 		case 'multishot': return of(3, 'More shots raise damage and status at once');
-		case 'base_damage_/_melee_damage': return of(2, 'Always works, but other mods give the same');
-		case 'critical_chance': case 'weak_point_critical_chance': return w && needs(w.crit, 0.2, 0.12, 'Critical chance');
-		case 'critical_damage':
-			if (!w) return null;
-			return w.crit >= 0.2 && w.critDamage >= 2 ? of(3, `Crits often (${percent(w.crit)}) and hard (${w.critDamage.toFixed(1)}x)`) : w.crit >= 0.12 ? of(2, `Critical chance is fair at ${percent(w.crit)}`) : of(1, `Rarely crits (${percent(w.crit)})`);
-		case 'status_chance': return w && needs(w.status, 0.2, 0.1, 'Status chance');
-		case 'status_damage': return w && needs(w.status, 0.25, 0.15, 'Status chance');
-		case 'slash_damage': return w && (w.slash >= 0.3 && w.status >= 0.15 ? of(2, `${percent(w.slash)} slash, which causes bleeding`) : of(1, 'Too little slash or status to matter'));
-		case 'viral': case 'corrosive': case 'toxin_damage': case 'heat_damage': return of(3, 'Strong damage type against most enemies');
-		case 'cold_damage': case 'electric_damage': case 'radiation': case 'magnetic': case 'gas': case 'blast': return of(2, 'Extra damage, useful in some builds');
-		case 'damage_vs_corpus': case 'damage_vs_grineer': case 'damage_vs_infested': case 'damage_to_orokin': case 'damage_to_scaldra': case 'damage_to_techrot': return of(2, 'Strong, but only against this faction');
-		case 'weak_point_damage': return of(2, 'Strong if you hit weak points');
-		case 'fire_rate_/_attack_speed': return isMelee ? of(3, 'Faster attacks raise all damage') : w && (w.rate < 5 ? of(2, 'Helps a slow weapon') : of(1, 'Already fires fast'));
-		case 'range': return of(3, 'Hits more enemies per swing');
-		case 'channeling_damage': case 'melee_damage_on_heavy_attack': case 'chance_to_gain_extra_combo_count': return of(2, 'Good for heavy attacks and combo builds');
-		case 'channeling_efficiency': case 'heavy_attack_wind_up_speed': case 'combo_duration': return of(1, 'Only for heavy attack or combo builds');
-		case 'punch_through': return of(2, 'Hits enemies behind each other');
-		case 'ammo_efficiency': return of(2, 'Fewer reloads and less ammo used');
-		case 'magazine_capacity': return w && (w.magazine <= 10 ? of(2, 'Small magazine') : of(1, 'The magazine is large enough'));
-		case 'reload_speed': return of(1, 'Comfort, little damage');
+		case 'critical_chance': return thrown ? of(3, 'Thrown heavy attacks depend on it') : of(2, w ? `Wanted on most weapons. This one has ${percent(w.crit)}` : 'Wanted on most weapons');
+		case 'base_damage_/_melee_damage': return !melee || thrown ? of(2, 'Always works') : of(1, 'Melee mods and combo give plenty already');
+		case 'fire_rate_/_attack_speed': return thrown ? of(1, 'Does little for thrown attacks') : melee ? of(3, 'Faster attacks raise all damage') : of(2, 'More shots per second raise all damage');
+		case 'range': return thrown ? of(1, 'Does little for thrown attacks') : of(3, 'Hits more enemies per swing');
+		case 'viral': case 'corrosive': return melee ? of(1, 'Other mods give this on melee') : of(2, 'Two elements in one stat, strong against most enemies');
+		case 'toxin_damage': return melee ? of(1, 'Other mods give this on melee') : of(2, 'The most wanted single element on guns');
+		case 'electric_damage': return melee ? of(2, 'Spreads status effects with Melee Influence') : of(1, 'Normal mods give this too');
+		case 'cold_damage': case 'heat_damage': case 'radiation': case 'magnetic': case 'gas': case 'blast': return of(1, 'Normal mods give this too');
+		case 'weak_point_damage': case 'weak_point_critical_chance': return of(cls === 'archgun' ? 1 : 2, 'Strong if you hit weak points');
+		case 'status_damage': return melee ? of(2, 'Raises the damage of every status effect') : statusGun ? of(2, `Status chance is high at ${percent(w!.status)}`) : of(1, 'Only for weapons built around status effects');
+		case 'status_chance': return statusGun ? of(2, `Status chance is high at ${percent(w!.status)}`) : of(1, 'Rarely wanted, other mods give enough');
+		case 'punch_through': return cls === 'pistol' ? of(2, 'Hits enemies behind each other') : of(1, 'Nice to have, but there are mods for it');
+		case 'heavy_attack_wind_up_speed': return thrown ? of(2, 'Faster heavy attacks') : of(1, HEAVY);
+		case 'channeling_damage': case 'melee_damage_on_heavy_attack': return of(1, HEAVY);
+		case 'slam_attack_damage': return of(1, 'Only for slam builds');
+		case 'chance_to_gain_extra_combo_count': case 'combo_duration': return of(1, 'Only for combo builds');
+		case 'damage_vs_corpus': case 'damage_vs_grineer': case 'damage_vs_infested': case 'damage_to_orokin': case 'damage_to_scaldra': case 'damage_to_techrot': return of(1, 'Strong, but only against this faction');
+		case 'ammo_efficiency': return of(1, 'Fewer reloads, no more damage per shot');
+		case 'magazine_capacity': case 'reload_speed': return of(1, 'Comfort, little damage');
+		case 'slash_damage': return of(1, 'Rarely wanted');
 		case 'status_duration': return of(1, 'Rarely matters');
 		case 'impact_damage': case 'puncture_damage': return of(0, 'Weak damage type that pushes out better ones');
-		case 'recoil': case 'zoom': case 'ammo_maximum': case 'projectile_speed': case 'magazine_reloaded_s_when_holstered': case 'parry_angle': case 'chance_to_gain_combo_count': case 'finisher_damage': case 'slam_attack_damage': case 'critical_chance_on_slide_attack':
+		case 'channeling_efficiency': case 'recoil': case 'zoom': case 'ammo_maximum': case 'projectile_speed': case 'magazine_reloaded_s_when_holstered': case 'parry_angle': case 'chance_to_gain_combo_count': case 'finisher_damage': case 'critical_chance_on_slide_attack':
 			return of(0, 'Hardly changes how the weapon performs');
 		default: return null;
 	}
@@ -219,24 +227,45 @@ export function fit(slug: string, cls: RivenClass, w: WeaponStats | null): { fit
 const KUVA = [900, 1000, 1200, 1400, 1700, 2000, 2350, 2750, 3150];
 export const kuvaFor = (rolls: number) => KUVA[rolls] ?? 3500;
 
-export interface Advice { verdict: 'keep' | 'reroll' | 'unsure'; reasons: string[] }
+export interface Advice { verdict: 'keep' | 'better' | 'reroll' | 'unsure'; /** The main reason, in a few words. */ short: string; reasons: string[] }
+/**
+ * Keep: two useful buffs, one of them great, with a third useful one or a harmless curse, and not only low numbers.
+ * Better: the same stats, but one of the last two is missing. Useful is good or great, harmless is useless as a buff.
+ */
 export function advise(riven: EnteredRiven, rolls: number, weapon: WeaponStats | null, names: (slug: string) => string): Advice {
 	const rated = riven.stats.map((s) => ({ ...s, rating: fit(s.slug, riven.cls, weapon) }));
+	const list = (all: { slug: string }[]) => all.map((s) => names(s.slug)).join(', ').replace(/, ([^,]*)$/, ' and $1');
 	const unknown = rated.filter((s) => !s.rating);
-	if (unknown.length) return { verdict: 'unsure', reasons: [`No data on how much ${unknown.map((s) => names(s.slug)).join(' and ')} does for this weapon.`] };
+	if (unknown.length) return { verdict: 'unsure', short: `No data on ${list(unknown)}`, reasons: [`No data on how much ${list(unknown)} does for this weapon.`] };
 	const buffs = rated.filter((s) => !s.curse);
 	const curse = rated.find((s) => s.curse);
 	const useful = buffs.filter((s) => s.rating!.fit >= 2);
 	const great = buffs.filter((s) => s.rating!.fit === 3);
-	const reasons = [useful.length ? `${useful.map((s) => names(s.slug)).join(', ')} ${useful.length > 1 ? 'suit' : 'suits'} this weapon.` : 'None of the buffs suit this weapon.'];
 	const hurts = !!curse && curse.rating!.fit >= 2;
-	if (curse) reasons.push(hurts ? `The curse on ${names(curse.slug)} hurts.` : `The curse on ${names(curse.slug)} hardly matters, and makes the buffs stronger.`);
-	const keep = useful.length >= 2 && great.length >= 1 && !hurts;
-	if (!keep) {
-		const cost = kuvaFor(rolls);
-		reasons.push(`The next roll costs ${cost.toLocaleString('en')} kuva${great.length === 1 ? `, or ${(cost * 2).toLocaleString('en')} with ${names(great[0].slug)} locked` : ''}.`);
-		if (rolls >= 9) reasons.push('Nine rolls on a fresh riven for this weapon cost about half as much kuva.');
-	} else if (grade(riven).some((g) => !g.curse && g.status === 'ok' && g.quality! < 0.2)) reasons.push('Some values rolled low, but the combination matters more.');
-	if (riven.stats.some((s) => isSpliced(s.slug)) && !keep) reasons.push('The spliced stat stays when you roll.');
-	return { verdict: keep ? 'keep' : 'reroll', reasons };
+	const harmless = !!curse && curse.rating!.fit === 0;
+	const numbers = grade(riven).filter((g) => !g.curse);
+	const low = numbers.length > 0 && numbers.every((g) => g.status === 'ok' && g.quality! < 0.4);
+
+	const suits = useful.length ? `${list(useful)} ${useful.length > 1 ? 'suit' : 'suits'} this weapon` : 'None of the buffs suit this weapon';
+	const reasons = [`${suits}.`];
+	if (curse) reasons.push(hurts ? `The curse on ${names(curse.slug)} hurts.` : harmless ? `The curse on ${names(curse.slug)} hardly matters, and makes the buffs stronger.` : `The curse on ${names(curse.slug)} hurts a little.`);
+	const promising = useful.length >= 2 && great.length >= 1 && !hurts;
+	const complete = useful.length >= 3 || harmless;
+	if (promising && complete && !low) {
+		if (numbers.some((g) => g.status === 'ok' && g.quality! < 0.2)) reasons.push('Some values rolled low, but the combination matters more.');
+		return { verdict: 'keep', short: suits, reasons };
+	}
+	let short = hurts ? `The curse on ${names(curse!.slug)} hurts` : useful.length === 1 ? `Only ${list(useful)} suits this weapon` : suits;
+	if (promising) {
+		short = complete ? 'Every number rolled low' : 'Needs a third useful buff or a harmless curse';
+		reasons.push(`${short}.`);
+	} else if (useful.length >= 2 && !great.length) {
+		short = 'Useful buffs, but no great one';
+		reasons.push('None of the buffs is a great one.');
+	}
+	const cost = kuvaFor(rolls);
+	reasons.push(`The next roll costs ${cost.toLocaleString('en')} kuva${great.length === 1 ? `, or ${(cost * 2).toLocaleString('en')} with ${names(great[0].slug)} locked` : ''}. You can keep the old stats if the new ones are worse.`);
+	if (rolls >= 9) reasons.push('Nine rolls on a fresh riven for this weapon cost about half as much kuva.');
+	if (riven.stats.some((s) => isSpliced(s.slug))) reasons.push('The spliced stat stays when you roll.');
+	return { verdict: promising ? 'better' : 'reroll', short, reasons };
 }
