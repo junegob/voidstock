@@ -169,6 +169,8 @@ export function compileCraftables(items: WfcdItem[], recipes: Recipe[], names: M
 		if (!item.name || (!item.masterable && !primeRefs.has(item.uniqueName))) continue;
 		// Orion comes with Sirius: the game lists both, but only one is built and gives mastery.
 		if (item.productCategory === 'SpecialItems') continue;
+		// The game has a second Grimoire for a clone. Nobody can own it: only the real one has a blueprint.
+		if (!byResult.has(item.uniqueName) && items.some((o) => o !== item && o.name === item.name && o.masterable && byResult.has(o.uniqueName))) continue;
 		const needs = new Map<string, number>();
 		let credits = 0;
 		let seconds = 0;

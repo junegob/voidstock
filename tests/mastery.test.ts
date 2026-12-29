@@ -122,6 +122,11 @@ describe('regular gear', () => {
 		expect(placeOf(pride, pride.pieces![2])).toBe('Angel, Uranus (Skirmish), 14%');
 		expect(found.find((c) => c.name === 'Ghoulsaw')!.needs).toEqual([]);
 	});
+	it('lists the Grimoire once: the one with a blueprint', () => {
+		const item = (uniqueName: string) => ({ uniqueName, name: 'Grimoire', category: 'Secondary', masterable: true });
+		const found = compileCraftables([item('/TnDoppelgangerGrimoire'), item('/TnGrimoire')], [{ blueprint: '/b', resultType: '/TnGrimoire', ingredients: [] }], new Map(), new Set());
+		expect(found.map((c) => c.ref)).toEqual(['/TnGrimoire']);
+	});
 	it('uses the parts somebody has', () => {
 		const pieces = [{ id: 'bp', name: 'Blueprint', n: 1 }, { id: 'ch', name: 'Chassis', n: 1 }];
 		const all = { ...game, craftables: [thing('/rhino', { kind: 'Warframes', pieces, from: [{ what: 'Chassis, Systems', where: 'Fossa', chance: 22.6 }] })] };
