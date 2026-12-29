@@ -1,5 +1,6 @@
 // Turns the lists of warframe.market and the datasets on GitHub into what the pages need.
-import type { Craftable, GameData, Need, Prime, Relic, RivenClass, RivenWeapon, WeaponStats } from '#lib/types.ts';
+import { COMMON } from '#lib/mastery.ts';
+import type { Craftable, GameData, Need, Prime, Relic, RivenClass, RivenWeapon, Source, WeaponStats } from '#lib/types.ts';
 
 export interface MarketItem { id: string; slug: string; gameRef: string; tags: string[]; ducats?: number; i18n: { en: { name: string; thumb?: string } } }
 export interface SetPart { id: string; slug: string; name: string; ducats: number; n: number }
@@ -7,11 +8,11 @@ export interface MarketWeapon { slug: string; gameRef: string; group: string; ri
 export interface MarketStat { slug: string; exclusiveTo?: string[]; positiveOnly?: boolean; negativeOnly?: boolean; i18n: { en: { name: string } } }
 /** What is used of WFCD/warframe-items. */
 export interface WfcdItem {
-	uniqueName: string; name?: string; category?: string; type?: string; masterable?: boolean; masteryReq?: number; bpCost?: number; description?: string; productCategory?: string;
+	uniqueName: string; name?: string; category?: string; type?: string; masterable?: boolean; masteryReq?: number; bpCost?: number; marketCost?: number; description?: string; productCategory?: string;
 	criticalChance?: number; criticalMultiplier?: number; procChance?: number; fireRate?: number; magazineSize?: number; damagePerShot?: number[]; totalDamage?: number;
 }
 export interface WfcdRelic { uniqueName: string; name: string; locations?: { location: string; chance: number }[]; rewards: { chance: number; item: { warframeMarket?: { id: string } } }[] }
-export interface Recipe { resultType: string; buildPrice?: number; buildTime?: number; ingredients: { ItemType: string; ItemCount: number }[]; num?: number }
+export interface Recipe { blueprint?: string; resultType: string; buildPrice?: number; buildTime?: number; ingredients: { ItemType: string; ItemCount: number }[]; num?: number }
 
 export const isPrimeSet = (i: MarketItem) => i.tags.includes('set') && i.tags.includes('prime');
 
@@ -31,17 +32,20 @@ export function compilePrimes(items: MarketItem[], sets: Record<string, SetPart[
 		.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export function compileRelics(relics: WfcdRelic[]): Relic[] {
+/** `places` is for relics that the dataset has no places for. */
+export function compileRelics(relics: WfcdRelic[], places: Origins['relics'] = {}): Relic[] {
 	const result = new Map<string, Relic>();
 	for (const relic of relics) {
-		if (!relic.name.endsWith(' Intact')) continue;
-		const name = relic.name.slice(0, -' Intact'.length);
+		// Requiem Eterna cannot be refined, so it is just called "Requiem Eterna Relic".
+		const name = / (Intact|Relic)$/.test(relic.name) ? relic.name.replace(/ \w+$/, '') : null;
+		if (!name) continue;
 		const rewards = relic.rewards.flatMap((r) => (r.item.warframeMarket ? [{ id: r.item.warframeMarket.id, chance: r.chance }] : []));
 		const best = new Map<string, number>();
 		for (const l of relic.locations ?? []) best.set(l.location, Math.max(best.get(l.location) ?? 0, l.chance));
-		const places = [...best].map(([where, chance]) => ({ where, chance })).sort((a, b) => b.chance - a.chance).slice(0, 4);
+		for (const p of places[name] ?? []) best.set(p.where, p.chance);
+		const found = [...best].map(([where, chance]) => ({ where, chance })).sort((a, b) => b.chance - a.chance).slice(0, 4);
 		const old = result.get(name);
-		if (!old || places.length > old.places.length) result.set(name, { name, vaulted: !places.length, rewards, places });
+		if (!old || found.length > old.places.length) result.set(name, { name, vaulted: !found.length, rewards, places: found });
 	}
 	const era = ['Lith', 'Meso', 'Neo', 'Axi'];
 	const rank = (r: Relic) => (era.indexOf(r.name.split(' ')[0]) + 1 || 9);
@@ -51,8 +55,6 @@ export function compileRelics(relics: WfcdRelic[]): Relic[] {
 /** "/Lotus/.../OrokinCell" -> "Orokin Cell", for the few things without a name in the lists. */
 const readable = (ref: string) => ref.split('/').pop()!.replace(/([a-z])([A-Z0-9])/g, '$1 $2');
 
-/** Resources that ordinary missions give. Clan research, Forma, Nitain and open world materials take more effort. */
-const COMMON = new Set(['Salvage', 'AlloyPlate', 'Ferrite', 'PolymerBundle', 'Plastids', 'Rubedo', 'Nanospores', 'Circuits', 'Morphic', 'Gallium', 'Cryotic', 'OxiumAlloy', 'Neurode', 'NeuralSensor', 'OrokinCell', 'ControlModule'].map((n) => `/Lotus/Types/Items/MiscItems/${n}`));
 const BY_TYPE: Record<string, string> = { Necramech: 'Archwings and Necramechs', 'Kitgun Component': 'Kitguns', 'Zaw Component': 'Zaws', 'K-Drive Component': 'K-Drives' };
 const BY_CATEGORY: Record<string, string> = { Archwing: 'Archwings and Necramechs', 'Arch-Gun': 'Archguns', 'Arch-Melee': 'Archmelee' };
 const PETS: [RegExp, string][] = [[/ Kavat$/, 'Kavats'], [/ (Moa|Hound)$/i, 'MOAs and Hounds'], [/ (Predasite|Vulpaphyla)$/, 'Predasites and Vulpaphylas'], [/./, 'Kubrows']];
@@ -70,7 +72,74 @@ const pointsFor = (i: WfcdItem) => (['Warframes', 'Sentinels', 'Pets', 'Archwing
 /** "... Location: Mars, Phobos and Europa." -> "Mars, Phobos and Europa" */
 export const placeIn = (description?: string) => /Location:\s*(?:Obtained by )?([^\n]+?)\.?\s*$/.exec(description ?? '')?.[1] ?? null;
 
-export function compileCraftables(items: WfcdItem[], recipes: Recipe[], names: Map<string, string>, primeRefs: Set<string>): Craftable[] {
+/** Where things come from: the official drop tables, clan research and what vendors sell. */
+export interface Origins { relics: Record<string, { where: string; chance: number }[]>; drops: Record<string, { where: string; chance: number }>; clan: string[]; sold: Record<string, string> }
+export const NO_ORIGINS: Origins = { relics: {}, drops: {}, clan: [], sold: {} };
+/** Only shops that are always there. Event shops come and go. */
+const VENDORS: Record<string, string> = {
+	'Duviri/AcrithisVendorManifest': 'Acrithis in Duviri', 'Duviri/AcrithisKullervoShopManifest': 'Acrithis in Duviri',
+	'Kahl/ChipperVendorManifest': 'Chipper in the Drifter’s Camp', 'Zariman/ArchimedeanVoidEclipseManifest': 'Archimedean Yonta on the Zariman',
+	'Deimos/OtakLastWishManifest': 'Otak in the Necralisk', 'EntratiLabs/EntratiLabsDisruptionVendorManifest': 'the Sanctum Anatomica',
+	'GameModes/AscensionVendorManifest': 'Ordis in the Larunda Relay', 'Ostron/FiveFatesVendorManifest': 'Saya in Cetus', 'Solaris/NightcapVendorManifest': 'Nightcap in Fortuna',
+	'TheHex/Temple1999VendorManifest': 'the Höllvania Central Mall', 'TheHex/HexScaldranWeaponsVendorManifest': 'the Höllvania Central Mall', 'TheHex/InfestedLichWeaponVendorManifest': 'the Höllvania Central Mall',
+	'Hubs/PerrinSequenceWeaponVendorManifest': 'the Perrin Sequence, in relays'
+};
+/** "Venus/Fossa (<b>Assassination</b>)" -> "Fossa, Venus (Assassination)" */
+export const placeName = (place: string) => place.replace(/<[^>]*>/g, '').replace(/^([^/(]+)\/([^(]+?) \(/, '$2, $1 (');
+export function compileOrigins(drops: { place: string; item: string; chance: number | string }[], research: Record<string, unknown>, vendors: Record<string, { items?: { storeItem: string }[] }>): Origins {
+	const best: Origins['drops'] = {};
+	const relics: Origins['relics'] = {};
+	for (const { place, item, chance } of drops) {
+		const n = Number(chance);
+		if (/^Requiem .* Relic$/.test(item)) (relics[item.replace(/ Relic$/, '')] ??= []).push({ where: placeName(place), chance: n });
+		if (!PART.test(item) || / Prime /.test(item) || !(n > (best[item]?.chance ?? 0))) continue;
+		best[item] = { where: placeName(place), chance: n };
+	}
+	const sold: Origins['sold'] = {};
+	for (const [path, shop] of Object.entries(vendors)) {
+		const name = VENDORS[path.split('/').slice(-2).join('/')];
+		if (name) for (const i of shop.items ?? []) sold[i.storeItem.replace('/Lotus/StoreItems/', '/Lotus/')] = name;
+	}
+	return { relics, drops: best, clan: Object.keys(research), sold };
+}
+/** What the drop tables call parts of something that is crafted, so that no mod or resource slips in. */
+const PART = / (Blueprint|Chassis|Neuroptics|Systems|Barrels?|Receivers?|Stock|Blades?|Handle|Hilt|Grip|String|(Upper|Lower) Limb|Limbs|Link|Guard|Head|Motor|Harness|Wings|Casing|Engine|Capsule|Weapon Pod|Pouch|Stars|Disc|Boot|Gauntlets?|Ornament|Chain|Carapace|Cerebrum|Heatsink|Core|Subcortex)$/;
+function sourcesOf(item: WfcdItem, recipe: Recipe | undefined, origins: Origins, clan: Set<string>, parts: Map<string, [string, { where: string; chance: number }][]>): Source[] {
+	const name = item.name!;
+	if (recipe?.blueprint && clan.has(recipe.blueprint)) return [{ what: 'Blueprint', where: 'clan research' }];
+	const result: Source[] = [];
+	if (item.bpCost && item.marketCost) result.push({ what: 'Blueprint', where: `market, ${item.bpCost.toLocaleString('en')} credits` });
+	// Parts from the same place share a line, with the chance of the rarest.
+	const places = new Map<string, { parts: string[]; chance: number }>();
+	for (const [part, { where, chance }] of parts.get(name) ?? []) {
+		if (part === 'Blueprint' && result.length) continue;
+		const p = places.get(where) ?? { parts: [], chance: 100 };
+		places.set(where, { parts: [...p.parts, part], chance: Math.min(p.chance, chance) });
+	}
+	for (const [where, p] of places) result.push({ what: p.parts.sort().join(', '), where, chance: p.chance });
+	if (result.length) {
+		// Some parts are in no list, and leaving them out would sound as if the blueprint were enough.
+		if (item.category === 'Warframes' && result.every((s) => s.what === 'Blueprint')) result.push({ what: 'Parts', where: 'see the wiki' });
+		return result;
+	}
+	const shop = origins.sold[recipe?.blueprint ?? ''] ?? origins.sold[item.uniqueName];
+	if (shop) return [{ what: recipe ? 'Blueprint' : 'Sold', where: shop }];
+	if (/^Kuva /.test(name)) return [{ what: 'Reward', where: 'Kuva Liches' }];
+	if (/^Tenet /.test(name)) return [{ what: 'Reward', where: 'Sisters of Parvos' }];
+	return [];
+}
+
+export function compileCraftables(items: WfcdItem[], recipes: Recipe[], names: Map<string, string>, primeRefs: Set<string>, origins: Origins = NO_ORIGINS): Craftable[] {
+	const clan = new Set(origins.clan);
+	// "Braton Vandal Barrel" belongs to the Braton Vandal, not to the Braton: the part is the last word or two.
+	const known = new Set(items.map((i) => i.name));
+	const parts = new Map<string, [string, { where: string; chance: number }][]>();
+	for (const [full, drop] of Object.entries(origins.drops)) {
+		const plain = full.replace(/ Blueprint$/, '');
+		const part = known.has(plain) ? '' : (PART.exec(plain)?.[1] ?? null);
+		const owner = part === null ? '' : part ? plain.slice(0, -part.length - 1) : plain;
+		if (known.has(owner)) parts.set(owner, [...(parts.get(owner) ?? []), [part || 'Blueprint', drop]]);
+	}
 	const byResult = new Map(recipes.map((r) => [r.resultType, r]));
 	const result = new Map<string, Craftable>();
 	for (const item of items) {
@@ -100,6 +169,7 @@ export function compileCraftables(items: WfcdItem[], recipes: Recipe[], names: M
 			ref: item.uniqueName, name: item.name, kind: sectionOf(item), mr: item.masteryReq ?? 0,
 			credits, hours: Math.round(seconds / 3600), needs: list.sort((a, b) => a.name.localeCompare(b.name)),
 			points: pointsFor(item),
+			...(!primeRefs.has(item.uniqueName) && { from: sourcesOf(item, byResult.get(item.uniqueName), origins, clan, parts) }),
 			...(feedsHelminth(item) && { helminth: true }),
 			// The main blueprint of a warframe costs credits too, but its parts come from bosses.
 			...(item.bpCost && item.category !== 'Warframes' && list.length && !primeRefs.has(item.uniqueName) && list.every((n) => COMMON.has(n.ref)) && { blueprint: item.bpCost })

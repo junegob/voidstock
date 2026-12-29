@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { bySection, easyMastery, inMyRelics, rankAtLeast } from '../src/lib/mastery.ts';
-import { compileCraftables, placeIn } from '../src/lib/server/compile.ts';
+import { bySection, easyMastery, inMyRelics, rankAtLeast, resourceList } from '../src/lib/mastery.ts';
+import { compileCraftables, compileOrigins, compileRelics, placeIn } from '../src/lib/server/compile.ts';
 import type { Craftable, GameData } from '../src/lib/types.ts';
 
 const part = (id: string, n = 1) => ({ id, slug: id, name: `Fang Prime ${id}`, short: id, ducats: 45, n });
@@ -26,7 +26,7 @@ describe('easy mastery', () => {
 	});
 	it('leaves out what is mastered', () => {
 		const all = Object.fromEntries(game.craftables.map((c) => [c.ref, { mastered: true }]));
-		expect(names(easyMastery(game, { bp: 1, blade: 2 }, {}, {}, all))).toEqual({ level: [], craft: [], finish: [], buy: [] });
+		expect(names(easyMastery(game, { bp: 1, blade: 2 }, {}, {}, all))).toEqual({ level: [], craft: [], finish: [], buy: [], frames: [], more: [] });
 	});
 	it('names the relics somebody owns, and otherwise where to get one', () => {
 		const [mine] = easyMastery(game, { bp: 1 }, { 'Axi A1': 3 }, {}, {}).finish;
@@ -37,7 +37,7 @@ describe('easy mastery', () => {
 	it('suggests simple blueprints, with what is still needed and where', () => {
 		const { buy } = easyMastery(game, {}, {}, { '/morphics': 1 }, {});
 		expect(buy.map((b) => [b.name, b.tooHigh])).toEqual([['bo', null], ['hard', 9]]);
-		expect(buy[0].needs).toEqual([{ name: 'Morphics', n: 2, where: 'Mars and Pluto' }]);
+		expect(buy[0].needs).toEqual([{ name: 'Morphics', n: 2, rare: true, where: 'Mars and Pluto' }]);
 	});
 	it('puts parts that only vaulted relics drop last', () => {
 		const two = { ...game, primes: [...game.primes, { ...game.primes[0], id: 'set2', ref: '/dojo', name: 'dojo', parts: [part('x'), part('gone')] }], relics: [...game.relics, { name: 'Neo G1', vaulted: true, rewards: [{ id: 'gone', chance: 11 }], places: [] }] };
@@ -68,6 +68,56 @@ it('lists Sirius and Orion once, in the sections of the codex, and knows what th
 		['Warframes', 'Ash Prime'], ['Warframes', 'Excalibur Umbra'], ['Warframes', 'Sirius & Orion'],
 		['Archwings and Necramechs', 'Itzal'], ['Archwings and Necramechs', 'Voidrig'], ['Melee', 'Bo'],
 		['Kubrows', 'Helminth Charger'], ['Kavats', 'Smeeta Kavat'], ['MOAs and Hounds', 'Para Moa'], ['Companion weapons', 'Akaten'], ['Amps', 'Sirocco']
+	]);
+});
+
+describe('regular gear', () => {
+	it('has the places its blueprint and parts come from', () => {
+		const origins = compileOrigins(
+			[
+				{ place: 'Venus/Fossa (<b>Assassination</b>)', item: 'Rhino Chassis Blueprint', chance: 38.72 }, { place: 'Venus/Fossa (<b>Assassination</b>)', item: 'Rhino Systems Blueprint', chance: '22.56' },
+				{ place: 'Venus/Fossa (<b>Assassination</b>)', item: 'Rhino Prime Systems Blueprint', chance: 50 }, { place: 'Earth/Mantle (<b>Capture</b>)', item: 'Rhino Charge', chance: 5 },
+				{ place: 'Elite Sanctuary Onslaught, Rotation A', item: 'Braton Vandal Barrel', chance: 2.51 }
+			],
+			{ '/ignis-bp': {} }, { '/Lotus/Shops/Zariman/ArchimedeanVoidEclipseManifest': { items: [{ storeItem: '/Lotus/StoreItems/Voruna' }] }, '/Lotus/Shops/Events/Party': { items: [{ storeItem: '/Lotus/StoreItems/Basmu' }] } }
+		);
+		const item = (name: string, category = 'Primary', more = {}) => ({ uniqueName: '/Lotus/' + name, name, category, masterable: true, ...more });
+		const found = compileCraftables(
+			[item('Rhino', 'Warframes', { bpCost: 35000, marketCost: 375 }), item('Vauban', 'Warframes', { bpCost: 35000, marketCost: 1 }), item('Ignis', 'Primary', { bpCost: 15000 }), item('Braton'), item('Braton Vandal'), item('Voruna', 'Warframes'), item('Basmu'), item('Kuva Hek')],
+			[{ blueprint: '/ignis-bp', resultType: '/Lotus/Ignis', ingredients: [] }], new Map(), new Set(), origins
+		);
+		expect(Object.fromEntries(found.map((c) => [c.name, c.from!.map((f) => `${f.what}: ${f.where}${f.chance ? ` ${f.chance}` : ''}`)]))).toEqual({
+			Rhino: ['Blueprint: market, 35,000 credits', 'Chassis, Systems: Fossa, Venus (Assassination) 22.56'],
+			Vauban: ['Blueprint: market, 35,000 credits', 'Parts: see the wiki'],
+			Ignis: ['Blueprint: clan research'], Braton: [], 'Braton Vandal': ['Barrel: Elite Sanctuary Onslaught, Rotation A 2.51'],
+			Voruna: ['Sold: Archimedean Yonta on the Zariman'], Basmu: [], 'Kuva Hek': ['Reward: Kuva Liches']
+		});
+	});
+	it('is suggested quickest first, but what can be crafted right now leads', () => {
+		const market = [{ what: 'Blueprint', where: 'market, 1 credits' }];
+		const all = { ...game, craftables: [
+			thing('/far', { from: [{ what: 'Blueprint', where: 'x', chance: 2 }] }), thing('/near', { from: [{ what: 'Blueprint', where: 'x', chance: 50 }] }), thing('/unknown'),
+			thing('/ready', { from: [{ what: 'Blueprint', where: 'x', chance: 1 }], needs: [{ ref: '/cell', name: 'Orokin Cell', n: 1 }] }),
+			thing('/frame', { kind: 'Warframes', from: market }), thing('/gone', { name: 'Skana Prime' })
+		] };
+		const s = names(easyMastery(all, {}, {}, { '/cell': 1, credits: 100 }, {}));
+		expect(s.more).toEqual(['ready', 'near', 'far', 'unknown']);
+		expect(s.frames).toEqual(['frame']);
+		expect(names(easyMastery(all, {}, {}, { '/cell': 1, credits: 99 }, {})).more).toEqual(['near', 'far', 'ready', 'unknown']); // one credit short
+		expect(names(easyMastery(all, {}, {}, {}, { '/near': { crafted: true } })).level).toEqual(['near']);
+	});
+	it('needs resources, not parts and other weapons', () => {
+		const needs = [{ ref: '/bronco', name: 'Bronco', n: 2 }, { ref: '/x', name: 'Bronco Barrel', n: 1 }, { ref: '/cell', name: 'Orokin Cell', n: 1 }];
+		expect(resourceList([thing('/bronco', { name: 'Bronco' }), thing('/ak', { needs })])).toEqual([{ ref: '/cell', name: 'Orokin Cell' }]);
+	});
+});
+
+it('has Requiem Eterna, and counts the relics it replaced as vaulted', () => {
+	const rewards = [{ chance: 9.5, item: { warframeMarket: { id: 'lohk' } } }];
+	const { relics } = compileOrigins([{ place: 'Kuva Siphon', item: 'Requiem Eterna Relic', chance: 50 }, { place: 'Kuva Flood', item: 'Requiem Eterna Relic', chance: 100 }], {}, {});
+	const found = compileRelics([{ uniqueName: '/1', name: 'Requiem I Intact', locations: [], rewards }, { uniqueName: '/1r', name: 'Requiem I Radiant', rewards }, { uniqueName: '/e', name: 'Requiem Eterna Relic', locations: [], rewards }, { uniqueName: '/x', name: 'Requiem Relic', rewards: [] }], relics);
+	expect(found.map((r) => [r.name, r.vaulted, r.places])).toEqual([
+		['Requiem Eterna', false, [{ where: 'Kuva Flood', chance: 100 }, { where: 'Kuva Siphon', chance: 50 }]], ['Requiem I', true, []]
 	]);
 });
 

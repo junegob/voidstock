@@ -61,15 +61,15 @@ export class Saver {
 }
 
 /** Loads prices for `ids` and keeps asking while new ones are on their way. Returns a function that stops. */
-export function followPrices(ids: string[], use: (prices: Record<string, Price>, waiting: number) => void, sales = false): () => void {
+export function followPrices(ids: string[], use: (prices: Record<string, Price>, waiting: number) => void, sales = false, now = false): () => void {
 	let stopped = false;
 	let timer: ReturnType<typeof setTimeout>;
 	const ask = async () => {
 		try {
-			const { prices, waiting } = await send<{ prices: Record<string, Price>; waiting: number }>('prices', { ids, sales });
+			const { prices, waiting } = await send<{ prices: Record<string, Price>; waiting: number }>('prices', { ids, sales, now });
 			if (stopped) return;
 			use(prices, waiting);
-			if (waiting) timer = setTimeout(ask, 4000);
+			if (waiting) timer = setTimeout(ask, now ? 2000 : 4000);
 		} catch {
 			if (!stopped) timer = setTimeout(ask, 30_000);
 		}

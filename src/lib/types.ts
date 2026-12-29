@@ -3,8 +3,10 @@ export interface PrimePart { id: string; slug: string; name: string; short: stri
 export interface Prime { id: string; slug: string; ref: string; name: string; image: string | null; kind: string; parts: PrimePart[] }
 export interface Relic { name: string; vaulted: boolean; rewards: { id: string; chance: number }[]; places: { where: string; chance: number }[] }
 export interface Need { ref: string; name: string; n: number }
+export interface Source { what: string; where: string; chance?: number }
 export interface Craftable { ref: string; name: string; kind: string; mr: number; credits: number; hours: number; needs: Need[];
 	/** Mastery points for reaching rank 30. */ points?: number;
+	/** Where its blueprint and parts come from. `chance` only for drops. */ from?: Source[];
 	/** Whether the Helminth takes it: every warframe except primes and Umbra. */ helminth?: boolean;
 	/** What the blueprint costs in credits, only for weapons made of common resources. */ blueprint?: number }
 export type RivenClass = 'rifle' | 'shotgun' | 'pistol' | 'archgun' | 'melee';

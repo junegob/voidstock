@@ -1,15 +1,15 @@
-import { bySection, easyMastery } from '#lib/mastery.ts';
+import { bySection, easyMastery, resourceList } from '#lib/mastery.ts';
 import { completion, copiesOnSale } from '#lib/stock.ts';
 import { getGame } from '#lib/server/catalog.ts';
 import { needAccount } from '#lib/server/guard.ts';
-import { getParts, getProgress, getRelics, getResources, getSales } from '#lib/server/store.ts';
+import { getParts, getProgress, getRelics, getResourceDates, getResources, getSales } from '#lib/server/store.ts';
 import type { PageServerLoad } from './$types';
 
 export const load = (async ({ locals, url }) => {
 	const account = needAccount(locals, url);
 	const game = getGame();
 	const { primes, relics, craftables } = game;
-	const [owned, progress, mine, resources, sales] = await Promise.all([getParts(account), getProgress(account), getRelics(account), getResources(account), getSales(account)]);
+	const [owned, progress, mine, resources, sales, dates] = await Promise.all([getParts(account), getProgress(account), getRelics(account), getResources(account), getSales(account), getResourceDates(account)]);
 	const onSale = copiesOnSale(sales, primes);
 	const free = Object.fromEntries(Object.entries(owned).map(([id, n]) => [id, Math.max(0, n - (onSale[id] ?? 0))]));
 	const goals = craftables.filter((c) => progress[c.ref]?.goal);
@@ -46,7 +46,7 @@ export const load = (async ({ locals, url }) => {
 		relics: relics.map((r) => ({ name: r.name, vaulted: r.vaulted, places: r.places, owned: mine[r.name] ?? 0, gives: r.rewards.filter((x) => missingIds.has(x.id)).map((x) => ({ id: x.id, name: wanted.get(x.id)!.name, chance: x.chance })) })).filter((r) => r.gives.length)
 			.sort((a, b) => b.owned - a.owned || Number(a.vaulted) - Number(b.vaulted) || b.gives.length - a.gives.length),
 		needs: [...needs.values()].sort((a, b) => a.name.localeCompare(b.name)),
-		credits, resources,
+		credits, resources, dates, all: resourceList(craftables),
 		easy: easyMastery(game, free, mine, resources, progress),
 		mastery: [...kinds].map(([kind, k]) => ({ kind, ...k })).sort((a, b) => bySection(a.kind, b.kind))
 	};

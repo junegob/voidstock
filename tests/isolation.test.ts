@@ -24,6 +24,61 @@ beforeEach(async () => {
 	before = await everything(june);
 });
 
+describe('opening a relic', () => {
+	it('takes one relic, adds the reward, and can be undone', async () => {
+		expect(await store.openRelic(june, 'Axi A1', 'blade', game)).toEqual({ used: true });
+		expect([await store.getRelics(june), (await store.getParts(june)).blade]).toEqual([{ 'Axi A1': 1 }, 9]);
+		expect((await store.getRelicUse(june))['Axi A1']).toBeGreaterThan(Date.now() - 60_000);
+		await store.openRelic(june, 'Axi A1', null, game);
+		expect(await store.getRelics(june)).toEqual({});
+		expect(await store.openRelic(june, 'Axi A1', 'blade', game)).toEqual({ used: false }); // never entered, but the reward counts
+		await store.closeRelic(june, 'Axi A1', 'blade', false, game);
+		await store.closeRelic(june, 'Axi A1', null, true, game);
+		await store.closeRelic(june, 'Axi A1', 'blade', true, game);
+		expect([await store.getRelics(june), (await store.getParts(june)).blade]).toEqual([{ 'Axi A1': 2 }, 8]);
+	});
+	it('refuses what does not exist', async () => {
+		await expect(store.openRelic(june, 'Axi Z9', null, game)).rejects.toThrow('Unknown item');
+		await expect(store.openRelic(june, 'Axi A1', 'fang-set', game)).rejects.toThrow('Unknown item');
+		expect(await everything(june)).toBe(before);
+	});
+});
+
+describe('crafting', () => {
+	const fresh = () => store.saveChanges(june, { parts: { blade: 3, bp: 1 }, resources: { '/cell': 1, credits: 50_000 }, progress: { '/fang': { crafted: false, mastered: false, goal: true } } }, game);
+	it('shows first, then takes out what is there, but never below zero or what is for sale', async () => {
+		await fresh();
+		await store.markForSale(june, { item: 'blade', quantity: 1, price: 10, sure: true }, game); // with the one from before, two of three
+		const was = await everything(june);
+		const takes = [{ name: 'Fang Prime bp', n: 1 }, { name: 'Fang Prime blade', n: 1 }, { name: 'Orokin Cell', n: 1 }, { name: 'Credits', n: 15_000 }];
+		expect((await store.craft(june, '/fang', { take: true, preview: true }, game)).takes).toEqual(takes);
+		expect(await everything(june)).toBe(was);
+		const { before: old } = await store.craft(june, '/fang', { take: true, preview: false }, game);
+		expect([await store.getParts(june), await store.getResources(june), (await store.getProgress(june))['/fang']]).toEqual([{ blade: 2 }, { credits: 35_000 }, { crafted: true, mastered: false, goal: true, helminth: true }]);
+		await expect(store.craft(june, '/fang', { take: true, preview: false }, game)).rejects.toThrow('already');
+		await store.saveChanges(june, old, game); // what undo sends
+		expect([await store.getParts(june), await store.getResources(june), (await store.getProgress(june))['/fang'].crafted]).toEqual([{ blade: 3, bp: 1 }, { '/cell': 1, credits: 50_000 }, false]);
+	});
+	it('can leave the numbers alone', async () => {
+		await fresh();
+		await store.craft(june, '/fang', { take: false, preview: false }, game);
+		expect(await store.getParts(june)).toEqual({ blade: 3, bp: 1 });
+	});
+});
+
+it('knows how old a number is', async () => {
+	expect((await store.getResourceDates(june))['/cell']).toBeGreaterThan(Date.now() - 60_000);
+	await t.query("UPDATE resources SET updated_at = now() - interval '9 days' WHERE account_id = $1", [june]);
+	await store.saveChanges(june, { resources: { '/cell': 7 } }, game); // the same number, confirmed
+	expect((await store.getResourceDates(june))['/cell']).toBeGreaterThan(Date.now() - 60_000);
+});
+
+it('credits are kept like a resource', async () => {
+	await store.saveChanges(june, { resources: { credits: 1_500_000 } }, game);
+	expect((await store.getResources(june)).credits).toBe(1_500_000);
+	expect((await store.getResources(other)).credits).toBeUndefined();
+});
+
 it('pages from before the Helminth leave it alone', async () => {
 	await store.saveChanges(june, { progress: { '/fang': { crafted: true, mastered: false, goal: false } } }, game);
 	expect((await store.getProgress(june))['/fang']).toEqual({ crafted: true, mastered: false, goal: false, helminth: true });
@@ -48,6 +103,10 @@ describe('another account', () => {
 			() => store.saveRiven(other, ids.riven, riven),
 			() => store.deleteRiven(other, ids.riven)
 		];
+		// These name no row of June's, and must only touch the other account.
+		await store.openRelic(other, 'Axi A1', 'blade', game);
+		await store.closeRelic(other, 'Axi A1', 'blade', true, game);
+		await store.craft(other, '/fang', { take: true, preview: false }, game);
 		for (const attempt of tries) await expect(attempt(), String(attempt)).rejects.toMatchObject({ reason: 'missing' });
 		expect(await everything(june)).toBe(before);
 	});

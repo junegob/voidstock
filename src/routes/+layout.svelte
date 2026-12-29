@@ -59,6 +59,7 @@
 			<nav aria-label="Pages">
 				{@render item(resolve('/'), 'home', 'Overview', page.route.id === '/')}
 				{#if data.signedIn}
+					{@render item(resolve('/open'), 'relic', 'Open a relic', page.route.id === '/open')}
 					{@render item(resolve('/parts'), 'layers', 'Prime parts', page.route.id === '/parts')}
 					{@render item(resolve('/sell'), 'tag', 'Sell', page.route.id === '/sell')}
 					{@render item(resolve('/trades'), 'swap', 'Trades', page.route.id === '/trades')}

@@ -20,6 +20,7 @@ const me = (info: { testId: string }) => `p-${info.testId}`.slice(0, 60);
 const noSideScroll = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 const saved = (page: Page) => expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
 const tap = (page: Page, name: string) => page.getByRole('button', { name: new RegExp(`^${name}: \\d+\\. Add one$`) });
+const count = (page: Page, name: string) => page.getByRole('spinbutton', { name, exact: true });
 
 test('new people start with the checklist, which saves by itself', async ({ page }, info) => {
 	await logIn(page, me(info));
@@ -28,13 +29,13 @@ test('new people start with the checklist, which saves by itself', async ({ page
 	await tap(page, 'Fang Prime Blade').click();
 	await tap(page, 'Fang Prime Blade').click();
 	await page.getByRole('button', { name: 'Add a full set of Fang Prime' }).click();
-	await expect(tap(page, 'Fang Prime Blade')).toHaveText(/4$/);
+	await expect(count(page, 'Fang Prime Blade')).toHaveValue('4');
 	await page.getByRole('button', { name: /^Undo/ }).click();
-	await expect(tap(page, 'Fang Prime Blade')).toHaveText(/2$/);
+	await expect(count(page, 'Fang Prime Blade')).toHaveValue('2');
 	await page.getByRole('button', { name: 'Already crafted: Fang Prime' }).click();
 	await saved(page);
 	await page.reload();
-	await expect(tap(page, 'Fang Prime Blade')).toHaveText(/2$/);
+	await expect(count(page, 'Fang Prime Blade')).toHaveValue('2');
 	await expect(page.getByRole('button', { name: 'Already crafted: Fang Prime' })).toHaveAttribute('aria-pressed', 'true');
 });
 
@@ -52,9 +53,14 @@ test('the checklist works with the keyboard alone', async ({ page }, info) => {
 	await page.keyboard.press('Backspace');
 	await page.keyboard.press('ArrowRight');
 	await page.keyboard.press('+');
-	await expect(page.locator('[data-tap] b')).toHaveText(['1', '1']);
+	await expect(page.locator('.count')).toHaveCount(2);
 	await page.keyboard.press('Control+z');
-	await expect(page.locator('[data-tap] b')).toHaveText(['1']);
+	await expect(page.locator('.count')).toHaveCount(1);
+	await page.keyboard.press('ArrowLeft');
+	await page.keyboard.type('30');
+	await page.keyboard.press('Enter');
+	await expect(page.locator('.count')).toHaveValue('30');
+	await expect(page.locator('[data-tap]').first()).toBeFocused();
 });
 
 test('a lost connection loses no taps', async ({ page }, info) => {
@@ -65,7 +71,7 @@ test('a lost connection loses no taps', async ({ page }, info) => {
 	await page.unroute('**/api/save');
 	await saved(page);
 	await page.reload();
-	await expect(tap(page, 'Fang Prime Blade')).toHaveText(/1$/);
+	await expect(count(page, 'Fang Prime Blade')).toHaveValue('1');
 	problems.length = 0; // the browser reports the failed request
 });
 
@@ -94,6 +100,146 @@ test('the Helminth list has warframes only, without primes', async ({ page }, in
 	await expect(page.getByRole('button', { name: 'Rhino', exact: true })).toHaveAttribute('aria-pressed', 'true');
 	await page.getByRole('button', { name: 'Mastered', exact: true }).click();
 	await expect(page.getByRole('button', { name: 'Rhino', exact: true })).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('filters show what is left, and nothing vanishes under the finger', async ({ page }, info) => {
+	await logIn(page, me(info));
+	await page.getByRole('button', { name: 'Already crafted: Lex Prime' }).click();
+	await page.getByLabel('Type').selectOption('Secondary');
+	await expect(page.locator('h2')).toHaveText(['Akbronco Prime', 'Lex Prime']);
+	await page.getByRole('button', { name: 'Not crafted', exact: true }).click();
+	await expect(page.locator('h2')).toHaveText(['Akbronco Prime']);
+	await noSideScroll(page);
+	await page.getByRole('button', { name: 'Mastered', exact: true }).click();
+	await page.getByLabel('Type').selectOption('Warframes');
+	await page.getByRole('button', { name: 'To do', exact: true }).click();
+	const rhino = page.getByRole('button', { name: 'Rhino', exact: true });
+	await rhino.click();
+	await expect(rhino).toHaveAttribute('aria-pressed', 'true');
+	await page.getByRole('button', { name: 'To do', exact: true }).click();
+	await expect(rhino).toHaveCount(0);
+	await page.getByRole('button', { name: 'Already crafted: Volt', exact: true }).click();
+	await page.getByRole('button', { name: 'Crafted', exact: true }).click();
+	await expect(page.locator('[data-tap]')).toHaveText(['Volt']);
+	await page.getByRole('button', { name: 'Relics', exact: true }).click();
+	await page.getByLabel('Era').selectOption('Axi');
+	await expect(page.locator('[data-tap]').first()).toHaveText(/^Axi/);
+	await noSideScroll(page);
+	await saved(page);
+	await page.goto(`${BASE}/farm`);
+	await page.getByRole('button', { name: 'Mastery', exact: true }).click();
+	await expect(page.locator('section', { has: page.getByRole('heading', { name: 'Level up', exact: true }) })).toContainText('Volt');
+});
+
+test('warframes are suggested with their places, and resources can be entered without goals', async ({ page }, info) => {
+	await logIn(page, me(info));
+	await page.goto(`${BASE}/farm`);
+	await page.getByRole('button', { name: 'Mastery', exact: true }).click();
+	const frames = page.locator('section', { has: page.getByRole('heading', { name: 'Warframes', exact: true }) });
+	await expect(frames).toContainText('Chassis, Neuroptics, Systems: Fossa, Venus (Assassination), 23%');
+	await noSideScroll(page);
+	await page.getByRole('button', { name: 'Resources', exact: true }).click();
+	const credits = page.getByRole('spinbutton', { name: 'Credits' });
+	await Promise.all([page.waitForResponse('**/api/save'), credits.fill('250000').then(() => credits.blur())]);
+	await page.getByLabel('Search').fill('orokin');
+	await expect(page.getByRole('spinbutton', { name: 'Orokin Cell' })).toBeVisible();
+	await noSideScroll(page);
+	await page.reload();
+	await page.getByRole('button', { name: 'Resources', exact: true }).click();
+	await expect(credits).toHaveValue('250000');
+});
+
+test('thirty relics are typed, not tapped', async ({ page }, info) => {
+	await logIn(page, me(info));
+	await page.getByRole('button', { name: 'Relics', exact: true }).click();
+	const field = page.locator('.count').first();
+	await field.fill('30');
+	await field.press('Enter');
+	await page.locator('[data-tap]').first().click();
+	await expect(field).toHaveValue('31');
+	await saved(page);
+	await noSideScroll(page);
+	await page.reload();
+	await page.getByRole('button', { name: 'Relics', exact: true }).click();
+	await expect(field).toHaveValue('31');
+	await field.fill('');
+	await field.press('Enter');
+	await expect(page.getByRole('button', { name: /relic: 0\. Add one$/ }).first()).toBeVisible();
+	await page.getByRole('button', { name: /^Undo/ }).click();
+	await expect(field).toHaveValue('31');
+});
+
+test('a relic is opened in three taps, with the best reward marked', async ({ page }, info) => {
+	await logIn(page, me(info));
+	await page.goto(`${BASE}/open`);
+	await expect(page.getByText('No relics entered yet')).toBeVisible();
+	await page.goto(`${BASE}/import`);
+	await page.getByRole('button', { name: 'Relics', exact: true }).click();
+	await count(page, 'Axi B1 relic').fill('30');
+	await count(page, 'Axi B1 relic').press('Enter');
+	await saved(page);
+	await page.goto(`${BASE}/open`);
+	await page.getByRole('button', { name: /^Axi B1/ }).click();
+	await page.getByRole('button', { name: 'Ash Prime Chassis Blueprint', exact: true }).click();
+	await page.getByRole('button', { name: 'Fang Prime Blade', exact: true }).click();
+	const list = page.getByRole('region', { name: 'Which one to take' });
+	await expect(list.getByRole('listitem').first()).toContainText('Fang Prime Blade');
+	await expect(list.getByRole('listitem').first()).toContainText('Worth 20 p');
+	await expect(list.getByRole('listitem').first()).toContainText('Best pick');
+	// A squadmate's reward, found by typing
+	await page.getByLabel('Reward from another relic').fill('nikana bl');
+	await page.getByLabel('Reward from another relic').press('Enter');
+	await expect(list.getByRole('listitem')).toHaveCount(3);
+	await noSideScroll(page);
+	await list.getByRole('button', { name: 'Take Fang Prime Blade' }).click();
+	await expect(page.getByText('Took Fang Prime Blade from Axi B1')).toBeVisible();
+	await expect(page.getByText('29 left')).toBeVisible();
+	await page.getByRole('button', { name: /^Undo/ }).click();
+	await expect(page.getByText('30 left')).toBeVisible();
+	await page.getByRole('button', { name: /something else/ }).click();
+	await expect(page.getByText('29 left')).toBeVisible();
+	const data = await page.evaluate(async () => (await fetch('/voidstock/account/export')).json());
+	expect([data.parts, data.relics[0].quantity]).toEqual([[], 29]);
+});
+
+test('crafting takes out what it used, after a yes', async ({ page }, info) => {
+	await logIn(page, me(info));
+	await page.getByRole('button', { name: 'Add a full set of Fang Prime' }).click();
+	await page.getByRole('button', { name: 'Add a full set of Fang Prime' }).click();
+	await saved(page);
+	const blades = Number(await count(page, 'Fang Prime Blade').inputValue());
+	await page.goto(`${BASE}/parts?set=fang_prime_set`);
+	const field = page.getByRole('spinbutton', { name: 'Fang Prime Blade' });
+	await page.getByRole('button', { name: 'Crafted', exact: true }).click();
+	const dialog = page.getByRole('dialog');
+	await expect(dialog).toContainText('Fang Prime Blade');
+	await noSideScroll(page);
+	await dialog.getByRole('button', { name: 'Cancel' }).click();
+	await expect(field).toHaveValue(String(blades));
+	await page.getByRole('button', { name: 'Crafted', exact: true }).click();
+	await dialog.getByRole('button', { name: 'Take out' }).click();
+	await expect(field).toHaveValue(String(blades / 2));
+	await expect(page.getByRole('button', { name: 'Crafted', exact: true })).toHaveAttribute('aria-pressed', 'true');
+	await page.getByRole('button', { name: /^Undo/ }).click();
+	await expect(field).toHaveValue(String(blades));
+	await expect(page.getByRole('button', { name: 'Crafted', exact: true })).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('resources for goals show how old the numbers are', async ({ page }, info) => {
+	await logIn(page, me(info));
+	await page.goto(`${BASE}/farm`);
+	await page.getByLabel('Add a goal').fill('rhino pr');
+	await page.getByRole('button', { name: /Rhino Prime/ }).click();
+	await expect(page.getByRole('button', { name: 'Remove the goal Rhino Prime' })).toBeVisible();
+	await page.getByRole('button', { name: 'Resources', exact: true }).click();
+	await page.getByRole('button', { name: 'For my goals' }).click();
+	const cells = page.locator('li', { hasText: 'Orokin Cell' });
+	await expect(cells).toContainText('not entered');
+	await cells.getByRole('spinbutton').fill('5');
+	await cells.getByRole('spinbutton').blur();
+	await expect(cells).toContainText('just now');
+	await Promise.all([page.waitForResponse('**/api/save'), page.getByRole('button', { name: 'These numbers are still right' }).click()]);
+	await noSideScroll(page);
 });
 
 test('selling: suggestion, mark, sold, undo', async ({ page }, info) => {
@@ -243,7 +389,7 @@ test('settings, listings, export and deletion', async ({ page }, info) => {
 	await expect(page.getByRole('link', { name: 'Continue with Discord' })).toBeVisible();
 	await logIn(page, me(info));
 	await expect(tap(page, 'Fang Prime Blade')).toHaveText(/Blade/);
-	await expect(page.locator('[data-tap] b')).toHaveCount(0);
+	await expect(page.locator('.count')).toHaveCount(0);
 });
 
 test('strangers and other sites get nothing', async ({ page, playwright, browser }, info) => {
@@ -294,6 +440,6 @@ test('entering 50 parts takes seconds', async ({ page }, info) => {
 	info.annotations.push({ type: 'speed', description: `${info.project.name}: 50 parts tapped by the machine in ${(taps / 1000).toFixed(1)} s, saved after ${((Date.now() - start) / 1000).toFixed(1)} s` });
 	console.log(info.annotations.at(-1)!.description);
 	await page.reload();
-	await expect(page.locator('.chips [data-tap] b')).toHaveCount(50);
+	await expect(page.locator('.chips .count')).toHaveCount(50);
 	expect(taps).toBeLessThan(30_000);
 });

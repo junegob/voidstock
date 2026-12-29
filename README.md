@@ -11,7 +11,8 @@ warframe.market password or token either. Everything is typed in by hand, and ev
 - People log in with Discord or Google. Only the id and the display name are kept, both encrypted.
 - Set contents, ducats and prices come from [warframe.market](https://warframe.market). Relics, recipes and weapon
   stats come from [warframe-items](https://github.com/WFCD/warframe-items) and
-  [warframe-public-export-plus](https://github.com/calamity-inc/warframe-public-export-plus). Riven trade
+  [warframe-public-export-plus](https://github.com/calamity-inc/warframe-public-export-plus), drop places from
+  [warframe-drop-data](https://github.com/WFCD/warframe-drop-data). Riven trade
   prices are published weekly by Digital Extremes. Riven base values are from the Warframe Wiki.
 - All requests to warframe.market go through one queue, at most two per second, and stop for a while when the site
   asks for it. Answers are stored and shared. If the site is down, the old price stays, with its age.
@@ -105,7 +106,7 @@ Accounts that nobody used for two years are deleted automatically.
 ## Licence
 
 The code is under the [AGPL-3.0](LICENSE). The font Hanken Grotesk is under the
-[SIL Open Font License](static/OFL.txt). `tests/e2e/fixtures.json` contains extracts from the two MIT-licensed
+[SIL Open Font License](static/OFL.txt). `tests/e2e/fixtures.json` contains extracts from the MIT-licensed
 data projects named above.
 
 Warframe, its names and its pictures belong to Digital Extremes and are not covered by the licence. The

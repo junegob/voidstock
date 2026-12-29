@@ -1,5 +1,6 @@
 // Everything that belongs to one account. Every function takes the account first, and every
 // statement here names it, so nobody can reach another account's rows, even with a known id.
+import { CREDITS } from '#lib/mastery.ts';
 import { availableCopies, contents, copiesOnSale, protectedCopies, type Counts, type ProgressMap } from '#lib/stock.ts';
 import type { EnteredStat } from '#lib/riven.ts';
 import type { GameData } from '#lib/types.ts';
@@ -64,6 +65,12 @@ export const getTrades = (account: string) =>
 export const getRivens = (account: string) =>
 	query<StoredRiven>('SELECT id, weapon, rank, rolls, stats FROM rivens WHERE account_id = $1 ORDER BY created_at DESC, id', [account]);
 
+/** When each relic was last opened, and when each resource was last confirmed. */
+export const getRelicUse = async (account: string): Promise<Counts> =>
+	toMap(await query<{ k: string; v: number }>('SELECT name AS k, (extract(epoch FROM used_at) * 1000)::float8 AS v FROM relics WHERE account_id = $1 AND used_at IS NOT NULL', [account]));
+export const getResourceDates = async (account: string): Promise<Counts> =>
+	toMap(await query<{ k: string; v: number }>('SELECT ref AS k, (extract(epoch FROM updated_at) * 1000)::float8 AS v FROM resources WHERE account_id = $1 AND updated_at IS NOT NULL', [account]));
+
 /** Two changes to the same stock wait for each other. */
 async function changing<T>(account: string, work: (q: Query) => Promise<T>): Promise<T> {
 	return transaction(async (q) => {
@@ -79,7 +86,7 @@ export async function saveChanges(account: string, changes: Changes, game: GameD
 	const allowed = {
 		parts: () => new Set(game.primes.flatMap((p) => p.parts.map((x) => x.id))),
 		relics: () => new Set(game.relics.map((r) => r.name)),
-		resources: () => new Set(game.craftables.flatMap((c) => c.needs.map((n) => n.ref)))
+		resources: () => new Set([CREDITS, ...game.craftables.flatMap((c) => c.needs.map((n) => n.ref))])
 	};
 	const refs = new Set([...game.primes.map((p) => p.ref), ...game.craftables.map((x) => x.ref)]);
 	const total = Object.values(changes).reduce((n, c) => n + Object.keys(c ?? {}).length, 0);
@@ -102,6 +109,7 @@ export async function saveChanges(account: string, changes: Changes, game: GameD
 					`INSERT INTO ${kind} (account_id, ${column}, quantity) SELECT $1, * FROM unnest($2::text[], $3::bigint[]) ON CONFLICT (account_id, ${column}) DO UPDATE SET quantity = excluded.quantity`,
 					[account, kept.map(([k]) => k), kept.map(([, n]) => n)]
 				);
+				if (kind === 'resources') await q('UPDATE resources SET updated_at = now() WHERE account_id = $1 AND ref = ANY($2::text[])', [account, kept.map(([k]) => k)]);
 			}
 		}
 		for (const [ref, p] of Object.entries(changes.progress ?? {})) {
@@ -131,6 +139,69 @@ async function move(q: Query, account: string, change: Counts, names: (id: strin
 		if (left === 0) await q('DELETE FROM parts WHERE account_id = $1 AND item_id = $2', [account, id]);
 		else await q('INSERT INTO parts (account_id, item_id, quantity) VALUES ($1, $2, $3) ON CONFLICT (account_id, item_id) DO UPDATE SET quantity = excluded.quantity', [account, id, Math.min(left, 99_999)]);
 	}
+}
+/** A relic for a reward, both or neither. `item` is null for Forma and whatever else is not tracked. */
+export async function openRelic(account: string, relic: string, item: string | null, game: GameData): Promise<{ used: boolean }> {
+	checkReward(relic, item, game);
+	return changing(account, async (q) => {
+		// Somebody may open a relic that was never entered. That should not keep the reward out.
+		const [left] = await q<{ quantity: number }>('SELECT quantity FROM relics WHERE account_id = $1 AND name = $2', [account, relic]);
+		if (left && left.quantity > 1) await q('UPDATE relics SET quantity = quantity - 1, used_at = now() WHERE account_id = $1 AND name = $2', [account, relic]);
+		else if (left) await q('DELETE FROM relics WHERE account_id = $1 AND name = $2', [account, relic]);
+		if (item) await move(q, account, { [item]: 1 }, (x) => nameIn(game, x));
+		return { used: !!left };
+	});
+}
+/** Takes that back. `used` is what openRelic answered. */
+export async function closeRelic(account: string, relic: string, item: string | null, used: boolean, game: GameData) {
+	checkReward(relic, item, game);
+	await changing(account, async (q) => {
+		if (item) await move(q, account, { [item]: -1 }, (x) => nameIn(game, x));
+		if (used) await q('INSERT INTO relics (account_id, name, quantity, used_at) VALUES ($1, $2, 1, now()) ON CONFLICT (account_id, name) DO UPDATE SET quantity = least(relics.quantity + 1, 99999)', [account, relic]);
+	});
+}
+function checkReward(relic: string, item: string | null, game: GameData) {
+	if (!game.relics.some((r) => r.name === relic) || (item !== null && !game.primes.some((p) => p.parts.some((x) => x.id === item)))) throw new Refused('Unknown item. Reload the page.');
+}
+
+export interface Crafting { takes: { name: string; n: number }[]; before: Required<Changes>; after: Required<Changes> }
+/**
+ * Marks something as crafted and, if `take` is set, takes out what that used, as far as it was entered.
+ * With `preview` nothing is changed. Copies marked for sale stay.
+ */
+export async function craft(account: string, ref: string, { take, preview }: { take: boolean; preview: boolean }, game: GameData): Promise<Crafting> {
+	const prime = game.primes.find((p) => p.ref === ref);
+	const recipe = game.craftables.find((c) => c.ref === ref);
+	if (!prime && !recipe) throw new Refused('Unknown item. Reload the page.');
+	return changing(account, async (q) => {
+		const was = { crafted: false, mastered: false, goal: false, helminth: false, ...(await getProgress(account, q))[ref] };
+		if (was.crafted || was.mastered) throw new Refused('That is marked as crafted already.');
+		const empty = (): Required<Changes> => ({ parts: {}, relics: {}, resources: {}, progress: {} });
+		const result: Crafting = { takes: [], before: empty(), after: empty() };
+		result.before.progress[ref] = was;
+		result.after.progress[ref] = { ...was, crafted: true };
+		const note = (kind: 'parts' | 'resources', key: string, name: string, have: number, n: number) => {
+			if (n <= 0) return;
+			result.takes.push({ name, n });
+			result.before[kind][key] = have;
+			result.after[kind][key] = have - n;
+		};
+		if (take) {
+			const owned = await getParts(account, q);
+			const onSale = copiesOnSale(await getSales(account, q), game.primes);
+			for (const p of prime?.parts ?? []) note('parts', p.id, p.name, owned[p.id] ?? 0, Math.min(p.n, (owned[p.id] ?? 0) - (onSale[p.id] ?? 0)));
+			const rows = await q<{ k: string; v: number }>('SELECT ref AS k, quantity::float8 AS v FROM resources WHERE account_id = $1', [account]);
+			const resources = toMap(rows);
+			for (const n of [...(recipe?.needs ?? []), { ref: CREDITS, name: 'Credits', n: recipe?.credits ?? 0 }]) note('resources', n.ref, n.name, resources[n.ref] ?? 0, Math.min(n.n, resources[n.ref] ?? 0));
+		}
+		if (preview) return result;
+		for (const [kind, column] of [['parts', 'item_id'], ['resources', 'ref']] as const) for (const [key, n] of Object.entries(result.after[kind])) {
+			if (n) await q(`UPDATE ${kind} SET quantity = $3 WHERE account_id = $1 AND ${column} = $2`, [account, key, n]);
+			else await q(`DELETE FROM ${kind} WHERE account_id = $1 AND ${column} = $2`, [account, key]);
+		}
+		await q('INSERT INTO progress (account_id, ref, crafted) VALUES ($1, $2, true) ON CONFLICT (account_id, ref) DO UPDATE SET crafted = true', [account, ref]);
+		return result;
+	});
 }
 const times = (c: Counts, n: number): Counts => Object.fromEntries(Object.entries(c).map(([k, v]) => [k, v * n]));
 export function nameIn(game: GameData, id: string): string {
@@ -264,8 +335,8 @@ export async function exportAccount(account: string, unseal: (s: string | null) 
 		sessions: await query('SELECT last_seen_at FROM sessions WHERE account_id = $1', [account]),
 		parts: await query('SELECT item_id, quantity FROM parts WHERE account_id = $1', [account]),
 		progress: await query('SELECT ref, crafted, mastered, goal, helminth FROM progress WHERE account_id = $1', [account]),
-		relics: await query('SELECT name, quantity FROM relics WHERE account_id = $1', [account]),
-		resources: await query('SELECT ref, quantity::float8 AS quantity FROM resources WHERE account_id = $1', [account]),
+		relics: await query('SELECT name, quantity, used_at FROM relics WHERE account_id = $1', [account]),
+		resources: await query('SELECT ref, quantity::float8 AS quantity, updated_at FROM resources WHERE account_id = $1', [account]),
 		sales: await query('SELECT id, item_id, quantity, price, trade_id, created_at FROM sales WHERE account_id = $1', [account]),
 		trades: await query('SELECT id, kind, item_id, item_name, quantity, platinum, traded_on::text AS traded_on, notes, moved, created_at FROM trades WHERE account_id = $1', [account]),
 		rivens: await query('SELECT id, weapon, rank, rolls, stats, created_at FROM rivens WHERE account_id = $1', [account])

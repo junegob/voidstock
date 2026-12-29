@@ -1,5 +1,6 @@
 <script lang="ts" module>
 	const paths = {
+		relic: 'M12 3l6 5-2 10-4 3-4-3-2-10zM6 8l6 4 6-4M12 12v9',
 		search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.500 15.500L20 20',
 		undo: 'M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10H9',
 		tag: 'M4 4h8l8 8-8 8-8-8zM8.500 8.500h.01',

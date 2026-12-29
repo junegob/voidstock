@@ -12,13 +12,15 @@ const MARKET = env.TEST_ONLY_MARKET_URL ?? 'https://api.warframe.market';
 const ASSETS = env.TEST_ONLY_MARKET_URL ? `${MARKET}/assets/` : 'https://warframe.market/static/assets/';
 const WFCD = env.TEST_ONLY_DATA_URL ?? 'https://raw.githubusercontent.com/WFCD/warframe-items/master/data/json';
 const RECIPES = env.TEST_ONLY_DATA_URL ? `${WFCD}/ExportRecipes.json` : 'https://raw.githubusercontent.com/calamity-inc/warframe-public-export-plus/senpai/ExportRecipes.json';
+const PLUS = env.TEST_ONLY_DATA_URL ? WFCD : 'https://raw.githubusercontent.com/calamity-inc/warframe-public-export-plus/senpai';
+const DROPS = env.TEST_ONLY_DATA_URL ? `${WFCD}/all.slim.json` : 'https://raw.githubusercontent.com/WFCD/warframe-drop-data/main/data/all.slim.json';
 const WEEKLY = env.TEST_ONLY_DATA_URL ? `${WFCD}/weekly.json` : 'https://www-static.warframe.com/repos/weeklyRivensPC.json';
 export const USER_AGENT = `Voidstock/${version} (+https://junegob.eu/voidstock; privacy@junegob.eu)`;
 
 const MINUTE = 60_000;
 const DAY = 86_400_000;
 /** Raise this when compile.ts changes, so that stored game data is replaced right after an update. */
-const GAME_SHAPE = 2;
+const GAME_SHAPE = 3;
 export const FRESH = 10 * MINUTE;
 /** The long list of parts does not need prices to the minute, and asking for all of them that often would be rude. */
 export const FRESH_FOR_LISTS = 6 * 60 * MINUTE;
@@ -93,7 +95,7 @@ async function outside(url: string): Promise<Response> {
 const FILES = ['Warframes', 'Primary', 'Secondary', 'Melee', 'Sentinels', 'SentinelWeapons', 'Archwing', 'Arch-Gun', 'Arch-Melee', 'Pets', 'Misc', 'Resources', 'Gear', 'Fish'];
 
 /** Only slim items are kept, one file after the other, so that memory stays low. */
-async function loadWfcd() {
+async function loadWfcd(origins: c.Origins) {
 	const items: c.WfcdItem[] = [];
 	const names: [string, string][] = [];
 	const where: Record<string, string> = {};
@@ -103,14 +105,25 @@ async function loadWfcd() {
 			const place = file === 'Resources' || file === 'Misc' ? c.placeIn(i.description) : null;
 			if (place) where[i.uniqueName] = place;
 			if (!i.masterable && i.criticalChance === undefined) continue;
-			const { uniqueName, name, category, type, productCategory, masterable, masteryReq, bpCost, criticalChance, criticalMultiplier, procChance, fireRate, magazineSize, damagePerShot } = i;
-			items.push({ uniqueName, name, category, type, productCategory, masterable, masteryReq, bpCost, criticalChance, criticalMultiplier, procChance, fireRate, magazineSize, damagePerShot });
+			const { uniqueName, name, category, type, productCategory, masterable, masteryReq, bpCost, marketCost, criticalChance, criticalMultiplier, procChance, fireRate, magazineSize, damagePerShot } = i;
+			items.push({ uniqueName, name, category, type, productCategory, masterable, masteryReq, bpCost, marketCost, criticalChance, criticalMultiplier, procChance, fireRate, magazineSize, damagePerShot });
 		}
 	}
-	const relics = c.compileRelics((await (await outside(`${WFCD}/Relics.json`)).json()) as c.WfcdRelic[]);
-	const recipes = Object.values((await (await outside(RECIPES)).json()) as Record<string, c.Recipe>).map(({ resultType, buildPrice, buildTime, ingredients }) => ({ resultType, buildPrice, buildTime, ingredients }));
+	const relics = c.compileRelics((await (await outside(`${WFCD}/Relics.json`)).json()) as c.WfcdRelic[], origins.relics);
+	const recipes = Object.entries((await (await outside(RECIPES)).json()) as Record<string, c.Recipe>).map(([blueprint, { resultType, buildPrice, buildTime, ingredients }]) => ({ blueprint, resultType, buildPrice, buildTime, ingredients }));
 	return { items, names, where, relics, recipes };
 }
+
+/** Where things come from. Nice to have: without it the suggestions only say less. */
+const loadOrigins = () =>
+	cached('origins', DAY, async () => {
+		const drops = await (await outside(DROPS)).json();
+		const { research } = await (await outside(`${PLUS}/ExportDojoRecipes.json`)).json();
+		return c.compileOrigins(drops, research ?? {}, await (await outside(`${PLUS}/ExportVendors.json`)).json());
+	}).catch((e) => {
+		console.error('No sources for blueprints:', e.message);
+		return c.NO_ORIGINS;
+	});
 
 /** What each set is made of. That hardly ever changes, so every answer is kept for 90 days. */
 async function loadSets(items: c.MarketItem[]) {
@@ -139,7 +152,8 @@ export async function refreshGame() {
 	const marketStats = await cached('riven-stats', DAY, () => market<c.MarketStat[]>('/v2/riven/attributes'));
 	const rows = await cached('weekly-rivens', DAY, async () => c.parseWeekly(await (await outside(WEEKLY)).text()));
 	weekly = { rows, at: (await stored('weekly-rivens'))!.at };
-	const wfcd = await loadWfcd();
+	const origins = await loadOrigins();
+	const wfcd = await loadWfcd(origins);
 	const official = new Map(rows.flatMap((r) => (r.weapon ? [[r.weapon, r.type] as [string, string]] : [])));
 	const primes = c.compilePrimes(items, sets);
 	const data: GameData = {
@@ -147,7 +161,7 @@ export async function refreshGame() {
 		where: wfcd.where,
 		primes,
 		relics: wfcd.relics,
-		craftables: c.compileCraftables(wfcd.items, wfcd.recipes, new Map(wfcd.names), new Set(primes.map((p) => p.ref))),
+		craftables: c.compileCraftables(wfcd.items, wfcd.recipes, new Map(wfcd.names), new Set(primes.map((p) => p.ref)), origins),
 		weapons: c.compileWeapons(marketWeapons, wfcd.items, official),
 		stats: c.compileStats(marketStats)
 	};
@@ -209,9 +223,9 @@ async function fetchPrice(id: string, urgent: boolean) {
 	await query('INSERT INTO prices (item_id, offers) VALUES ($1, $2) ON CONFLICT (item_id) DO UPDATE SET offers = excluded.offers, fetched_at = now()', [id, JSON.stringify(offers)]);
 }
 /** Asks for prices older than `maxAge` in the background. Says how many are on the way. */
-export function wantPrices(ids: string[], maxAge: number): number {
+export function wantPrices(ids: string[], maxAge: number, urgent = false): number {
 	const old = ids.filter((id) => known.has(id) && Date.now() - (prices.get(id)?.at ?? 0) > maxAge);
-	for (const id of old) fetchPrice(id, false).catch(() => {}); // the stored price and its age stay visible
+	for (const id of old) fetchPrice(id, urgent).catch(() => {}); // the stored price and its age stay visible
 	return queue.pausedUntil ? 0 : old.length;
 }
 /** Waits for a price that is at most ten minutes old. If there is none to be had, the last one. */

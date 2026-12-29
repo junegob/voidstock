@@ -34,7 +34,9 @@ const actions: Record<string, Work> = {
 	prices: async (a, b) => {
 		limit(a, 'prices', 60, 60_000);
 		const ids = (Array.isArray(b.ids) ? b.ids : []).filter((id): id is string => typeof id === 'string' && isKnownItem(id)).slice(0, 700);
-		const waiting = wantPrices(ids, b.sales === true ? FRESH : FRESH_FOR_LISTS);
+		// Rewards of a relic have to be chosen within seconds, so those few go first.
+		const now = b.now === true && ids.length <= 12;
+		const waiting = wantPrices(ids, now || b.sales === true ? FRESH : FRESH_FOR_LISTS, now);
 		return { prices: pricesOf(ids), waiting };
 	},
 	price: async (a, b) => {
@@ -48,6 +50,9 @@ const actions: Record<string, Work> = {
 	trade: async (a, b) => ({ trade: await store.addTrade(a, { kind: b.kind as 'buy', item: text(b.item) || null, name: text(b.name), quantity: number(b.quantity), platinum: number(b.platinum), date: text(b.date), notes: text(b.notes), move: b.move === true }, getGame()) }),
 	notes: (a, b) => store.changeNotes(a, text(b.id), text(b.notes)),
 	undo: (a, b) => store.undoTrade(a, text(b.id), getGame()),
+	open: (a, b) => store.openRelic(a, text(b.relic), text(b.item) || null, getGame()),
+	close: (a, b) => store.closeRelic(a, text(b.relic), text(b.item) || null, b.used === true, getGame()),
+	craft: (a, b) => store.craft(a, text(b.ref), { take: b.take === true, preview: b.preview === true }, getGame()),
 	settings: (a, b) => {
 		// A link to the profile is fine too.
 		const name = text(b.marketName).trim().replace(/^https?:\/\/(www\.)?warframe\.market\/(\w\w\/)?profile\//, '').replace(/[/?#].*$/, '').toLowerCase();

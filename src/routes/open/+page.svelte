@@ -1,0 +1,138 @@
+<script lang="ts">
+	import { invalidateAll } from '$app/navigation';
+	import { ago, followPrices, send } from '#lib/client.svelte.ts';
+	import Icon from '#lib/components/Icon.svelte';
+	import IconButton from '#lib/components/IconButton.svelte';
+	import NoData from '#lib/components/NoData.svelte';
+	import Picture from '#lib/components/Picture.svelte';
+	import { rankRewards } from '#lib/rewards.ts';
+	import type { Price } from '#lib/types.ts';
+	let { data } = $props();
+
+	const PLACES = 4; // a full squad
+	let chosen = $state<string | null>(null);
+	let offered = $state<string[]>([]);
+	let search = $state('');
+	let other = $state('');
+	let prices = $state<Record<string, Price>>({});
+	let problem = $state('');
+	let busy = $state(false);
+	let last = $state<{ relic: string; item: string | null; name: string; used: boolean } | null>(null);
+
+	const parts = $derived(new Map(data.parts.map((p) => [p.id, p])));
+	const relic = $derived(data.relics.find((r) => r.name === chosen) ?? null);
+	const matches = (name: string, text: string) => { const n = name.toLowerCase(); return text.toLowerCase().split(/\s+/).filter(Boolean).every((w) => n.includes(w)); };
+	const relics = $derived(search.trim() ? data.relics.filter((r) => matches(r.name, search)).slice(0, 40) : data.relics.filter((r) => r.owned));
+	const found = $derived(other.trim().length > 1 ? data.parts.filter((p) => !offered.includes(p.id) && matches(p.name, other)).slice(0, 6) : []);
+	const ranked = $derived(rankRewards(offered.map((id) => parts.get(id)!), data.needed, prices, data.threshold));
+	const extra = $derived(offered.filter((id) => !relic?.rewards.includes(id)));
+
+	// Prices are asked for as soon as the relic is chosen, because there are only seconds to pick.
+	const wanted = $derived([...new Set([...(relic?.rewards ?? []), ...offered])].join(' '));
+	$effect(() => followPrices(wanted.split(' ').filter(Boolean), (p) => (prices = { ...prices, ...p }), true, true));
+
+	function choose(name: string | null) {
+		chosen = name;
+		offered = [];
+		search = other = problem = '';
+	}
+	function offer(id: string) {
+		if (offered.includes(id)) offered = offered.filter((x) => x !== id);
+		else if (offered.length < PLACES) offered = [...offered, id];
+		other = '';
+	}
+	async function take(item: string | null) {
+		if (!relic || busy) return;
+		busy = true;
+		problem = '';
+		try {
+			const { used } = await send<{ used: boolean }>('open', { relic: relic.name, item });
+			last = { relic: relic.name, item, name: item ? parts.get(item)!.name : 'something else', used };
+			offered = [];
+			other = '';
+			await invalidateAll();
+		} catch (e) {
+			problem = (e as Error).message;
+		}
+		busy = false;
+	}
+	async function undo() {
+		if (!last || busy) return;
+		busy = true;
+		problem = '';
+		try {
+			await send('close', last);
+			last = null;
+			await invalidateAll();
+		} catch (e) {
+			problem = (e as Error).message;
+		}
+		busy = false;
+	}
+</script>
+
+<svelte:head><title>Open a relic – Voidstock</title></svelte:head>
+
+<div class="head"><h1>Open a relic</h1></div>
+<div aria-live="polite">
+	{#if problem}<p class="notice error">{problem}</p>{/if}
+	{#if last}<div class="notice done"><span>Took {last.name} from {last.relic}</span><IconButton type="button" class="quiet" icon="undo" label="Undo: {last.name}" disabled={busy} onclick={undo} /></div>{/if}
+</div>
+
+{#if !data.relics.length}<NoData />
+{:else if !relic}
+	<div class="stack">
+		<input class="search" type="search" placeholder="Search all relics" aria-label="Search all relics" autocomplete="off" bind:value={search} />
+		<div class="many">
+			{#each relics as r (r.name)}<button type="button" class="pick" onclick={() => choose(r.name)}><span>{r.name}</span><b>{r.owned || ''}</b></button>
+			{:else}<p class="empty">{search.trim() ? `Nothing matches “${search}”.` : 'No relics entered yet. Search for the one you opened.'}</p>{/each}
+		</div>
+	</div>
+{:else}
+	<div class="stack">
+		<section class="card stack">
+			<div class="between"><h2>{relic.name} <span class="small">{relic.owned ? `${relic.owned} left` : 'none in your list'}</span></h2><IconButton type="button" class="quiet" icon="cross" label="Choose another relic" onclick={() => choose(null)} /></div>
+			<p class="small">{relic.rewards.length ? 'Tap what is on offer. The best one is marked.' : 'Nothing this relic gives is tracked here.'}</p>
+			<div class="many">
+				{#each [...relic.rewards, ...extra] as id (id)}
+					{const on = $derived(offered.includes(id))}
+					<button type="button" class={['pick', { on }]} aria-pressed={on} disabled={!on && offered.length >= PLACES} onclick={() => offer(id)}><span>{parts.get(id)!.name}</span>{#if on}<Icon name="check" />{/if}</button>
+				{/each}
+			</div>
+			<div class="find">
+				<input type="search" placeholder="Reward from another relic" aria-label="Reward from another relic" autocomplete="off" disabled={offered.length >= PLACES} bind:value={other} onkeydown={(e) => { if (e.key === 'Enter' && found.length) { e.preventDefault(); offer(found[0].id); } }} />
+				{#if found.length}<ul class="card rows found">{#each found as p (p.id)}<li><button type="button" class="line" onclick={() => offer(p.id)}><Icon name="plus" /><span class="grow"><strong>{p.name}</strong></span></button></li>{/each}</ul>{/if}
+			</div>
+		</section>
+		{#if ranked.list.length}
+			<section class="card" aria-label="Which one to take">
+				<ul class="rows">
+					{#each ranked.list as r, i (r.id)}
+						<li class={['line', { best: !i }]}><Picture file={parts.get(r.id)!.image} size={32} />
+							<span class="grow"><strong>{r.name}</strong><span class="small block">{r.reason}{prices[r.id] ? ` · ${ago(prices[r.id].at)}` : ''}</span><span class="small block">{data.owned[r.id] ?? 0} owned{#if !i && ranked.list.length > 1} · <span class="tip">Best pick</span>{/if}</span></span>
+							<button type="button" class={{ primary: !i }} disabled={busy} aria-label="Take {r.name}" onclick={() => take(r.id)}>Take</button></li>
+					{/each}
+				</ul>
+				{#if ranked.unsure.length && ranked.list.length > 1}<p class="small">No price for {ranked.unsure.join(', ')}, so the best pick may be a different one.</p>{/if}
+			</section>
+		{/if}
+		<button type="button" class="quiet other" disabled={busy} onclick={() => take(null)}>I took something else, such as Forma</button>
+	</div>
+{/if}
+
+<style>
+	.search { max-width: 480px; }
+	.done { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; padding-block: 4px; }
+	.many { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 6px; }
+	.many .empty { grid-column: 1 / -1; }
+	.pick { justify-content: space-between; font-weight: 500; font-size: 14px; white-space: normal; text-align: left; line-height: 1.2; touch-action: manipulation; }
+	.pick b { color: var(--accent); font-size: 16px; }
+	.on { background: var(--tint); }
+	.between { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+	.between h2 .small { font-weight: 400; margin-left: 6px; }
+	.find { position: relative; max-width: 480px; }
+	.found { position: absolute; z-index: 2; left: 0; right: 0; top: 46px; padding: 6px; }
+	.block { display: block; }
+	.tip { color: var(--accent); font-weight: 600; }
+	.other { justify-self: start; }
+</style>

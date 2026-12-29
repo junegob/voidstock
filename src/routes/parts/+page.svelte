@@ -3,6 +3,7 @@
 	import { beforeNavigate, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { ago, followPrices, Saver } from '#lib/client.svelte.ts';
+	import Craft from '#lib/components/Craft.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import NoData from '#lib/components/NoData.svelte';
 	import Picture from '#lib/components/Picture.svelte';
@@ -41,6 +42,13 @@
 		progress[ref] = { ...now, [which]: !now[which] };
 		saver.set('progress', ref, { ...now, [which]: !now[which] });
 	}
+	let craft = $state<Craft>();
+	async function crafted(ref: string, name: string) {
+		if (progress[ref]?.mastered) return;
+		if (progress[ref]?.crafted) return flag(ref, 'crafted');
+		await saver.flush();
+		await craft?.ask(ref, name);
+	}
 	beforeNavigate(({ willUnload }) => {
 		if (willUnload) void saver.flush(true);
 		else if (saver.state !== 'saved') void saver.flush().then(() => invalidateAll());
@@ -53,6 +61,7 @@
 	<h1>Prime parts</h1>
 	<span class="small" role="status">{saver.state === 'saved' ? '' : saver.state === 'saving' ? 'Saving' : `${saver.problem} Trying again`}</span>
 </div>
+<Craft bind:this={craft} onchange={(now) => { Object.assign(owned, now.parts); Object.assign(progress, now.progress); }} />
 {#if !data.primes.length}<NoData />{:else}
 	<div class={['split', { open, single: !open }]}>
 		<div class="stack">
@@ -82,7 +91,7 @@
 					<Picture file={p.image} size={56} />
 				</div>
 				<div class="flags">
-					<Toggle icon="hammer" label="Crafted" on={isCrafted(progress[p.ref])} onclick={() => !progress[p.ref]?.mastered && flag(p.ref, 'crafted')} />
+					<Toggle icon="hammer" label="Crafted" on={isCrafted(progress[p.ref])} onclick={() => crafted(p.ref, p.name)} />
 					<Toggle icon="star" label="Mastered" on={!!progress[p.ref]?.mastered} onclick={() => flag(p.ref, 'mastered')} />
 					<Toggle icon="target" label="Goal" on={!!progress[p.ref]?.goal} onclick={() => flag(p.ref, 'goal')} />
 				</div>
