@@ -18,7 +18,7 @@
 	import TextBox from '#lib/components/TextBox.svelte';
 	import { keyOf, rankedName, ranksOf } from '#lib/items.ts';
 	import { HELMINTH_ABILITY } from '#lib/helminth.ts';
-	import { listAt, listsOf, listUrl, MOD_TABS, ARCANE_TABS, SECTIONS, tabOf, tabsOf, type ListId } from '#lib/lists.ts';
+	import { listAt, EXTRA_LISTS, SECTIONS, tabOf, tabsOf, type ListId } from '#lib/lists.ts';
 	import { bySection, chartPoints, HIGHEST_RANK, INTRINSICS, pieceName } from '#lib/mastery.ts';
 	import { completion, isCrafted, type Counts, type ProgressMap } from '#lib/stock.ts';
 	interface Buildable { ref: string; name: string; kind: string; parts: { id: string; name: string; n: number; other?: boolean }[] }
@@ -47,11 +47,14 @@
 		helminth: [['all', 'Everything'], ['open', 'To do'], ['done', 'Done']],
 		mods: [['owned', 'Owned'], ['all', 'Everything']],
 		arcanes: [['owned', 'Owned'], ['all', 'Everything']],
+		artifacts: [['owned', 'Owned'], ['all', 'Everything']],
 		relics: [['owned', 'Owned'], ['all', 'Everything'], ['missing', 'Not owned'], ['current', 'Not vaulted']]
 	} as const;
-	const has = (kind: string) => data.extras.some((x) => x.kind === kind && ranksOf(x).some((r) => data.parts[keyOf(x.id, r)]));
+	/** Whatever was entered stays in reach, also at a rank that is not offered. */
+	const ranksFor = (x: { id: string; max: number; arcane?: boolean }) => Array.from({ length: x.max + 1 }, (_, r) => r).filter((r) => ranksOf(x).includes(r) || data.parts[keyOf(x.id, r)]);
+	const has = (kind: string) => data.extras.some((x) => x.kind === kind && ranksFor(x).some((r) => data.parts[keyOf(x.id, r)]));
 	// Every list keeps its own tab and filter.
-	const filters = $state<Record<ListId, string>>(untrack(() => ({ primes: 'all', blueprints: 'open', mastered: 'all', ranks: 'all', missions: 'all', helminth: 'all', mods: has('Mods') ? 'owned' : 'all', arcanes: has('Arcanes') ? 'owned' : 'all', relics: Object.values(data.relics).some((n) => n > 0) ? 'owned' : 'all' })));
+	const filters = $state<Record<ListId, string>>(untrack(() => ({ primes: 'all', blueprints: 'open', mastered: 'all', ranks: 'all', missions: 'all', helminth: 'all', mods: has('Mods') ? 'owned' : 'all', arcanes: has('Arcanes') ? 'owned' : 'all', artifacts: has('Tektolyst artifacts') ? 'owned' : 'all', relics: Object.values(data.relics).some((n) => n > 0) ? 'owned' : 'all' })));
 	const filter = $derived(filters[step]);
 	const chosen = $state<Partial<Record<ListId, string>>>({});
 	let search = $state('');
@@ -115,11 +118,12 @@
 	}
 	const words = $derived(search.toLowerCase().split(/\s+/).filter(Boolean));
 	const ALL = 'All';
-	const extras = $derived(data.extras.filter((x) => x.kind === (step === 'arcanes' ? 'Arcanes' : 'Mods')));
+	const extraList = $derived(EXTRA_LISTS[step]);
+	const extras = $derived(data.extras.filter((x) => x.kind === extraList?.kind));
 	const tabs = $derived.by(() => {
 		if (step === 'ranks' || step === 'missions' || step === 'helminth') return [];
 		// All of them come first, as in the game.
-		if (step === 'mods' || step === 'arcanes') return [ALL, ...(step === 'mods' ? MOD_TABS : ARCANE_TABS).filter((t) => extras.some((x) => x.type === t))];
+		if (extraList) return [ALL, ...extraList.tabs.filter((t) => extras.some((x) => x.type === t))];
 		const found = step === 'relics' ? [...new Set(data.relicNames.map((r) => r.name.split(' ')[0]))] : tabsOf((step === 'primes' ? data.primes : step === 'blueprints' ? data.blueprints : data.items).map((i) => i.kind));
 		return found.length > 1 ? [...found, ALL] : [];
 	});
@@ -159,8 +163,8 @@
 	let order = $state<(typeof ORDERS)[number][0]>('rarity');
 	const FEW = 60;
 	let shownMost = $state(FEW);
-	const holds = (x: { id: string; max: number }, counts: Counts) => ranksOf(x).some((r) => counts[keyOf(x.id, r)] > 0);
-	const extrasFitting = $derived(step === 'mods' || step === 'arcanes' ? extras.filter((x) => (tab === ALL || x.type === tab) && fits(x.name) && (filter === 'all' || words.length > 0 || holds(x, before.parts) || holds(x, parts))) : []);
+	const holds = (x: { id: string; max: number; arcane?: boolean }, counts: Counts) => ranksFor(x).some((r) => counts[keyOf(x.id, r)] > 0);
+	const extrasFitting = $derived(extraList ? extras.filter((x) => (tab === ALL || x.type === tab) && fits(x.name) && (filter === 'all' || words.length > 0 || holds(x, before.parts) || holds(x, parts))) : []);
 	// They come by rarity.
 	const extrasFound = $derived(order === 'name' ? extrasFitting.toSorted((a, b) => a.name.localeCompare(b.name)) : extrasFitting);
 	const missionFits = (m: (typeof data.missions)[number]) => fits(`${m.name} ${m.planet} ${m.type}`) && (filter === 'all' || (before.missions[m.id] ?? 0) < (filter === 'open' ? 1 : 2));
@@ -232,6 +236,18 @@
 	</span>
 {/snippet}
 
+{#snippet rankCounts(x: { id: string; name: string; max: number; arcane?: boolean })}
+	{const all = $derived(ranksFor(x).map((r) => ({ r, key: keyOf(x.id, r), name: rankedName(x, r), n: parts[keyOf(x.id, r)] ?? 0 })))}
+	<div class="ranks"><span aria-hidden="true">Rank</span>{#each all as { r, key, name, n } (r)}<button type="button" data-tap="1" class={{ has: n > 0 }} aria-label="{name}: {n}. Add one" title="Add a copy at rank {r}" onclick={() => add('parts', key, name, 1)}>{r}</button>{/each}</div>
+	{#each all.filter((a) => a.n) as { r, key, name, n } (r)}
+		<div class="chip has held">
+			<span>Rank {r}</span>
+			<input class="count" type="number" inputmode="numeric" min="0" max={most('parts', key)} value={n} aria-label={name} title="Type how many you have" onfocus={(e) => e.currentTarget.select()} onchange={(e) => typed('parts', key, name, e)} onkeydown={entered} />
+			<button type="button" class="less" data-less aria-label="One less: {name}" title="One less" onclick={() => add('parts', key, name, -1)}><Icon name="minus" /></button>
+		</div>
+	{/each}
+{/snippet}
+
 {#snippet chip(kind: Counted, key: string, name: string, short: string, need: number)}
 	{const n = $derived(counts[kind][key] ?? 0)}
 	<span class={['chip', { has: n > 0 }]}>
@@ -261,7 +277,7 @@
 
 <div class="bar-top">
 	<div class="head">
-		<PageTitle section={section.name} name={list.name} label="List" groups={SECTIONS.map((x) => ({ name: x.name, pages: listsOf(x.id).map((l) => ({ name: l.name, url: listUrl(l.id) })) }))} />
+		<PageTitle section={section.name} name={list.name} />
 		<div class="tools">
 			<span class="small" role="status">{saver.state === 'saved' ? 'Saved' : saver.state === 'saving' ? 'Saving' : `${saver.problem} Trying again`}</span>
 			<IconButton type="button" icon="undo" label={history.length ? `Undo: ${history.at(-1)!.what}` : 'Nothing to undo'} disabled={!history.length} onclick={undo} />
@@ -298,17 +314,17 @@
 			{#if list.some((p) => p.parts.length > 1)}<ul class="primes">{#each list.filter((p) => p.parts.length > 1) as p (p.ref)}{@render card(p, 'gear', images.get(p.ref) ?? null)}{/each}</ul>{/if}
 			<div class={['many', { below: list.some((p) => p.parts.length > 1) }]}>{#each list.filter((p) => p.parts.length === 1) as p (p.ref)}{@render chip('gear', p.parts[0].id, `${p.name} Blueprint`, p.name, 1)}{/each}</div>
 		{:else}<p class="empty">{data.blueprints.length ? nothing : 'The list of blueprints is being updated. Try again in a few minutes.'}</p>{/each}
-	{:else if step === 'mods' || step === 'arcanes'}
+	{:else if extraList}
 		<div class="adding">
 			<p class="hint">Enter only the copies you can spare. They show up on Sell.</p>
 			<div class="segments" role="group" aria-label="Order">{#each ORDERS as [id, name] (id)}<button type="button" aria-pressed={order === id} onclick={() => { order = id; shownMost = FEW; }}>{name}</button>{/each}</div>
-			{#if filter === 'owned'}<button type="button" class="primary" onclick={() => choose('all')}><Icon name="plus" />Add {list.name.toLowerCase()}</button>
+			{#if filter === 'owned'}<button type="button" class="primary" onclick={() => choose('all')}><Icon name="plus" />Add {step}</button>
 			{:else if extras.some((x) => holds(x, parts))}<button type="button" onclick={() => choose('owned')}><Icon name="check" />Show only mine</button>{/if}
 		</div>
 		<ul class="primes">
 			{#each extrasFound.slice(0, shownMost) as x (x.id)}
-				<ExtraCard name={x.name} image={x.image} rarity={x.rarity} type={x.type} arcane={x.kind === 'Arcanes'} owned={holds(x, parts)}>
-					{#each ranksOf(x) as r (r)}{@render chip('parts', keyOf(x.id, r), rankedName(x, r), x.max ? `Rank ${r}` : 'Copies', 1)}{/each}
+				<ExtraCard name={x.name} image={x.image} rarity={x.rarity} type={x.type} arcane={!!x.arcane} owned={holds(x, parts)}>
+					{#if x.max}{@render rankCounts(x)}{:else}{@render chip('parts', x.id, x.name, 'Copies', 1)}{/if}
 				</ExtraCard>
 			{:else}<li class="empty">{!extras.length ? 'This list is being updated. Try again in a few minutes.' : filter === 'owned' && !search ? 'None of these yet.' : nothing}</li>{/each}
 		</ul>
@@ -358,6 +374,7 @@
 	.head { margin-bottom: 10px; }
 	.head { flex-wrap: nowrap; min-height: 40px; }
 	.tools, .controls, .find { display: flex; align-items: center; gap: 10px; }
+	.tools { margin: 0; }
 	.controls { flex-wrap: wrap; justify-content: space-between; }
 	.controls .segments { flex: 0 1 auto; }
 	.controls .segments > button { padding-inline: 11px; }
@@ -376,6 +393,12 @@
 	.chips { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 	.chip { display: flex; min-width: 0; background: var(--raised); border-radius: 8px; }
 	.chip.has { background: var(--tint); }
+	.ranks { display: flex; align-items: center; gap: 6px; }
+	.ranks span { margin-right: 4px; color: var(--muted); font-size: 13px; }
+	.ranks button { flex: 1; min-width: 0; max-width: 56px; min-height: 38px; padding: 0; font-variant-numeric: tabular-nums; }
+	.ranks .has { background: var(--accent); color: var(--on-accent); }
+	.held { align-items: center; }
+	.held span { flex: 1; padding-left: 12px; font-size: 14px; }
 	.tap { flex: 1; min-width: 0; justify-content: space-between; padding: 6px 10px; background: none; font-weight: 500; font-size: 14px; white-space: normal; text-align: left; line-height: 1.2; touch-action: manipulation; user-select: none; }
 	.tap:hover:not(:disabled) { border-color: transparent; }
 	.tap:active { background: var(--tint); }

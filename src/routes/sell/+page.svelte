@@ -30,7 +30,7 @@
 	let sort = $state<(typeof SORTS)[number][0]>('price');
 	const sorted = $derived(rows.toSorted((a, b) => (sort === 'name' ? 0 : sort === 'total' ? b.platinum * b.free - a.platinum * a.free : b.platinum - a.platinum) || a.name.localeCompare(b.name)));
 	const sell = $derived(sorted.filter((r) => r.advice === 'sell'));
-	const KINDS = ['Prime parts', 'Mods', 'Arcanes'] as const;
+	const KINDS = ['Prime parts', 'Mods', 'Arcanes', 'Tektolyst artifacts'] as const;
 	const kinds = $derived(KINDS.filter((k) => rows.some((r) => r.kind === k)));
 	let chosen = $state<(typeof KINDS)[number]>('Prime parts');
 	/** The last one of a kind may have been sold. */
@@ -64,7 +64,7 @@
 	const base = $derived(data.all.find((x) => x.id === at?.id) ?? null);
 	const item = $derived(base && at && at.rank <= (base.max ?? 0) ? { slug: base.slug, name: rankedName({ name: base.name, max: base.max ?? 0 }, at.rank) } : null);
 	/** Of a mod or arcane: those of items.ts, and the one that was asked for. */
-	const ranks = $derived(base?.max && at ? [...new Set([...ranksOf({ max: base.max, kind: base.kind }), at.rank])].sort((a, b) => a - b) : []);
+	const ranks = $derived(base?.max && at ? [...new Set([...ranksOf({ max: base.max, arcane: base.arcane }), at.rank])].sort((a, b) => a - b) : []);
 	const other = $derived(itemId ? '' : (params.get('name') ?? '').trim());
 	const name = $derived(item?.name ?? other);
 	const options = $derived.by(() => {

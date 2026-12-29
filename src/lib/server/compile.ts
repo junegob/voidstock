@@ -1,4 +1,5 @@
 // Turns the lists of warframe.market and the datasets on GitHub into what the pages need.
+import { framedName } from './framed.ts';
 import { COMMON } from '#lib/mastery.ts';
 import type { Extra, Craftable, GameData, Need, Piece, Prime, Relic, RivenClass, RivenWeapon, Source, WeaponStats, Mission } from '#lib/types.ts';
 
@@ -16,13 +17,14 @@ export interface Recipe { blueprint?: string; resultType: string; buildPrice?: n
 
 export const isPrimeSet = (i: MarketItem) => i.tags.includes('set') && i.tags.includes('prime');
 
-export const isExtra = (i: MarketItem) => i.tags.includes('mod') || i.tags.includes('arcane_enhancement');
+// A syndicate mod without a gameRef is not one mod, but "any augment of this syndicate".
+export const isExtra = (i: MarketItem) => (i.tags.includes('mod') || i.tags.includes('arcane_enhancement')) && (!!i.gameRef || !i.tags.includes('syndicate'));
 const RARITIES = ['Legendary', 'Riven', 'Rare', 'Uncommon', 'Common'];
 /** What the game says about a mod or arcane. */
-export interface ModFacts { type?: string; rarity?: string }
+export interface ModFacts { type?: string; rarity?: string; imageName?: string }
 /** The game's name for a type, and the tab it goes to. The first that fits counts. */
 const TYPES: [RegExp, string][] = [
-	[/Riven/, 'Rivens'], [/^(Warframe|Posture)/, 'Warframe'], [/^(Primary|Shotgun|Bow)/, 'Primary'], [/^Secondary/, 'Secondary'], [/^(Melee|Stance)/, 'Melee'], [/^Companion/, 'Companion'],
+	[/Riven/, 'Rivens'], [/^(Warframe|Posture|Peculiar)/, 'Warframe'], [/^(Primary|Shotgun|Bow)/, 'Primary'], [/^Secondary/, 'Secondary'], [/^(Melee|Stance)/, 'Melee'], [/^Companion/, 'Companion'],
 	[/^Arch/, 'Archwing'], [/^Necramech/, 'Necramech'], [/^Plexus/, 'Railjack'], [/^Parazon/, 'Parazon'], [/^Operator/, 'Operator'], [/^Amp/, 'Amp'], [/^Kitgun/, 'Kitgun'], [/^Zaw/, 'Zaw']
 ];
 /** For the few the game data doesn't have. Claws are a companion's, although they are also tagged melee. */
@@ -32,7 +34,12 @@ const TAGS: [string, string][] = [
 ];
 /** The data calls these common, but in the game they are a class of their own. */
 const isVeiled = (i: MarketItem) => !!i.subtypes?.includes('unrevealed');
+/** The market tags the Peculiar mods as both. */
+const isArcane = (i: MarketItem) => i.tags.includes('arcane_enhancement') && !i.tags.includes('mod');
+/** The game keeps Tektolyst artifacts under this name, the mods and the arcanes. */
+const isArtifact = (i: MarketItem) => i.gameRef.includes('/Antiques/');
 function typeOf(i: MarketItem, known = ''): string {
+	if (isArtifact(i)) return isArcane(i) ? 'Arcanes' : 'Mods';
 	if (isVeiled(i)) return 'Rivens';
 	return (known ? TYPES.find(([name]) => name.test(known)) : TAGS.find(([tag]) => i.tags.includes(tag)))?.[1] ?? 'Other';
 }
@@ -40,8 +47,10 @@ function typeOf(i: MarketItem, known = ''): string {
 export function compileExtras(items: MarketItem[], facts: Record<string, ModFacts> = {}): Extra[] {
 	const rarity = (i: MarketItem) => isVeiled(i) ? 'Riven' : RARITIES.find((r) => r === facts[i.gameRef]?.rarity) ?? RARITIES.find((r) => i.tags.includes(r.toLowerCase())) ?? null;
 	const place = (x: Extra) => (x.rarity ? RARITIES.indexOf(x.rarity) : RARITIES.length);
+	const fileOf = (i: MarketItem) => i.i18n.en.thumb?.split('/').pop() ?? null;
+	const files = new Set(items.map((i) => fileOf(i) ?? ''));
 	return items.filter(isExtra).map((i): Extra => ({
-		id: i.id, slug: i.slug, name: i.i18n.en.name, kind: i.tags.includes('arcane_enhancement') ? 'Arcanes' : 'Mods', type: typeOf(i, facts[i.gameRef]?.type), rarity: rarity(i), image: i.i18n.en.thumb?.split('/').pop() ?? null, max: i.maxRank ?? 0,
+		id: i.id, slug: i.slug, name: i.i18n.en.name, kind: isArtifact(i) ? 'Tektolyst artifacts' : isArcane(i) ? 'Arcanes' : 'Mods', ...(isArcane(i) && { arcane: true }), type: typeOf(i, facts[i.gameRef]?.type), rarity: rarity(i), image: framedName(fileOf(i), facts[i.gameRef]?.imageName, files) ?? fileOf(i), max: i.maxRank ?? 0,
 		// The first is the normal one: "regular", or "unrevealed" for a veiled riven.
 		...(i.subtypes?.length && { sub: i.subtypes[0] })
 	})).sort((a, b) => place(a) - place(b) || a.name.localeCompare(b.name));

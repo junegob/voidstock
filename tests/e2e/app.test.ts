@@ -28,27 +28,20 @@ async function logIn(page: Page, person: string) {
 }
 const me = (info: { testId: string }) => `p-${info.testId}`.slice(0, 60);
 const noSideScroll = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
-/** One of the lists in the menu. On phones the menu is closed, so there is a field for it. */
-async function show(page: Page, list: string) {
-	const field = page.getByLabel('List', { exact: true });
-	if (await field.isVisible()) await field.selectOption(list);
-	else {
-		const link = page.getByRole('navigation').getByRole('link', { name: list, exact: true });
-		const section = page.getByRole('button', { name: /^(Primes|Blueprints|Relics|Mods|Arcanes)$/.test(list) ? 'Inventory' : 'Progress', exact: true });
-		if (!(await link.isVisible())) await section.click();
-		await link.click();
-	}
-	await expect(page).toHaveTitle(`${list} – Voidstock`);
-}
-/** One of the pages under Farming, from one of the others. */
-async function farm(page: Page, name: string) {
-	const field = page.getByLabel('Farming page');
+/** A page inside a section of the menu, which is closed on phones. */
+async function goTo(page: Page, section: string, name: string) {
 	await expect(async () => {
-		if (await field.isVisible()) await field.selectOption(name);
-		else await page.getByRole('navigation').getByRole('link', { name, exact: true }).click();
-		await expect(page).toHaveTitle(`${name} – Voidstock`, { timeout: 500 });
+		const open = page.getByRole('button', { name: 'Open menu' });
+		if (await open.isVisible()) await open.click({ timeout: 500 });
+		const link = page.getByRole('navigation').getByRole('link', { name, exact: true });
+		if (!(await link.isVisible())) await page.getByRole('navigation').getByRole('button', { name: section, exact: true }).click({ timeout: 500 });
+		await link.click({ timeout: 500 });
+		await expect(page).toHaveTitle(`${name} – Voidstock`, { timeout: 1000 });
 	}).toPass();
 }
+const show = (page: Page, list: string) => goTo(page, /^(Primes|Blueprints|Relics|Mods|Arcanes|Tektolyst artifacts)$/.test(list) ? 'Inventory' : 'Progress', list);
+/** One of the pages under Farming, from one of the others. */
+const farm = (page: Page, name: string) => goTo(page, 'Farming', name);
 /** One of the lists under Farming, Mastery. */
 async function easy(page: Page, title: string) {
 	await page.getByRole('group', { name: 'Easiest points' }).getByRole('button', { name: new RegExp(`^${title} \\d`) }).click();
@@ -648,6 +641,7 @@ test('mods and arcanes are counted and sold by rank', async ({ page }, info) => 
 	await page.getByRole('button', { name: 'A to Z' }).click();
 	expect(await names()).toEqual((await names()).toSorted((a, b) => a.localeCompare(b)));
 	expect((await names())[0]).toBe('Melee Riven Mod (Veiled)');
+	await expect(tap(page, 'Peculiar Bloom, rank 5')).toBeVisible();
 	await tab(page, 'Parazon');
 	await expect(tap(page, 'Swift Mercy')).toBeVisible();
 	await expect(tap(page, 'Primed Continuity, rank 10')).toHaveCount(0);
@@ -655,10 +649,20 @@ test('mods and arcanes are counted and sold by rank', async ({ page }, info) => 
 	await expect(tap(page, 'Swift Mercy')).toHaveCount(0);
 	await tap(page, 'Arcane Energize, rank 0').click();
 	await tap(page, 'Arcane Energize, rank 3').click();
+	await show(page, 'Tektolyst artifacts');
+	await tap(page, 'Ubri-Kaneph, rank 5').click();
+	await tab(page, 'Arcanes');
+	await expect(tap(page, 'Ubri-Kaneph, rank 5')).toHaveCount(0);
+	await expect(tap(page, 'Zid-an Sek-eel, rank 3')).toBeVisible();
 	await saved(page);
 	await noSideScroll(page);
 	await page.goto(`${BASE}/sell`);
 	const drawer = page.getByRole('dialog', { name: 'Prepare the sale' });
+	const drawn = await page.request.get(`${BASE}/img/framed-ArcaneProjectionSteelPathWarcrimesA.png.svg`);
+	expect([drawn.status(), drawn.headers()['content-type'], (await drawn.text()).split('<image ').length]).toEqual([200, 'image/svg+xml', 5]);
+	await tab(page, 'Tektolyst artifacts');
+	await expect(page.getByRole('link', { name: 'Ubri-Kaneph, rank 5', exact: true })).toBeVisible();
+	await noSideScroll(page);
 	await tab(page, 'Arcanes');
 	await expect(page.getByRole('listitem').filter({ hasText: 'Arcane Energize, rank 0' })).toContainText('20 p');
 	await expect(page.getByRole('link', { name: 'Primed Continuity, rank 10', exact: true })).toHaveCount(0);

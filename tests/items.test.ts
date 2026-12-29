@@ -1,3 +1,4 @@
+import { FLAT, symbolOf } from '../src/lib/server/framed.ts';
 import { describe, expect, it } from 'vitest';
 import { itemIn, keyOf, ranksOf, splitKey } from '../src/lib/items.ts';
 import { compileExtras, type MarketItem } from '../src/lib/server/compile.ts';
@@ -9,9 +10,9 @@ describe('mods and arcanes', () => {
 	it('are taken from the market list, rarest first', () => {
 		const found = compileExtras([
 			item('Common', ['mod', 'common'], { maxRank: 5 }), item('Locator', ['mod']), item('Part', ['prime', 'component']), item('Primed', ['mod', 'legendary'], { maxRank: 10 }),
-			item('Peculiar', ['mod', 'arcane_enhancement', 'rare'], { maxRank: 3 }), item('Veiled', ['mod', 'rare'], { subtypes: ['unrevealed', 'revealed'] })
+			item('Energize', ['arcane_enhancement', 'rare'], { maxRank: 3 }), item('Veiled', ['mod', 'rare'], { subtypes: ['unrevealed', 'revealed'] })
 		]);
-		expect(found.map((x) => [x.name, x.kind, x.max, x.sub])).toEqual([['Primed', 'Mods', 10, undefined], ['Veiled', 'Mods', 0, 'unrevealed'], ['Peculiar', 'Arcanes', 3, undefined], ['Common', 'Mods', 5, undefined], ['Locator', 'Mods', 0, undefined]]);
+		expect(found.map((x) => [x.name, x.kind, x.max, x.sub])).toEqual([['Primed', 'Mods', 10, undefined], ['Veiled', 'Mods', 0, 'unrevealed'], ['Energize', 'Arcanes', 3, undefined], ['Common', 'Mods', 5, undefined], ['Locator', 'Mods', 0, undefined]]);
 		expect(found.map((x) => x.rarity)).toEqual(['Legendary', 'Riven', 'Rare', 'Common', null]);
 		expect(found[0].image).toBe('Primed.png');
 	});
@@ -20,17 +21,36 @@ describe('mods and arcanes', () => {
 		const facts = Object.fromEntries(Object.entries(types).map(([k, type]) => [k, { type }]));
 		const typed = compileExtras(Object.keys(types).map((gameRef) => item(gameRef, ['mod'], { gameRef })), facts);
 		expect(Object.fromEntries(typed.map((x) => [x.id, x.type]))).toEqual({ a: 'Melee', b: 'Railjack', c: 'Primary', d: 'Rivens', e: 'Other', f: 'Archwing', g: 'Rivens' });
-		const tagged = compileExtras([item('Claw', ['mod', 'claws', 'melee']), item('Gun', ['mod', 'archgun', 'archwing', 'primary']), item('Aura', ['mod', 'aura']), item('Pack', ['mod', 'syndicate']), item('Veiled', ['mod'], { subtypes: ['unrevealed', 'revealed'] })]);
+		const tagged = compileExtras([item('Claw', ['mod', 'claws', 'melee']), item('Gun', ['mod', 'archgun', 'archwing', 'primary']), item('Aura', ['mod', 'aura']), item('Pack', ['mod', 'syndicate'], { gameRef: '/pack' }), item('Veiled', ['mod'], { subtypes: ['unrevealed', 'revealed'] })]);
 		expect(Object.fromEntries(tagged.map((x) => [x.id, x.type]))).toEqual({ Claw: 'Companion', Gun: 'Archwing', Aura: 'Warframe', Pack: 'Other', Veiled: 'Rivens' });
 	});
 	it('are as rare as the game says, which knows more than the market', () => {
 		const found = compileExtras([item('Tempo', ['arcane_enhancement'], { gameRef: '/tempo' }), item('Wrong', ['mod', 'rare'], { gameRef: '/wrong' }), item('Unknown', ['mod', 'rare'])], { '/tempo': { rarity: 'Common' }, '/wrong': { rarity: 'Uncommon' } });
 		expect(found.map((x) => [x.name, x.rarity])).toEqual([['Unknown', 'Rare'], ['Wrong', 'Uncommon'], ['Tempo', 'Common']]);
 	});
+	it('keep Tektolyst artifacts apart, and know that Peculiars are mods', () => {
+		const found = compileExtras([
+			item('Bloom', ['mod', 'arcane_enhancement', 'warframe'], { gameRef: '/bloom' }), item('Ubri', ['mod', 'any'], { gameRef: '/Upgrades/Mods/Antiques/X' }),
+			item('Zid-an', ['arcane_enhancement'], { gameRef: '/Upgrades/CosmeticEnhancers/Antiques/Y' })
+		], { '/bloom': { type: 'Peculiar Mod' } });
+		expect(found.map((x) => [x.name, x.kind, x.type, !!x.arcane])).toEqual([['Bloom', 'Mods', 'Warframe', false], ['Ubri', 'Tektolyst artifacts', 'Mods', false], ['Zid-an', 'Tektolyst artifacts', 'Arcanes', true]]);
+	});
+	it('leave out what is not one mod', () => expect(compileExtras([item('Arbiters of Hexis Augment Mod', ['syndicate', 'mod', 'rare'], { gameRef: '' })])).toEqual([]));
+	it('get the symbol from the game when the picture on the market is outdated', () => {
+		const pic = (name: string, thumb: string) => { const i = item(name, ['arcane_enhancement'], { gameRef: '/' + name }); return { ...i, i18n: { en: { ...i.i18n.en, thumb: 'thumbs/' + thumb } } }; };
+		const old = 'secondary_merciless.3269867879aabaa2cb4c47af6302ea4e.128x128.png';
+		const facts = { '/Merciless': { imageName: 'WarcrimesA.png' }, '/New': { imageName: 'New.png' } };
+		const all = [pic('Merciless', old), pic('New', 'new.0123.128x128.png'), ...FLAT.map((f) => pic(f, f))];
+		const image = (items: typeof all, about = facts as Record<string, { imageName: string }>, name = 'Merciless') => compileExtras(items, about).find((x) => x.name === name)?.image;
+		expect([image(all), image(all, facts, 'New')]).toEqual(['framed-WarcrimesA.png.svg', 'new.0123.128x128.png']);
+		expect(symbolOf(image(all)!)).toBe('WarcrimesA.png');
+		// Without the symbol or the frame, the old picture has to do.
+		expect([image(all, {}), image(all.slice(0, 3)), image(all, { '/Merciless': { imageName: '../x".png' } })]).toEqual([old, old, old]);
+	});
 	it('have a key and a name for every rank', () => {
 		expect([keyOf('flow', 0), keyOf('flow', 10)]).toEqual(['flow', 'flow@10']);
 		expect([ranksOf({ max: 10 }), ranksOf({ max: 0 })]).toEqual([[0, 10], [0]]);
-		expect([ranksOf({ max: 3, kind: 'Arcanes' }), ranksOf({ max: 0, kind: 'Arcanes' })]).toEqual([[0, 1, 2, 3], [0]]);
+		expect([ranksOf({ max: 3, arcane: true }), ranksOf({ max: 0, arcane: true })]).toEqual([[0, 1, 2, 3], [0]]);
 		expect(itemIn(game, 'flow')).toMatchObject({ name: 'Primed Flow, rank 0', plain: 'Primed Flow', rank: 0, set: false });
 		expect(itemIn(game, 'flow@10')).toMatchObject({ name: 'Primed Flow, rank 10', plain: 'Primed Flow', rank: 10 });
 		expect(itemIn(game, 'mercy')).toMatchObject({ name: 'Swift Mercy', rank: null });

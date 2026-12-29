@@ -5,6 +5,7 @@ import { version } from '../../../package.json';
 import { itemIn, keyOf } from '#lib/items.ts';
 import { suggestPrice } from '#lib/stock.ts';
 import type { GameData, Offer, Price, RivenWeapon } from '#lib/types.ts';
+import { drawFramed, FLAT, symbolOf, type Picture } from './framed.ts';
 import * as c from './compile.ts';
 import { query } from './db.ts';
 import { MarketQueue } from './queue.ts';
@@ -24,7 +25,7 @@ export const USER_AGENT = `Voidstock/${version} (+https://junegob.eu/voidstock; 
 const MINUTE = 60_000;
 const DAY = 86_400_000;
 /** Raise this when compile.ts changes, so that stored game data is replaced right after an update. */
-const GAME_SHAPE = 14;
+const GAME_SHAPE = 16;
 export const FRESH = 10 * MINUTE;
 /** The long list of parts does not need prices to the minute, and asking for all of them that often would be rude. */
 export const FRESH_FOR_LISTS = 6 * 60 * MINUTE;
@@ -87,6 +88,12 @@ function use(data: GameData, items: c.MarketItem[], at: number) {
 		images.set(file, ASSETS + thumb);
 		later.add(file);
 	}
+	for (const { image } of data.extras ?? []) {
+		const symbol = image && symbolOf(image);
+		if (!symbol) continue;
+		images.set(image, PICTURES + symbol);
+		later.add(image);
+	}
 }
 export const itemOf = (id: string) => itemIn(game, id);
 export const isKnownItem = (id: string) => !!itemOf(id);
@@ -134,9 +141,9 @@ const loadOrigins = () =>
 
 /** What the game says about mods and arcanes. Without it their tags have to do. */
 const loadModFacts = () =>
-	cached('mod-facts', DAY, async () => {
+	cached('mod-facts-2', DAY, async () => {
 		const facts: Record<string, c.ModFacts> = {};
-		for (const file of ['Mods', 'Arcanes']) for (const { uniqueName, type, rarity } of (await (await outside(`${WFCD}/${file}.json`)).json()) as (c.ModFacts & { uniqueName: string })[]) facts[uniqueName] = { type, rarity };
+		for (const file of ['Mods', 'Arcanes']) for (const { uniqueName, type, rarity, imageName } of (await (await outside(`${WFCD}/${file}.json`)).json()) as (c.ModFacts & { uniqueName: string })[]) facts[uniqueName] = { type, rarity, imageName };
 		return facts;
 	}).catch((e) => {
 		console.error('No facts about mods:', e.message);
@@ -319,7 +326,6 @@ export async function estimateRiven(weapon: RivenWeapon, buffs: string[], rolls:
 	return { asking: { low: cheap[0], middle: cheap[Math.floor(cheap.length / 2)], count: found.asking.length, at: found.at }, problem, trades };
 }
 
-interface Picture { type: string; bytes: Uint8Array }
 async function readPicture(r: Response): Promise<Picture> {
 	const type = r.headers.get('content-type')?.split(';')[0] ?? '';
 	const bytes = Buffer.from(await r.arrayBuffer());
@@ -343,7 +349,11 @@ export async function picture(file: string): Promise<Picture | null> {
 	if (!url) return null;
 	const [have] = await query<Picture>('SELECT type, bytes FROM pictures WHERE file = $1', [file]);
 	if (have) return have;
-	const fresh = await (url.startsWith(ASSETS) ? queue.get(url, readPicture) : fromElsewhere(url));
+	let fresh = await (url.startsWith(ASSETS) ? queue.get(url, readPicture) : fromElsewhere(url));
+	if (symbolOf(file)) {
+		const frames = await Promise.all(FLAT.map(picture));
+		fresh = drawFramed(frames.filter((f) => !!f), fresh);
+	}
 	await query('INSERT INTO pictures (file, type, bytes) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [file, fresh.type, fresh.bytes]);
 	return fresh;
 }

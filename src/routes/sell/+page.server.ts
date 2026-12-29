@@ -15,6 +15,6 @@ export const load = (async ({ locals, url }) => {
 		return n > 0 ? [{ kind: 'Prime parts' as const, id: p.id, slug: p.slug, name: `${p.name} Set`, image: p.image, free: n, price: priceOf(p.id) }] : [];
 	});
 	const contents = Object.fromEntries(primes.filter((p) => sets.some((s) => s.id === p.id)).map((p) => [p.id, Object.fromEntries(p.parts.map((x) => [x.id, x.n]))]));
-	const all: { id: string; slug: string; name: string; max?: number; kind?: string }[] = primes.flatMap((p) => [{ id: p.id, slug: p.slug, name: `${p.name} Set` }, ...p.parts.map((x) => ({ id: x.id, slug: x.slug, name: x.name }))]).concat(known.map(({ id, slug, name, max, kind }) => ({ id, slug, name, max, kind })));
+	const all: { id: string; slug: string; name: string; max?: number; arcane?: boolean }[] = primes.flatMap((p) => [{ id: p.id, slug: p.slug, name: `${p.name} Set` }, ...p.parts.map((x) => ({ id: x.id, slug: x.slug, name: x.name }))]).concat(known.map(({ id, slug, name, max, arcane }) => ({ id, slug, name, max, arcane })));
 	return { rows: [...rows, ...extras], sales, sets, contents, all, threshold: settings.threshold, marketName: settings.marketName };
 }) satisfies PageServerLoad;

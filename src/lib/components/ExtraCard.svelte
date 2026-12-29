@@ -28,9 +28,9 @@
 	strong { color: var(--rare); font-weight: 650; }
 	.counts { grid-area: counts; display: grid; align-content: end; gap: 6px; padding-bottom: 12px; }
 	/* An arcane is wide and has up to six ranks, so those go below. */
-	.arcane { grid-template: 'art what' auto 'counts counts' 1fr / 108px minmax(0, 1fr); padding: 0; contain-intrinsic-size: auto 240px; }
+	.arcane { grid-template: 'art what' auto 'counts counts' 1fr / 108px minmax(0, 1fr); padding: 0; contain-intrinsic-size: auto 165px; }
 	.arcane .art { padding: 10px 12px; border-right: 0; }
 	.arcane .art :global(img) { height: 76px; }
 	.arcane .what { align-self: center; padding-right: 12px; }
-	.arcane .counts { grid-template-columns: 1fr 1fr; align-content: start; padding: 12px; border-top: 3px solid var(--rare); }
+	.arcane .counts { align-content: start; padding: 12px; border-top: 3px solid var(--rare); }
 </style>

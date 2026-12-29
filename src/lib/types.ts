@@ -19,8 +19,10 @@ export type RivenClass = 'rifle' | 'shotgun' | 'pistol' | 'archgun' | 'melee';
 export interface WeaponStats { name: string; crit: number; critDamage: number; status: number; rate: number; magazine: number; slash: number }
 export interface RivenWeapon { slug: string; name: string; cls: RivenClass; best: WeaponStats | null; image?: string }
 export interface RivenStat { slug: string; name: string; only: string[] | null; positiveOnly: boolean; negativeOnly: boolean }
+/** The sections mods and arcanes are kept in. Tektolyst artifacts are both, and only fit the Operator. */
+export type ExtraKind = 'Mods' | 'Arcanes' | 'Tektolyst artifacts';
 /** A mod or arcane. What one is worth depends on its rank, see items.ts. */
-export interface Extra { id: string; slug: string; name: string; kind: 'Mods' | 'Arcanes'; /** Its tab, one of MOD_TABS or ARCANE_TABS in lists.ts. */ type: string; /** Null for the few that have none. */ rarity: string | null; image: string | null; /** The highest rank, 0 if it has none. */ max: number; /** Which version is meant, if warframe.market has several. */ sub?: string }
+export interface Extra { id: string; slug: string; name: string; kind: ExtraKind; /** Arcanes can be entered at every rank. */ arcane?: boolean; /** Its tab, see EXTRA_LISTS in lists.ts. */ type: string; /** Null for the few that have none. */ rarity: string | null; image: string | null; /** The highest rank, 0 if it has none. */ max: number; /** Which version is meant, if warframe.market has several. */ sub?: string }
 /** `where` says where resources are found. It is missing in data stored by versions before 0.2. */
 /** A mission or junction. Its mastery points, if any, come once on normal and once more on the Steel Path. */
 export interface Mission { id: string; name: string; planet: string; type: string; points: number }
