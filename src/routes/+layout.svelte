@@ -83,6 +83,7 @@
 					{#snippet trades()}{#each TRADES as t (t.id)}{@render item(tradesUrl(t.id), t.icon, t.name, trading === t.id)}{/each}{/snippet}
 					{@render fold('trades', 'swap', 'Trades', trades)}
 					{@render item(resolve('/rivens'), 'riven', 'Rivens', page.route.id === '/rivens')}
+					{@render item(resolve('/people'), 'people', 'People', !!page.route.id?.startsWith('/people'))}
 					{#snippet farm()}{#each FARM as f (f.id)}{@render item(farmUrl(f.id), f.icon, f.name, farming === f.id)}{/each}{/snippet}
 					{@render fold('farm', 'target', 'Farming', farm)}
 					{#each SECTIONS as s (s.id)}

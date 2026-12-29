@@ -6,9 +6,12 @@
 	import { CHANGES } from '#lib/names.ts';
 	import { Problem, send } from '#lib/client.svelte.ts';
 	import Icon, { type IconName } from '#lib/components/Icon.svelte';
+	import Copy from '#lib/components/Copy.svelte';
 	import LoginButton from '#lib/components/LoginButton.svelte';
 	import Logo from '#lib/components/Logo.svelte';
 	import TextBox from '#lib/components/TextBox.svelte';
+	import { page } from '$app/state';
+	import { GROUPS, type Group } from '#lib/sharing.ts';
 	let { data, form } = $props();
 	const several = $derived(data.logins.filter((l) => l.connected).length > 1);
 	let threshold = $state(untrack(() => data.settings?.threshold ?? 5));
@@ -25,6 +28,21 @@
 			named = { ok: true, text: 'Saved.' };
 		} catch (e) {
 			named = { ok: false, text: (e as Problem).message };
+		}
+	}
+	let open = $state(untrack(() => data.sharing?.public ?? false));
+	let shown = $state<Group[]>(untrack(() => data.sharing?.shown ?? []));
+	let shared = $state<{ ok: boolean; text: string } | null>(null);
+	const profile = $derived(resolve('/people/[name]', { name: data.name || '-' }));
+	/** Nothing is shown to anybody before this is saved. */
+	async function share(e: SubmitEvent) {
+		e.preventDefault();
+		try {
+			await send('sharing', { public: open, shown });
+			await invalidateAll();
+			shared = { ok: true, text: open ? 'Saved. Your profile is public.' : 'Saved. Your profile is private.' };
+		} catch (e) {
+			shared = { ok: false, text: (e as Problem).message };
 		}
 	}
 	async function save(e: SubmitEvent) {
@@ -53,12 +71,18 @@
 			<label>Your name<TextBox label="Your name" required maxlength={32} autocomplete="off" spellcheck="false" bind:value={name} /><span>{data.changesLeft} of {CHANGES} changes left in 30 days.</span></label>
 			<div class="actions"><button disabled={name.trim() === data.name}>{data.name ? 'Change' : 'Save name'}</button><span role="status" class={{ bad: named && !named.ok }}>{named?.text ?? ''}</span></div>
 		</form>
-		<form class="card form" onsubmit={save}>
-			{@render title('tag', 'Selling')}
-			<label>Sell from this price in platinum<input type="number" min="0" max="100000" required bind:value={threshold} /><span>Parts that sell for less are suggested for ducats.</span></label>
-			<label>Your name at warframe.market<TextBox label="Your name at warframe.market" maxlength={200} autocomplete="off" spellcheck="false" bind:value={marketName} /><span>Optional. Shows your visible listings here. Never enter a password.</span></label>
-			<div class="actions"><button class="primary">Save</button><span role="status" class={{ bad: told && !told.ok }}>{told?.text ?? ''}</span></div>
-		</form>
+		{#if data.name}
+			<form class="card form" id="profile" onsubmit={share}>
+				{@render title('people', 'Profile')}
+				<label class="check"><input type="checkbox" bind:checked={open} /><span class="on"><strong>Public</strong>Anyone with the link can see it, and it is listed on People.</span></label>
+				{#if open}
+					<fieldset><legend>What others see</legend>
+						{#each GROUPS as g (g.id)}<label class={['check', { apart: g.id === 'sales' }]}><input type="checkbox" value={g.id} bind:group={shown} /><span class="on"><strong>{g.name}</strong>{g.about}</span></label>{/each}
+					</fieldset>
+				{/if}
+				<div class="actions"><button class="primary">Save profile</button><a class="button" href={profile}>{data.sharing?.public ? 'View' : 'Preview'}</a>{#if data.sharing?.public}<Copy text={page.url.origin + profile} what="the link" />{/if}<span role="status" class={{ bad: shared && !shared.ok }}>{shared?.text ?? ''}</span></div>
+			</form>
+		{/if}
 		</div>
 		<div class="stack">
 			<section class="card">
@@ -73,6 +97,12 @@
 					{/each}
 				</ul>
 			</section>
+			<form class="card form" onsubmit={save}>
+				{@render title('tag', 'Selling')}
+				<label>Sell from this price in platinum<input type="number" min="0" max="100000" required bind:value={threshold} /><span>Parts that sell for less are suggested for ducats.</span></label>
+				<label>Your name at warframe.market<TextBox label="Your name at warframe.market" maxlength={200} autocomplete="off" spellcheck="false" bind:value={marketName} /><span>Optional. Shows your visible listings here. Never enter a password.</span></label>
+				<div class="actions"><button class="primary">Save</button><span role="status" class={{ bad: told && !told.ok }}>{told?.text ?? ''}</span></div>
+			</form>
 			<section class="card data">
 				{@render title('download', 'Your data')}
 				<p class="hint">There are no backups you can ask for. Export your data now and then.</p>
@@ -111,5 +141,11 @@
 	.who { flex: 1; min-width: 0; }
 	strong { display: block; font-weight: 600; }
 	small { color: var(--muted); font-size: 13px; }
+	fieldset { display: grid; gap: 10px; margin: 0; padding: 0; border: 0; }
+	legend { margin-bottom: 10px; font-size: 14px; font-weight: 600; }
+	.check { align-items: flex-start; }
+	.on { color: var(--muted); font-size: 13px; }
+	.on strong { color: var(--text); font-size: 14px; }
+	.apart { padding-top: 12px; border-top: 1px solid var(--line); }
 	.bad { color: var(--bad); }
 </style>

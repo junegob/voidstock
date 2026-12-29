@@ -1,10 +1,12 @@
 // Everything that belongs to one account. Every function takes the account first, and every
 // statement here names it, so nobody can reach another account's rows, even with a known id.
+// What people chose to show others is read in people.ts, and nowhere else.
 import { CREDITS, HIGHEST_RANK, pieceName, RANKS } from '#lib/mastery.ts';
 import { availableCopies, contents, copiesOnSale, protectedCopies, type Counts, type ProgressMap } from '#lib/stock.ts';
 import { itemIn, lastCopies, splitKey } from '#lib/items.ts';
 import { CHANGES, NAME, NAME_RULE } from '#lib/names.ts';
 import type { EnteredStat } from '#lib/riven.ts';
+import { isGroup, type Group } from '#lib/sharing.ts';
 import type { GameData } from '#lib/types.ts';
 import { query, transaction, type Query } from './db.ts';
 
@@ -67,6 +69,16 @@ export async function saveName(account: string, name: string) {
 		if ((e as { code?: string }).code === '23505') throw taken();
 		throw e;
 	}
+}
+export interface Sharing { public: boolean; shown: Group[] }
+export async function getSharing(account: string): Promise<Sharing> {
+	const [row] = await query<Sharing>('SELECT public, shown FROM accounts WHERE id = $1', [account]);
+	return row;
+}
+/** What others can see is read in people.ts. */
+export async function saveSharing(account: string, open: unknown, shown: unknown) {
+	if (typeof open !== 'boolean' || !Array.isArray(shown) || !shown.every(isGroup)) throw new Refused('Choose what to show.');
+	await query('UPDATE accounts SET public = $2, shown = $3::text[] WHERE id = $1', [account, open, [...new Set(shown)]]);
 }
 export const finishImport = (account: string) => query('UPDATE accounts SET imported_at = coalesce(imported_at, now()) WHERE id = $1', [account]);
 
@@ -376,7 +388,7 @@ export async function deleteRiven(account: string, id: string) {
 
 /** Everything stored about an account, for its owner. */
 export async function exportAccount(account: string, unseal: (s: string | null) => string | null) {
-	const [profile] = await query('SELECT name, name_changes, created_at, last_seen_at, threshold, market_name, imported_at FROM accounts WHERE id = $1', [account]);
+	const [profile] = await query('SELECT name, name_changes, public, shown, created_at, last_seen_at, threshold, market_name, imported_at FROM accounts WHERE id = $1', [account]);
 	const logins = await query<{ provider: string; subject: string; name: string | null }>('SELECT provider, subject, name FROM identities WHERE account_id = $1', [account]);
 	return {
 		app: 'Voidstock', exported_at: new Date().toISOString(), account: profile,

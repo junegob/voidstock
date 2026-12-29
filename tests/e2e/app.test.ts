@@ -1006,3 +1006,63 @@ test('entering 50 parts takes seconds', async ({ page }, info) => {
 	await expect(page.locator('.chips .count')).toHaveCount(50);
 	expect(taps).toBeLessThan(30_000);
 });
+
+test('a profile is private until its owner shares it, and shows only what they chose', async ({ page, browser }, info) => {
+	const name = nameOf(me(info));
+	await logIn(page, me(info));
+	await tap(page, 'Fang Prime Blade').click();
+	await saved(page);
+	const post = (action: string, data: object) => page.evaluate(async ([a, d]) => (await fetch(`/voidstock/api/${a}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: d })).status, [action, JSON.stringify(data)] as const);
+	const { parts } = await page.evaluate(async () => (await fetch('/voidstock/account/export')).json());
+	expect(await post('sell', { item: parts[0].item_id, quantity: 1, price: 77, sure: true })).toBe(200);
+	// Somebody else, and a visitor without a login.
+	const context = { baseURL: info.project.use.baseURL, extraHTTPHeaders: { 'x-test-address': info.testId } };
+	const other = await (await browser.newContext(context)).newPage();
+	const visitor = await (await browser.newContext(context)).newPage();
+	await logIn(other, me(info).slice(0, 58) + '-o');
+	for (const p of [other, visitor]) expect((await p.goto(`${BASE}/people/${name}`))!.status()).toBe(404);
+	await other.goto(`${BASE}/people`);
+	await expect(other.getByText('Your profile is private.')).toBeVisible();
+	await expect(other.getByRole('link', { name, exact: true })).toHaveCount(0);
+
+	await page.goto(`${BASE}/account`);
+	await expect(async () => {
+		await page.getByRole('checkbox', { name: /^Public/ }).check();
+		await expect(page.getByRole('checkbox', { name: /^Inventory/ })).toBeChecked({ timeout: 500 });
+	}).toPass();
+	await expect(page.getByRole('checkbox', { name: /^For sale/ })).not.toBeChecked();
+	expect((await visitor.goto(`${BASE}/people/${name}`))!.status()).toBe(404); // nothing before saving
+	await page.getByRole('button', { name: 'Save profile' }).click();
+	await expect(page.getByText('Saved. Your profile is public.')).toBeVisible();
+	await noSideScroll(page);
+
+	const answer = (await visitor.goto(`${BASE}/people/${name}`))!;
+	expect([answer.status(), answer.headers()['x-robots-tag']]).toEqual([200, 'noindex, nofollow']);
+	await expect(visitor.getByText('Fang Prime Blade')).toBeVisible();
+	await expect(visitor.getByText('Log in to see what you could do together.')).toBeVisible();
+	expect(await visitor.content()).not.toContain('77');
+	await expect(visitor.getByRole('group', { name: 'Show' }).getByRole('button', { name: 'For sale' })).toHaveCount(0);
+	await noSideScroll(visitor);
+	expect((await visitor.request.get(`${BASE}/people`, { maxRedirects: 0 })).status()).toBe(303);
+
+	await page.getByRole('checkbox', { name: /^For sale/ }).check();
+	await page.getByRole('button', { name: 'Save profile' }).click();
+	await expect(page.getByText('Saved. Your profile is public.')).toBeVisible();
+	await other.goto(`${BASE}/people`);
+	await other.getByRole('link', { name, exact: true }).click();
+	await expect(other.getByRole('region', { name: 'Together' })).toBeVisible();
+	await expect(async () => {
+		await other.getByRole('button', { name: 'For sale' }).click();
+		await expect(other.getByText('77 p')).toBeVisible({ timeout: 500 });
+	}).toPass();
+	await noSideScroll(other);
+
+	await page.getByRole('checkbox', { name: /^Public/ }).uncheck();
+	await page.getByRole('button', { name: 'Save profile' }).click();
+	await expect(page.getByText('Saved. Your profile is private.')).toBeVisible();
+	for (const p of [other, visitor]) expect((await p.goto(`${BASE}/people/${name}`))!.status()).toBe(404);
+	await page.goto(`${BASE}/people/${name}`);
+	await expect(page.getByText('Only you can see this preview.')).toBeVisible();
+	await other.close();
+	await visitor.close();
+});

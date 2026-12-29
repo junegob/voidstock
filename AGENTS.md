@@ -25,7 +25,9 @@ Public web app at junegob.eu/voidstock, for anyone who plays Warframe. English, 
 - People enter all their mods and arcanes. One copy of each is protected: the highest rank not for sale.
 - A missing price never means "trade it for ducats".
 - Rivens use disposition 1.20 everywhere. Never invent a base value: show "no data".
-- Every query on user data filters by `account_id`. Only the check for a taken name looks at others. Add new actions to `tests/isolation.test.ts`.
+- Every query on user data filters by `account_id`. Only the check for a taken name and `src/lib/server/people.ts` look at others. Add new actions to `tests/isolation.test.ts`.
+- Profiles are private by default. Every query in `people.ts` checks `public` and the shown group in SQL. Credits,
+  resources, trade history, notes, settings and logins are never shown. Something new stays private until people choose to show it.
 
 ## Working on it
 

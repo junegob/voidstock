@@ -5,7 +5,7 @@ import { safeReturn } from '#lib/server/login.ts';
 import { canLogIn, providers } from '#lib/server/oauth.ts';
 import { unseal } from '#lib/server/seal.ts';
 import { logOut } from '#lib/server/sessions.ts';
-import { deleteAccount, getSettings, nameChangesLeft } from '#lib/server/store.ts';
+import { deleteAccount, getSettings, getSharing, nameChangesLeft } from '#lib/server/store.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 const PROBLEMS: Record<string, string> = {
@@ -25,6 +25,7 @@ export const load = (async ({ locals: { account, name }, url }) => {
 			return { ...p, connected: !!mine, user: mine ? unseal(mine.name) : null };
 		}),
 		settings: account ? await getSettings(account) : null,
+		sharing: account ? await getSharing(account) : null,
 		name: name ?? '',
 		changesLeft: account ? await nameChangesLeft(account) : 0,
 		to: safeReturn(url.searchParams.get('to') ?? '', url.origin),

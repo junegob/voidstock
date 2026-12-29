@@ -57,6 +57,7 @@ const actions: Record<string, Work> = {
 		limit(a, 'name', 20, 10 * 60_000);
 		return store.saveName(a, text(b.name).trim());
 	},
+	sharing: (a, b) => store.saveSharing(a, b.public, b.shown),
 	settings: (a, b) => {
 		// A link to the profile is fine too.
 		const name = text(b.marketName).trim().replace(/^https?:\/\/(www\.)?warframe\.market\/(\w\w\/)?profile\//, '').replace(/[/?#].*$/, '').toLowerCase();
