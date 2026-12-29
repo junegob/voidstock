@@ -1,12 +1,12 @@
 <script lang="ts">
 	import TradesTitle from '#lib/components/TradesTitle.svelte';
+	import { keyOf, rankedName, ranksOf, splitKey } from '#lib/items.ts';
 	import { listUrl } from '#lib/lists.ts';
 	import { onMount, untrack } from 'svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { ago, followPrices, marketUrl, Problem, send, today } from '#lib/client.svelte.ts';
-	import Basket from '#lib/components/Basket.svelte';
 	import Copy from '#lib/components/Copy.svelte';
 	import Drawer from '#lib/components/Drawer.svelte';
 	import Icon from '#lib/components/Icon.svelte';
@@ -15,7 +15,7 @@
 	import HeroFigure from '#lib/components/HeroFigure.svelte';
 	import Picker from '#lib/components/Picker.svelte';
 	import Picture from '#lib/components/Picture.svelte';
-	import { advise, bestSales, fitCopies, roomFor, spareText, type Counts } from '#lib/stock.ts';
+	import { advise, bestSales, spareText, type Counts } from '#lib/stock.ts';
 	import type { Price } from '#lib/types.ts';
 	let { data } = $props();
 
@@ -42,25 +42,6 @@
 	const asked = $derived(data.sales.reduce((n, s) => n + s.quantity * s.price, 0));
 	const things = (n: number) => `${n.toLocaleString('en')} ${n === 1 ? 'item' : 'items'}`;
 
-	let chosen = $state<Counts>({});
-	/** Never more than there is, also when a set and its parts are chosen. */
-	const fitting = $derived(fitCopies(chosen, copies, data.contents));
-	const picked = $derived(sum(fitting.counts));
-	let busy = $state(false);
-	async function markAll() {
-		problem = '';
-		busy = true;
-		try {
-			await send('sell-all', { sales: Object.entries(fitting.counts).map(([item, quantity]) => ({ item, quantity, price: worth[item] })) });
-			chosen = {};
-			view = 'open';
-		} catch (e) {
-			problem = (e as Problem).message;
-		}
-		await invalidateAll();
-		busy = false;
-	}
-
 	onMount(() => {
 		const stops = [
 			followPrices([...data.rows.filter((r) => r.free > 0).map((r) => r.id), ...data.sets.map((s) => s.id)], (p, n) => { prices = { ...prices, ...p }; waiting = n; }),
@@ -73,13 +54,20 @@
 	const params = $derived(page.url.searchParams);
 	const itemId = $derived(params.get('item'));
 	const mine = $derived(data.rows.find((r) => r.id === itemId) ?? data.sets.find((s) => s.id === itemId) ?? null);
-	const item = $derived(mine ?? data.all.find((x) => x.id === itemId) ?? null);
+	const at = $derived(splitKey(itemId ?? ''));
+	const base = $derived(data.all.find((x) => x.id === at?.id) ?? null);
+	const item = $derived(base && at && at.rank <= (base.max ?? 0) ? { slug: base.slug, name: rankedName({ name: base.name, max: base.max ?? 0 }, at.rank) } : null);
+	/** Of a mod or arcane: the two that people trade, and the one that was asked for. */
+	const ranks = $derived(base?.max && at ? [...new Set([...ranksOf({ max: base.max }), at.rank])].sort((a, b) => a - b) : []);
 	const other = $derived(itemId ? '' : (params.get('name') ?? '').trim());
 	const name = $derived(item?.name ?? other);
 	const options = $derived.by(() => {
-		const have = new Map([...data.rows, ...data.sets].map((r) => [r.id, r.free]));
+		const have = new Map<string, number>();
+		for (const r of [...data.rows, ...data.sets]) { const id = splitKey(r.id)!.id; have.set(id, (have.get(id) ?? 0) + r.free); }
 		return data.all.map((x) => ({ id: x.id, name: x.name, note: have.get(x.id) ? `${have.get(x.id)} spare` : undefined })).sort((a, b) => Number(!!b.note) - Number(!!a.note));
 	});
+	/** Whoever has copies of only one rank means that one. */
+	const rankFor = (id: string) => data.rows.find((r) => r.free > 0 && splitKey(r.id)!.id === id)?.id ?? id;
 	let wanted = $state('');
 	let quantity = $state(1);
 	let price = $state<number | null>(null);
@@ -157,15 +145,9 @@
 
 
 {#snippet card(r: Row)}
-	{const n = $derived(fitting.counts[r.id] ?? 0)}
-	{#if r.platinum}
-		<PartCard name={r.name} image={r.image} about={spareText(r)} {n} max={n + roomFor(r.id, fitting.left, data.contents)} onchange={(to) => (chosen[r.id] = to)}>
-			{#snippet action()}<a class="button icon quiet" href="?item={r.id}" data-sveltekit-noscroll aria-label="Sellers and price of {r.name}" title="Sellers and price"><Icon name="sliders" /></a>{/snippet}
-			<strong>{r.platinum} p</strong><span class="small">{ago(r.price!.at)}</span>
-		</PartCard>
-	{:else}
-		<li class="card other"><Picture file={r.image} size={56} /><span class="grow"><strong>{r.name}</strong><span class="small">{spareText(r)} · {r.price ? `no sellers, ${ago(r.price.at)}` : waiting ? 'loading' : 'no price'}</span></span><a class="button" href="?item={r.id}" data-sveltekit-noscroll aria-label="Set a price for {r.name}">Set a price</a></li>
-	{/if}
+	<PartCard name={r.name} image={r.image} about={spareText(r)} href="?item={r.id}">
+		<strong>{r.platinum ? `${r.platinum} p` : r.price ? 'No sellers' : waiting ? 'Loading' : 'No price'}</strong>{#if r.price}<span class="small when">{ago(r.price.at)}</span>{/if}
+	</PartCard>
 {/snippet}
 
 <div class="head"><TradesTitle current="sell" /><div class="segments">{#each VIEWS as [id, name] (id)}<button type="button" aria-pressed={view === id} onclick={() => (view = id)}>{name}{id === 'open' && data.sales.length ? ` (${data.sales.length})` : ''}</button>{/each}</div><button type="button" class="primary" onclick={start}><Icon name="plus" />Sell something</button></div>
@@ -183,9 +165,8 @@
 			{:else}<p class="card empty">You have nothing to spare. Copies for primes you haven't crafted yet are kept. <a href={listUrl()}>Open inventory</a></p>{/if}
 			{#if waiting}<p class="small gap" role="status">Loading {waiting} {waiting === 1 ? 'price' : 'prices'}, two per second.</p>{/if}
 			{#if sell.length}<ul class="part-cards" aria-label="Sell for platinum">{#each sell as r (r.id)}{@render card(r)}{/each}</ul>{/if}
-			{#if unknown.length}<section><h2>No price</h2><p class="small">Nobody online sells these, or the price is still loading. Check before you trade them for ducats.</p><ul class="part-cards">{#each unknown as r (r.id)}{@render card(r)}{/each}</ul></section>{/if}
+			{#if unknown.length}<section><h2>No price</h2><p class="small">Nobody online sells these, or the price is still loading.</p><ul class="part-cards">{#each unknown as r (r.id)}{@render card(r)}{/each}</ul></section>{/if}
 			{#if low.length}<section><h2>Below your limit of {data.threshold} p</h2><ul class="part-cards">{#each low as r (r.id)}{@render card(r)}{/each}</ul></section>{/if}
-			{#if picked.n}<Basket total="{picked.platinum.toLocaleString('en')} platinum" about={things(picked.n)} action="Mark for sale" {busy} ondo={markAll} onclear={() => (chosen = {})} />{/if}
 		{:else if view === 'open'}
 			{#if data.sales.length}
 				<HeroFigure art={[...new Set(data.sales.flatMap((s) => s.image ?? []))].slice(0, 4)} title="Waiting for buyers" amount={asked} unit="platinum" text="{things(data.sales.reduce((n, s) => n + s.quantity, 0))} for sale. Post them at warframe.market yourself, and tick them off here when they are sold." />
@@ -201,7 +182,7 @@
 						{#if s.better !== null}<button type="button" onclick={() => act('reprice', { id: s.id, price: s.better })} title="Someone sells for less. Change it at warframe.market too.">Change to {s.better} p</button>{/if}
 						<div class="does">
 							{#if s.slug}<a class="button icon quiet" href={marketUrl(s.slug)} target="_blank" rel="noreferrer" aria-label="Open {s.name} at warframe.market" title="Open at warframe.market"><Icon name="external" /></a>{/if}
-							<Copy text={s.name} what="name" />
+							<Copy text={s.plain} what="name" />
 							<IconButton type="button" class="quiet" icon="cross" label="Not for sale any more: {s.name}" onclick={() => act('withdraw', { id: s.id })} />
 							<span class="grow"></span>
 							{#if s.quantity > 1}<input type="number" min="1" max={s.quantity} aria-label="How many of {s.name} were sold" value={amounts[s.id] ?? s.quantity} onchange={(e) => (amounts[s.id] = Number(e.currentTarget.value))} />{/if}
@@ -220,9 +201,9 @@
 				{#each listings.list as l, i (i)}
 					<li class="line"><span class="grow"><strong>{l.name}</strong><span class="small">{l.quantity} × {l.platinum} p</span></span>
 						{#if data.sales.some((s) => s.item === l.item)}<span class="badge">Marked here</span>{:else}<button type="button" onclick={() => take(l)}>Mark for sale</button>{/if}</li>
-				{:else}<li class="empty">No visible prime listings.</li>{/each}
+				{:else}<li class="empty">Nothing visible.</li>{/each}
 			</ul>
-			<p class="small">Visible listings of {data.marketName}, {ago(listings.at)}. Only prime parts and sets.</p>
+			<p class="small">Visible listings of {data.marketName}, {ago(listings.at)}.</p>
 		{/if}
 </div>
 
@@ -230,9 +211,9 @@
 	<Drawer title={name || 'Sell something'} label="Prepare the sale" onclose={close}>
 		<div class="body">
 			{#if !name}
-				<div class="field"><span>What do you sell?</span><Picker label="What do you sell?" placeholder="Search, or type any name" {options} bind:value={wanted} onchoose={() => prepare({ item: wanted })} onother={(name) => prepare({ name })} /></div>
-				<p class="small">Prime parts and sets come with a price, also if they are not in your inventory. For anything else, like mods or arcanes, you set the price.</p>
+				<div class="field"><span>What do you sell?</span><Picker label="What do you sell?" placeholder="Search, or type any name" {options} bind:value={wanted} onchoose={() => prepare({ item: rankFor(wanted) })} onother={(name) => prepare({ name })} /></div>
 			{:else}
+				{#if ranks.length}<div class="segments" role="group" aria-label="Rank">{#each ranks as r (r)}<button type="button" aria-pressed={at!.rank === r} onclick={() => goto(`?item=${keyOf(at!.id, r)}`, { reset: false, replace: true })}>Rank {r}</button>{/each}</div>{/if}
 				{#if item}
 					<div>
 						<p class="small">{#if loading}Asking for the current price.{:else if live}Cheapest online sellers, {ago(live.at)}{:else}No price yet.{/if}</p>
@@ -242,7 +223,7 @@
 				<form class="stack" onsubmit={(e) => { e.preventDefault(); void mark(); }}>
 					<div class="pair"><label>Price in platinum, each<input type="number" min="1" max="100000" required bind:value={price} /></label><Copy text={String(price ?? '')} what="price" /></div>
 					<div class="pair"><label>Quantity<input type="number" min="1" max="9999" required bind:value={quantity} oninput={() => { warned = ''; problem = ''; }} /></label><Copy text={String(quantity)} what="quantity" /></div>
-					<div class="pair"><p class="grow">{name}</p><Copy text={name} what="name" /></div>
+					<div class="pair"><p class="grow">{base?.name ?? name}</p><Copy text={base?.name ?? name} what="name" /></div>
 					<div aria-live="polite">{#if problem}<p class={['notice', warned ? 'warn' : 'error']}>{problem}{#if warned} Mark it anyway?{/if}</p>{/if}</div>
 					<a class="button" href={item ? marketUrl(item.slug) : 'https://warframe.market/'} target="_blank" rel="noreferrer"><Icon name="external" />Post it at warframe.market</a>
 					<button class="primary">{warned === 'protected' ? 'Sell the kept copy' : warned ? 'Mark it anyway' : 'Mark as for sale'}</button>
@@ -259,11 +240,10 @@
 	section { margin-top: 24px; }
 	section > .small { margin-bottom: 10px; }
 	section > h2 { margin-bottom: 6px; }
-	.other { display: flex; align-items: center; gap: 12px; padding: 12px; }
-	.other .small, .other strong { display: block; margin: 0; }
 	.sale { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
 	.top { display: flex; align-items: flex-start; gap: 12px; }
 	.top .small { display: block; }
+	.when { text-align: right; }
 	.blank { display: grid; flex: none; place-items: center; width: 56px; height: 56px; border-radius: 8px; background: var(--tint); color: var(--accent); }
 	.does { display: flex; align-items: center; gap: 6px; margin-top: auto; }
 	.does input { width: 64px; }

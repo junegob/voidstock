@@ -19,10 +19,12 @@ export type RivenClass = 'rifle' | 'shotgun' | 'pistol' | 'archgun' | 'melee';
 export interface WeaponStats { name: string; crit: number; critDamage: number; status: number; rate: number; magazine: number; slash: number }
 export interface RivenWeapon { slug: string; name: string; cls: RivenClass; best: WeaponStats | null; image?: string }
 export interface RivenStat { slug: string; name: string; only: string[] | null; positiveOnly: boolean; negativeOnly: boolean }
+/** A mod or arcane. What one is worth depends on its rank, see items.ts. */
+export interface Extra { id: string; slug: string; name: string; kind: 'Mods' | 'Arcanes'; image: string | null; /** The highest rank, 0 if it has none. */ max: number; /** Which version is meant, if warframe.market has several. */ sub?: string }
 /** `where` says where resources are found. It is missing in data stored by versions before 0.2. */
 /** A mission or junction. Its mastery points, if any, come once on normal and once more on the Steel Path. */
 export interface Mission { id: string; name: string; planet: string; type: string; points: number }
-export interface GameData { /** Which version of compile.ts made this, see GAME_SHAPE. */ shape?: number; /** Pictures and types of what things are crafted from. */ resources?: Record<string, { image?: string; type?: string }>; where?: Record<string, string>; primes: Prime[]; relics: Relic[]; craftables: Craftable[]; weapons: RivenWeapon[]; stats: RivenStat[]; missions?: Mission[] }
+export interface GameData { /** Which version of compile.ts made this, see GAME_SHAPE. */ shape?: number; /** Pictures and types of what things are crafted from. */ resources?: Record<string, { image?: string; type?: string }>; where?: Record<string, string>; /** Missing in data stored by versions before 0.16. */ extras?: Extra[]; primes: Prime[]; relics: Relic[]; craftables: Craftable[]; weapons: RivenWeapon[]; stats: RivenStat[]; missions?: Mission[] }
 
 /** One cheap online offer. */
 export interface Offer { platinum: number; quantity: number }

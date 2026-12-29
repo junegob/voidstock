@@ -13,6 +13,7 @@ export const LISTS = [
 	{ id: 'primes', section: 'inventory', name: 'Primes', icon: 'star' },
 	{ id: 'blueprints', section: 'inventory', name: 'Blueprints', icon: 'hammer' },
 	{ id: 'relics', section: 'inventory', name: 'Relics', icon: 'relic' },
+	{ id: 'mods', section: 'inventory', name: 'Mods and arcanes', icon: 'groups' },
 	{ id: 'mastered', section: 'progress', name: 'Mastered', icon: 'check' },
 	{ id: 'missions', section: 'progress', name: 'Star chart', icon: 'planet' },
 	{ id: 'ranks', section: 'progress', name: 'Intrinsics', icon: 'chart' },

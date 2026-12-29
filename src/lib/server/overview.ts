@@ -1,7 +1,8 @@
 import { advise, availableCopies, beatenBy, completion, copiesOnSale, isCrafted, protectedCopies, type Counts, type ProgressMap } from '#lib/stock.ts';
+import { itemIn } from '#lib/items.ts';
 import type { GameData, Price } from '#lib/types.ts';
 import { getGame, pricesOf } from './catalog.ts';
-import { getParts, getProgress, getSales, getSettings, nameIn } from './store.ts';
+import { getParts, getProgress, getSales, getSettings } from './store.ts';
 
 export interface StockRow { id: string; slug: string; name: string; image: string | null; ducats: number; owned: number; onSale: number; kept: number; free: number; price: Price | null; advice: 'sell' | 'ducats' | 'unknown' }
 
@@ -30,13 +31,19 @@ export async function getStock(account: string) {
 		const price = prices[part.id] ?? null;
 		rows.push({ id: part.id, slug: part.slug, name: part.name, image: prime.image, ducats: part.ducats, owned: owned[part.id], onSale: onSale[part.id] ?? 0, kept: kept[part.id] ?? 0, free: free[part.id], price, advice: advise(price?.suggested, settings.threshold) });
 	}
-	const images = new Map(game.primes.flatMap((p) => [p.id, ...p.parts.map((x) => x.id)].map((id) => [id, p.image] as const)));
-	const slugs = new Map(game.primes.flatMap((p) => [[p.id, p.slug] as const, ...p.parts.map((x) => [x.id, x.slug] as const)]));
+	// Mods and arcanes: nothing is kept for crafting, and they give no ducats.
+	const extras: StockRow[] = Object.keys(owned).flatMap((id) => {
+		const item = seen.has(id) ? null : itemIn(game, id);
+		const price = prices[id] ?? null;
+		return item ? [{ id, slug: item.slug, name: item.name, image: item.image, ducats: 0, owned: owned[id], onSale: onSale[id] ?? 0, kept: 0, free: free[id], price, advice: advise(price?.suggested, settings.threshold) }] : [];
+	});
 	return {
-		owned, progress, settings, rows,
-		sales: sales.filter((s) => !s.item || slugs.has(s.item)).map((s) => {
+		owned, progress, settings, rows, extras,
+		sales: sales.flatMap((s) => {
+			const item = s.item ? itemIn(game, s.item) : null;
+			if (s.item && !item) return [];
 			const market = (s.item && prices[s.item]) || null;
-			return { ...s, slug: s.item ? slugs.get(s.item)! : null, name: s.item ? nameIn(game, s.item) : s.name!, image: (s.item && images.get(s.item)) || null, market, better: beatenBy(s.price, market?.suggested) };
+			return [{ ...s, slug: item?.slug ?? null, name: item?.name ?? s.name!, plain: item?.plain ?? s.name!, image: item?.image ?? null, market, better: beatenBy(s.price, market?.suggested) }];
 		})
 	};
 }

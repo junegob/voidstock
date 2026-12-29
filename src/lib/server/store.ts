@@ -2,6 +2,8 @@
 // statement here names it, so nobody can reach another account's rows, even with a known id.
 import { CREDITS, HIGHEST_RANK, pieceName, RANKS } from '#lib/mastery.ts';
 import { availableCopies, contents, copiesOnSale, protectedCopies, type Counts, type ProgressMap } from '#lib/stock.ts';
+import { itemIn, splitKey } from '#lib/items.ts';
+import { CHANGES, NAME, NAME_RULE } from '#lib/names.ts';
 import type { EnteredStat } from '#lib/riven.ts';
 import type { GameData } from '#lib/types.ts';
 import { query, transaction, type Query } from './db.ts';
@@ -14,7 +16,7 @@ export class Refused extends Error {
 		this.reason = reason;
 	}
 }
-export interface Sale { id: string; /** Null for what is not a prime part or set. Then there is a name. */ item: string | null; name: string | null; quantity: number; price: number }
+export interface Sale { id: string; /** A key of items.ts. Null for what Voidstock doesn't know. Then there is a name. */ item: string | null; name: string | null; quantity: number; price: number }
 export interface Trade { id: string; kind: 'buy' | 'sell'; item: string | null; name: string; quantity: number; platinum: number; date: string; notes: string; fromSale: boolean; moved: boolean }
 export interface StoredRiven { id: string; weapon: string; rank: number; rolls: number; stats: EnteredStat[] }
 export interface Settings { threshold: number; marketName: string | null; imported: boolean }
@@ -39,6 +41,32 @@ export async function saveSettings(account: string, threshold: number, marketNam
 	whole(threshold, 0, 100_000, 'The limit');
 	if (marketName !== null && !/^[\w.-]{1,60}$/.test(marketName)) throw new Refused('Enter the name as it is in the address of your profile page.');
 	await query('UPDATE accounts SET threshold = $2, market_name = $3 WHERE id = $1', [account, threshold, marketName]);
+}
+
+const RECENT = "FROM unnest(name_changes) AS c WHERE c > now() - interval '30 days'";
+/** How often the name can still be changed. */
+export async function nameChangesLeft(account: string): Promise<number> {
+	const [row] = await query<{ used: number }>(`SELECT (SELECT count(*)::int ${RECENT}) AS used FROM accounts WHERE id = $1`, [account]);
+	return Math.max(0, CHANGES - (row?.used ?? 0));
+}
+/** Choosing the first name is free. After that it can change three times in 30 days. */
+export async function saveName(account: string, name: string) {
+	if (!NAME.test(name)) throw new Refused(`Use ${NAME_RULE}`);
+	const taken = () => new Refused('Somebody else has that name.', 'taken');
+	try {
+		await changing(account, async (q) => {
+			const [old] = await q<{ name: string | null; used: number; first: number | null }>(`SELECT name, (SELECT count(*)::int ${RECENT}) AS used, (SELECT (extract(epoch FROM min(c)) * 1000)::float8 ${RECENT}) AS first FROM accounts WHERE id = $1`, [account]);
+			if (old.name === name) return;
+			if (old.name && old.used >= CHANGES) throw new Refused(`You changed it ${CHANGES} times already. The next change is possible on ${new Date(old.first! + 30 * 86_400_000).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })}.`, 'often');
+			// The only question about other accounts here. It says that a name is taken, and nothing else.
+			if ((await q('SELECT 1 FROM accounts WHERE lower(name) = lower($2) AND id <> $1', [account, name])).length) throw taken();
+			await q(`UPDATE accounts SET name = $2, name_changes = ARRAY(SELECT c ${RECENT}) || CASE WHEN name IS NULL THEN '{}' ELSE ARRAY[now()] END WHERE id = $1`, [account, name]);
+		});
+	} catch (e) {
+		// Two people chose the same one at the same moment.
+		if ((e as { code?: string }).code === '23505') throw taken();
+		throw e;
+	}
 }
 export const finishImport = (account: string) => query('UPDATE accounts SET imported_at = coalesce(imported_at, now()) WHERE id = $1', [account]);
 
@@ -91,7 +119,8 @@ const TABLES = { parts: ['item_id', 99_999], relics: ['name', 99_999], resources
 /** Sets quantities, as the checklists send them. Sending the same twice changes nothing. */
 export async function saveChanges(account: string, changes: Changes, game: GameData) {
 	const allowed = {
-		parts: () => new Set(game.primes.flatMap((p) => p.parts.map((x) => x.id))),
+		// Mods and arcanes are in here too, with their rank. Sets are their parts.
+		parts: () => ({ has: (key: string) => itemIn(game, key)?.set === false }),
 		relics: () => new Set(game.relics.map((r) => r.name)),
 		resources: () => new Set([CREDITS, ...game.craftables.flatMap((c) => c.needs.map((n) => n.ref))]),
 		gear: () => new Set(game.craftables.flatMap((c) => c.pieces?.map((p) => p.id) ?? [])),
@@ -217,11 +246,8 @@ export async function craft(account: string, ref: string, { take, preview }: { t
 }
 const times = (c: Counts, n: number): Counts => Object.fromEntries(Object.entries(c).map(([k, v]) => [k, v * n]));
 export function nameIn(game: GameData, id: string): string {
-	for (const p of game.primes) {
-		if (p.id === id) return `${p.name} Set`;
-		const part = p.parts.find((x) => x.id === id);
-		if (part) return part.name;
-	}
+	const item = itemIn(game, id);
+	if (item) return item.name;
 	throw new Refused('Unknown item. Reload the page.');
 }
 
@@ -231,13 +257,6 @@ export interface NewSale { item: string | null; name?: string; quantity: number;
  * Without it the reason is `protected` or `short`. Without `item`, `name` says what it is.
  */
 export const markForSale = (account: string, sale: NewSale, game: GameData) => changing(account, (q) => addSale(q, account, sale, game));
-/** All of them or none. */
-export async function markAllForSale(account: string, sales: NewSale[], game: GameData) {
-	if (!sales.length || sales.length > 200) throw new Refused('Choose up to 200 things at once.');
-	await changing(account, async (q) => {
-		for (const sale of sales) await addSale(q, account, sale, game);
-	});
-}
 async function addSale(q: Query, account: string, sale: NewSale, game: GameData): Promise<string> {
 	const { item } = sale;
 	const name = item ? nameIn(game, item) : (sale.name ?? '').trim();
@@ -251,6 +270,8 @@ async function addSale(q: Query, account: string, sale: NewSale, game: GameData)
 	const free = availableCopies(owned, onSale, kept);
 	let needsKept = false;
 	for (const [id, n] of Object.entries(wanted)) {
+		// Hardly anybody enters all their mods, so one that was not entered is no surprise.
+		if (!owned[id] && !onSale[id] && game.extras?.some((x) => x.id === splitKey(id)?.id)) continue;
 		if (n > (owned[id] ?? 0) - (onSale[id] ?? 0) && !sale.sure) throw new Refused(`You didn't enter that many of ${name} in your inventory.`, 'short');
 		if (n > (free[id] ?? 0)) needsKept = true;
 	}
@@ -354,7 +375,7 @@ export async function deleteRiven(account: string, id: string) {
 
 /** Everything stored about an account, for its owner. */
 export async function exportAccount(account: string, unseal: (s: string | null) => string | null) {
-	const [profile] = await query('SELECT created_at, last_seen_at, threshold, market_name, imported_at FROM accounts WHERE id = $1', [account]);
+	const [profile] = await query('SELECT name, name_changes, created_at, last_seen_at, threshold, market_name, imported_at FROM accounts WHERE id = $1', [account]);
 	const logins = await query<{ provider: string; subject: string; name: string | null }>('SELECT provider, subject, name FROM identities WHERE account_id = $1', [account]);
 	return {
 		app: 'Voidstock', exported_at: new Date().toISOString(), account: profile,

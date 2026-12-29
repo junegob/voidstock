@@ -1,6 +1,6 @@
 # Voidstock
 
-An unofficial companion for Warframe: which prime parts to sell, which to trade for ducats, how good a
+An unofficial companion for Warframe: which prime parts, mods and arcanes to sell, what to trade for ducats, how good a
 riven is, and what is still missing. It runs at [junegob.eu/voidstock](https://junegob.eu/voidstock).
 
 It never touches the game: no memory reading, overlay, automation or Warframe login. It never asks for a
@@ -9,6 +9,7 @@ warframe.market password or token either. Everything is typed in by hand, and ev
 ## How it works
 
 - People log in with Discord or Google. Only the id and the display name are kept, both encrypted.
+  Then they choose a name for Voidstock, which nobody else can have.
 - Set contents, ducats and prices come from [warframe.market](https://warframe.market). Relics, recipes and weapon
   stats come from [warframe-items](https://github.com/WFCD/warframe-items) and
   [warframe-public-export-plus](https://github.com/calamity-inc/warframe-public-export-plus), drop places from

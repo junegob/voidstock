@@ -5,7 +5,7 @@ import { safeReturn } from '#lib/server/login.ts';
 import { canLogIn, providers } from '#lib/server/oauth.ts';
 import { unseal } from '#lib/server/seal.ts';
 import { logOut } from '#lib/server/sessions.ts';
-import { deleteAccount, getSettings } from '#lib/server/store.ts';
+import { deleteAccount, getSettings, nameChangesLeft } from '#lib/server/store.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 const PROBLEMS: Record<string, string> = {
@@ -16,7 +16,7 @@ const PROBLEMS: Record<string, string> = {
 	full: 'New accounts are closed at the moment.'
 };
 
-export const load = (async ({ locals: { account }, url }) => {
+export const load = (async ({ locals: { account, name }, url }) => {
 	if (!canLogIn()) error(404, 'Logging in is not available yet.');
 	const identities = account ? await query<{ provider: string; name: string | null }>('SELECT provider, name FROM identities WHERE account_id = $1', [account]) : [];
 	return {
@@ -25,6 +25,8 @@ export const load = (async ({ locals: { account }, url }) => {
 			return { ...p, connected: !!mine, user: mine ? unseal(mine.name) : null };
 		}),
 		settings: account ? await getSettings(account) : null,
+		name: name ?? '',
+		changesLeft: account ? await nameChangesLeft(account) : 0,
 		to: safeReturn(url.searchParams.get('to') ?? '', url.origin),
 		problem: PROBLEMS[url.searchParams.get('problem') ?? ''] ?? null
 	};

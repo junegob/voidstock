@@ -6,8 +6,8 @@ import type { PageServerLoad } from './$types';
 
 export const load = (async ({ locals, url }) => {
 	const account = needAccount(locals, url);
-	const { rows, sales, settings, owned, progress } = await getStock(account);
-	const primes = getGame().primes;
+	const { rows, extras, sales, settings, owned, progress } = await getStock(account);
+	const { primes, extras: known = [] } = getGame();
 	const free = availableCopies(owned, copiesOnSale(sales, primes), protectedCopies(primes, owned, progress));
 	// Whole sets that are free are often worth more than their parts.
 	const sets = primes.flatMap((p) => {
@@ -15,6 +15,6 @@ export const load = (async ({ locals, url }) => {
 		return n > 0 ? [{ id: p.id, slug: p.slug, name: `${p.name} Set`, image: p.image, free: n, price: priceOf(p.id) }] : [];
 	});
 	const contents = Object.fromEntries(primes.filter((p) => sets.some((s) => s.id === p.id)).map((p) => [p.id, Object.fromEntries(p.parts.map((x) => [x.id, x.n]))]));
-	const all = primes.flatMap((p) => [{ id: p.id, slug: p.slug, name: `${p.name} Set` }, ...p.parts.map((x) => ({ id: x.id, slug: x.slug, name: x.name }))]);
-	return { rows, sales, sets, contents, all, threshold: settings.threshold, marketName: settings.marketName };
+	const all: { id: string; slug: string; name: string; max?: number }[] = primes.flatMap((p) => [{ id: p.id, slug: p.slug, name: `${p.name} Set` }, ...p.parts.map((x) => ({ id: x.id, slug: x.slug, name: x.name }))]).concat(known.map(({ id, slug, name, max }) => ({ id, slug, name, max })));
+	return { rows: [...rows, ...extras], sales, sets, contents, all, threshold: settings.threshold, marketName: settings.marketName };
 }) satisfies PageServerLoad;

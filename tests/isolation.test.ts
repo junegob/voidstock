@@ -13,7 +13,7 @@ const everything = async (a: string) => { const { exported_at, ...rest } = await
 
 beforeEach(async () => {
 	[june, other] = [await t.account(), await t.account()];
-	await store.saveChanges(june, { parts: { blade: 9, bp: 4 }, relics: { 'Axi A1': 2 }, resources: { '/cell': 7 }, gear: { '/rhino-bp': 2 }, ranks: { Gunnery: 6, Piloting: 7 }, missions: { E1: 2 }, progress: { '/fang': { crafted: true, mastered: true, goal: true, helminth: true, maxed: true } } }, game);
+	await store.saveChanges(june, { parts: { blade: 9, bp: 4, 'flow@10': 3 }, relics: { 'Axi A1': 2 }, resources: { '/cell': 7 }, gear: { '/rhino-bp': 2 }, ranks: { Gunnery: 6, Piloting: 7 }, missions: { E1: 2 }, progress: { '/fang': { crafted: true, mastered: true, goal: true, helminth: true, maxed: true } } }, game);
 	const sold = await store.markForSale(june, { item: 'blade', quantity: 1, price: 10 }, game);
 	ids = {
 		trade: await store.markSold(june, sold, 1, '2026-12-01', game),
@@ -23,6 +23,39 @@ beforeEach(async () => {
 	};
 	await store.saveSettings(june, 12, 'june');
 	before = await everything(june);
+});
+
+describe('names', () => {
+	const chosen = async (a: string) => (await t.query<{ name: string | null }>('SELECT name FROM accounts WHERE id = $1', [a]))[0].name;
+	it('belong to one person, whatever the capitals', async () => {
+		const [name, taken] = [`June.${june.slice(0, 8)}`, { reason: 'taken' }];
+		await store.saveName(june, name);
+		await expect(store.saveName(other, name)).rejects.toMatchObject(taken);
+		await expect(store.saveName(other, name.toUpperCase())).rejects.toMatchObject(taken);
+		expect([await chosen(june), await chosen(other)]).toEqual([name, null]);
+		await store.saveName(june, name.toUpperCase()); // one's own is fine
+		await store.saveName(june, `x-${june.slice(0, 8)}`);
+		await store.saveName(other, name); // free again
+		await store.deleteAccount(other);
+		expect(await store.nameChangesLeft(june)).toBe(1);
+	});
+	it('go to one of two people who ask at the same moment', async () => {
+		const both = await Promise.allSettled([june, other].map((a) => store.saveName(a, `same-${june.slice(0, 8)}`)));
+		expect(both.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+	});
+	it('change three times in 30 days, and the first one is free', async () => {
+		const name = (n: number) => `n${n}-${june.slice(0, 8)}`;
+		for (const n of [0, 1, 2, 3]) await store.saveName(june, name(n));
+		await store.saveName(june, name(3)); // nothing changes, so nothing counts
+		await expect(store.saveName(june, name(4))).rejects.toMatchObject({ reason: 'often' });
+		expect([await chosen(june), await store.nameChangesLeft(june), await store.nameChangesLeft(other)]).toEqual([name(3), 0, 3]);
+		await t.query("UPDATE accounts SET name_changes[1] = now() - interval '31 days' WHERE id = $1", [june]);
+		await store.saveName(june, name(4));
+		expect(await store.nameChangesLeft(june)).toBe(0);
+	});
+	it('are short and plain', async () => {
+		for (const bad of ['', 'x', 'a b', 'jüne', '<b>', 'x'.repeat(33), 'june\n']) await expect(store.saveName(june, bad), bad).rejects.toThrow('2 to 32');
+	});
 });
 
 describe('opening a relic', () => {
@@ -55,15 +88,15 @@ describe('crafting', () => {
 		expect((await store.craft(june, '/fang', { take: true, preview: true }, game)).takes).toEqual(takes);
 		expect(await everything(june)).toBe(was);
 		const { before: old } = await store.craft(june, '/fang', { take: true, preview: false }, game);
-		expect([await store.getParts(june), await store.getResources(june), (await store.getProgress(june))['/fang']]).toEqual([{ blade: 2 }, { credits: 35_000 }, { crafted: true, mastered: false, goal: true, helminth: true, maxed: false }]);
+		expect([await store.getParts(june), await store.getResources(june), (await store.getProgress(june))['/fang']]).toEqual([{ blade: 2, 'flow@10': 3 }, { credits: 35_000 }, { crafted: true, mastered: false, goal: true, helminth: true, maxed: false }]);
 		await expect(store.craft(june, '/fang', { take: true, preview: false }, game)).rejects.toThrow('already');
 		await store.saveChanges(june, old, game); // what undo sends
-		expect([await store.getParts(june), await store.getResources(june), (await store.getProgress(june))['/fang'].crafted]).toEqual([{ blade: 3, bp: 1 }, { '/cell': 1, credits: 50_000 }, false]);
+		expect([await store.getParts(june), await store.getResources(june), (await store.getProgress(june))['/fang'].crafted]).toEqual([{ blade: 3, bp: 1, 'flow@10': 3 }, { '/cell': 1, credits: 50_000 }, false]);
 	});
 	it('can leave the numbers alone', async () => {
 		await fresh();
 		await store.craft(june, '/fang', { take: false, preview: false }, game);
-		expect(await store.getParts(june)).toEqual({ blade: 3, bp: 1 });
+		expect(await store.getParts(june)).toEqual({ blade: 3, bp: 1, 'flow@10': 3 });
 	});
 });
 
@@ -148,7 +181,6 @@ describe('another account', () => {
 	it('writes only to its own rows', async () => {
 		await store.saveChanges(other, { parts: { blade: 1, bp: 0 }, relics: { 'Axi A1': 0 }, resources: { '/cell': 0 }, ranks: { Gunnery: 3, Piloting: 0 }, missions: { E1: 0 }, progress: { '/fang': { crafted: false, mastered: false, goal: false } } }, game);
 		await store.saveSettings(other, 1, null);
-		await store.markAllForSale(other, [{ item: 'blade', quantity: 1, price: 5, sure: true }, { item: null, name: 'Primed Flow', quantity: 1, price: 5 }], game);
 		expect(await everything(june)).toBe(before);
 	});
 	it('takes nothing along when it is deleted', async () => {

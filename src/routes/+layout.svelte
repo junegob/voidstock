@@ -62,8 +62,9 @@
 
 <!-- At the end of the menu, as in most apps. On phones it is in the top bar, because the menu is closed there. -->
 {#snippet account()}
-	<a class="account" href={resolve('/account')} title={data.signedIn ? 'Account' : 'Log in'} aria-label={data.signedIn ? 'Account' : 'Log in'} aria-current={page.route.id === '/account' ? 'page' : undefined}>
-		<Icon name="person" /><span class="text">{data.signedIn ? 'Account' : 'Log in'}</span>
+	{const label = $derived(!data.signedIn ? 'Log in' : data.userName ? `Account: ${data.userName}` : 'Account')}
+	<a class="account" href={resolve('/account')} title={label} aria-label={label} aria-current={page.route.id === '/account' ? 'page' : undefined}>
+		<Icon name="person" /><span class="text">{data.signedIn ? (data.userName ?? 'Account') : 'Log in'}</span>
 	</a>
 {/snippet}
 

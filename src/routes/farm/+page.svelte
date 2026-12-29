@@ -119,6 +119,13 @@
 	<ResourceCard name={n.name} image={r?.image ?? null} where={r?.where ?? null} have={have[n.ref] ?? 0} need={n.n} by={n.by} at={dates[n.ref]} onchange={(v) => setHave(n.ref, v)} />
 {/snippet}
 
+{#snippet finder()}
+	<div class="find">
+		<TextBox type="search" placeholder="Add a warframe, weapon or companion" label="Add a goal" bind:value={search} />
+		{#if found.length}<ul class="card rows found">{#each found as i (i.ref)}<li><button type="button" class="line" onclick={() => goal(i.ref, true)}><Icon name="plus" /><span class="grow"><strong>{i.name}</strong></span><span class="small">{i.kind}</span></button></li>{/each}</ul>{/if}
+	</div>
+{/snippet}
+
 <FarmHead current={view} />
 <div aria-live="polite">{#if saver.problem}<p class="notice error">{saver.problem} Trying again.</p>{/if}</div>
 
@@ -147,11 +154,8 @@
 	<Empty icon="relic" title={data.goals.length ? 'No prime parts are missing' : 'No goals yet'} text={data.goals.length ? 'Your goals need nothing from relics.' : 'Add something you want to craft, and see which relics have its parts.'}><a class="button" href={farmUrl('goals')}>{data.goals.length ? 'Your goals' : 'Add a goal'}</a></Empty>
 {:else if view === 'goals'}
 	<div class="stack">
-		<div class="find">
-			<TextBox type="search" placeholder="Add a warframe, weapon or companion" label="Add a goal" bind:value={search} />
-			{#if found.length}<ul class="card rows found">{#each found as i (i.ref)}<li><button type="button" class="line" onclick={() => goal(i.ref, true)}><Icon name="plus" /><span class="grow"><strong>{i.name}</strong></span><span class="small">{i.kind}</span></button></li>{/each}</ul>{/if}
-		</div>
 		{#if data.goals.length}
+			{@render finder()}
 			<ul class="part-cards">
 				{#each data.goals as g (g.ref)}
 					<li class="card goal">
@@ -165,7 +169,7 @@
 					</li>
 				{/each}
 			</ul>
-		{:else}<Empty icon="target" title="What do you want to craft?" text="Search for it above. Then you see which parts, relics and resources it still needs." />{/if}
+		{:else}<Empty icon="target" title="What do you want to craft?" text="Choose something, and see which parts, relics and resources it still needs.">{@render finder()}</Empty>{/if}
 		{#if data.missing.length || data.missingGear.length}
 			<section><h2 class="kind">Missing parts</h2>
 				<ul class="part-cards">
@@ -222,7 +226,7 @@
 	.covered a::after { content: ''; position: absolute; inset: 0; }
 	.covered .bar { flex-basis: 100%; height: 6px; margin-top: 6px; }
 	.between { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-	.find { position: relative; max-width: 480px; }
+	.find { position: relative; width: 100%; max-width: 480px; text-align: left; }
 	.found { position: absolute; z-index: 2; left: 0; right: 0; top: 46px; padding: 6px; }
 	.bar-filters { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; }
 	.bar-filters :global(.text-box) { width: auto; flex: 1; min-width: 160px; max-width: 360px; }

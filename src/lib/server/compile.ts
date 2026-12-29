@@ -1,8 +1,8 @@
 // Turns the lists of warframe.market and the datasets on GitHub into what the pages need.
 import { COMMON } from '#lib/mastery.ts';
-import type { Craftable, GameData, Need, Piece, Prime, Relic, RivenClass, RivenWeapon, Source, WeaponStats, Mission } from '#lib/types.ts';
+import type { Extra, Craftable, GameData, Need, Piece, Prime, Relic, RivenClass, RivenWeapon, Source, WeaponStats, Mission } from '#lib/types.ts';
 
-export interface MarketItem { id: string; slug: string; gameRef: string; tags: string[]; ducats?: number; i18n: { en: { name: string; thumb?: string } } }
+export interface MarketItem { id: string; slug: string; gameRef: string; tags: string[]; ducats?: number; maxRank?: number; subtypes?: string[]; i18n: { en: { name: string; thumb?: string } } }
 export interface SetPart { id: string; slug: string; name: string; ducats: number; n: number }
 export interface MarketWeapon { slug: string; gameRef: string; group: string; rivenType: string; i18n: { en: { name: string } } }
 export interface MarketStat { slug: string; exclusiveTo?: string[]; positiveOnly?: boolean; negativeOnly?: boolean; i18n: { en: { name: string } } }
@@ -15,6 +15,19 @@ export interface WfcdRelic { uniqueName: string; name: string; locations?: { loc
 export interface Recipe { blueprint?: string; resultType: string; buildPrice?: number; buildTime?: number; ingredients: { ItemType: string; ItemCount: number }[]; num?: number }
 
 export const isPrimeSet = (i: MarketItem) => i.tags.includes('set') && i.tags.includes('prime');
+
+export const isExtra = (i: MarketItem) => i.tags.includes('mod') || i.tags.includes('arcane_enhancement');
+const RARITIES = ['legendary', 'rare', 'uncommon', 'common'];
+/** Mods and arcanes, the rarest first, because those are the ones people look for. */
+export function compileExtras(items: MarketItem[]): Extra[] {
+	// A few have no rarity. They are not common ones.
+	const rarity = (i: MarketItem) => { const at = RARITIES.findIndex((r) => i.tags.includes(r)); return at < 0 ? 1 : at; };
+	return items.filter(isExtra).sort((a, b) => rarity(a) - rarity(b) || a.i18n.en.name.localeCompare(b.i18n.en.name)).map((i) => ({
+		id: i.id, slug: i.slug, name: i.i18n.en.name, kind: i.tags.includes('arcane_enhancement') ? 'Arcanes' : 'Mods', image: i.i18n.en.thumb?.split('/').pop() ?? null, max: i.maxRank ?? 0,
+		// The first is the normal one: "regular", or "unrevealed" for a veiled riven.
+		...(i.subtypes?.length && { sub: i.subtypes[0] })
+	}));
+}
 
 const KINDS: [string, string][] = [['warframe', 'Warframe'], ['primary', 'Primary'], ['secondary', 'Secondary'], ['melee', 'Melee'], ['sentinel', 'Companion'], ['archwing', 'Archwing']];
 export function compilePrimes(items: MarketItem[], sets: Record<string, SetPart[]>): Prime[] {

@@ -2,6 +2,7 @@
 // or an outage of another site never leaves the pages empty.
 import { resourceList } from '#lib/mastery.ts';
 import { version } from '../../../package.json';
+import { itemIn, keyOf } from '#lib/items.ts';
 import { suggestPrice } from '#lib/stock.ts';
 import type { GameData, Offer, Price, RivenWeapon } from '#lib/types.ts';
 import * as c from './compile.ts';
@@ -23,7 +24,7 @@ export const USER_AGENT = `Voidstock/${version} (+https://junegob.eu/voidstock; 
 const MINUTE = 60_000;
 const DAY = 86_400_000;
 /** Raise this when compile.ts changes, so that stored game data is replaced right after an update. */
-const GAME_SHAPE = 11;
+const GAME_SHAPE = 12;
 export const FRESH = 10 * MINUTE;
 /** The long list of parts does not need prices to the minute, and asking for all of them that often would be rude. */
 export const FRESH_FOR_LISTS = 6 * 60 * MINUTE;
@@ -45,7 +46,8 @@ let gameAt = 0;
 let weekly: { at: number; rows: c.WeeklyRiven[] } = { at: 0, rows: [] };
 let images = new Map<string, string>(); // file name -> address
 const prices = new Map<string, { offers: Offer[]; at: number }>();
-let known = new Set<string>(); // every item that may have a price
+/** Pictures of mods and arcanes. There are too many to fetch before somebody looks at them. */
+let later = new Set<string>();
 
 export const getGame = () => game;
 export const getGameAge = () => gameAt;
@@ -78,18 +80,16 @@ function use(data: GameData, items: c.MarketItem[], at: number) {
 	gameAt = at;
 	images = new Map(items.filter(c.isPrimeSet).flatMap((i) => (i.i18n.en.thumb ? [[i.i18n.en.thumb.split('/').pop()!, ASSETS + i.i18n.en.thumb] as [string, string]] : [])));
 	for (const { image } of [...data.craftables, ...data.weapons, ...Object.values(data.resources ?? {})]) if (image && !images.has(image)) images.set(image, PICTURES + encodeURIComponent(image));
-	known = new Set(data.primes.flatMap((p) => [p.id, ...p.parts.map((x) => x.id)]));
-}
-export const isKnownItem = (id: string) => known.has(id);
-const slugs = new Map<string, { slug: string; name: string }>();
-export function itemOf(id: string): { slug: string; name: string } | null {
-	if (!known.has(id)) return null;
-	if (!slugs.has(id)) for (const p of game.primes) {
-		slugs.set(p.id, { slug: p.slug, name: `${p.name} Set` });
-		for (const x of p.parts) slugs.set(x.id, { slug: x.slug, name: x.name });
+	later = new Set();
+	for (const { i18n: { en: { thumb } } } of items.filter(c.isExtra)) {
+		const file = thumb?.split('/').pop();
+		if (!file || images.has(file)) continue;
+		images.set(file, ASSETS + thumb);
+		later.add(file);
 	}
-	return slugs.get(id) ?? null;
 }
+export const itemOf = (id: string) => itemIn(game, id);
+export const isKnownItem = (id: string) => !!itemOf(id);
 
 async function outside(url: string): Promise<Response> {
 	const r = await fetch(url, { headers: { 'user-agent': USER_AGENT }, signal: AbortSignal.timeout(90_000) });
@@ -164,7 +164,7 @@ async function loadSets(items: c.MarketItem[]) {
 }
 
 export async function refreshGame() {
-	const items = await cached('items', DAY, () => market<c.MarketItem[]>('/v2/items').then((all) => all.filter((i) => i.tags.includes('prime')).map(({ id, slug, gameRef, tags, ducats, i18n }) => ({ id, slug, gameRef, tags, ducats, i18n: { en: { name: i18n.en.name, thumb: i18n.en.thumb } } }))));
+	const items = await cached('items-2', DAY, () => market<c.MarketItem[]>('/v2/items').then((all) => all.filter((i) => i.tags.includes('prime') || c.isExtra(i)).map(({ id, slug, gameRef, tags, ducats, maxRank, subtypes, i18n }) => ({ id, slug, gameRef, tags, ducats, maxRank, subtypes, i18n: { en: { name: i18n.en.name, thumb: i18n.en.thumb } } }))));
 	const sets = await loadSets(items);
 	const marketWeapons = await cached('riven-weapons', DAY, () => market<c.MarketWeapon[]>('/v2/riven/weapons'));
 	const marketStats = await cached('riven-stats', DAY, () => market<c.MarketStat[]>('/v2/riven/attributes'));
@@ -180,6 +180,7 @@ export async function refreshGame() {
 		shape: GAME_SHAPE,
 		where: wfcd.where,
 		primes,
+		extras: c.compileExtras(items),
 		relics: wfcd.relics,
 		craftables,
 		resources: Object.fromEntries(resourceList(craftables).flatMap(({ ref }) => (wfcd.stuff[ref] ? [[ref, wfcd.stuff[ref]]] : []))),
@@ -189,14 +190,14 @@ export async function refreshGame() {
 	};
 	if (!data.primes.length || !data.relics.length || !data.craftables.length || !data.weapons.length) throw new Error('The new game data is incomplete');
 	await store('game', data);
-	slugs.clear();
 	use(data, items, Date.now());
 	console.log(`Game data: ${data.primes.length} primes, ${data.relics.length} relics, ${data.craftables.length} items, ${data.weapons.length} riven weapons`);
 }
 
 export async function startCatalog() {
 	const saved = await stored<GameData>('game');
-	const items = await stored<c.MarketItem[]>('items');
+	// Versions before 0.16 stored the prime items only. Those do until the new ones are there.
+	const items = (await stored<c.MarketItem[]>('items-2')) ?? (await stored<c.MarketItem[]>('items'));
 	if (saved && items) use(saved.data, items.data, saved.at);
 	const rivens = await stored<c.WeeklyRiven[]>('weekly-rivens');
 	if (rivens) weekly = { rows: rivens.data, at: rivens.at };
@@ -239,14 +240,15 @@ export const pricesOf = (ids: string[]) => Object.fromEntries(ids.flatMap((id) =
 async function fetchPrice(id: string, urgent: boolean) {
 	const item = itemOf(id);
 	if (!item) return;
-	const { sell } = await market<{ sell: { platinum: number; quantity: number }[] }>(`/v2/orders/item/${encodeURIComponent(item.slug)}/top`, { urgent });
+	const which = new URLSearchParams({ ...(item.rank !== null && { rank: String(item.rank) }), ...(item.sub && { subtype: item.sub }) });
+	const { sell } = await market<{ sell: { platinum: number; quantity: number }[] }>(`/v2/orders/item/${encodeURIComponent(item.slug)}/top${which.size ? `?${which}` : ''}`, { urgent });
 	const offers = sell.map((o) => ({ platinum: o.platinum, quantity: o.quantity }));
 	prices.set(id, { offers, at: Date.now() });
 	await query('INSERT INTO prices (item_id, offers) VALUES ($1, $2) ON CONFLICT (item_id) DO UPDATE SET offers = excluded.offers, fetched_at = now()', [id, JSON.stringify(offers)]);
 }
 /** Asks for prices older than `maxAge` in the background. Says how many are on the way. */
 export function wantPrices(ids: string[], maxAge: number, urgent = false): number {
-	const old = ids.filter((id) => known.has(id) && Date.now() - (prices.get(id)?.at ?? 0) > maxAge);
+	const old = ids.filter((id) => isKnownItem(id) && Date.now() - (prices.get(id)?.at ?? 0) > maxAge);
 	for (const id of old) fetchPrice(id, urgent).catch(() => {}); // the stored price and its age stay visible
 	return queue.pausedUntil ? 0 : old.length;
 }
@@ -263,8 +265,8 @@ export async function publicListings(name: string): Promise<{ at: number; list: 
 	const old = listings.get(name);
 	if (old && Date.now() - old.at < FRESH) return old;
 	try {
-		const orders = await market<{ type: string; platinum: number; quantity: number; itemId: string }[]>(`/v2/orders/user/${encodeURIComponent(name)}`, { urgent: true });
-		const list = orders.filter((o) => o.type === 'sell').flatMap((o) => { const i = itemOf(o.itemId); return i ? [{ item: o.itemId, name: i.name, platinum: o.platinum, quantity: o.quantity }] : []; });
+		const orders = await market<{ type: string; platinum: number; quantity: number; itemId: string; rank?: number; subtype?: string }[]>(`/v2/orders/user/${encodeURIComponent(name)}`, { urgent: true });
+		const list = orders.filter((o) => o.type === 'sell').flatMap((o) => { const item = keyOf(o.itemId, o.rank ?? 0); const i = itemOf(item); return i && (!i.sub || !o.subtype || i.sub === o.subtype) ? [{ item, name: i.name, platinum: o.platinum, quantity: o.quantity }] : []; });
 		if (listings.size > 500) listings.clear();
 		listings.set(name, { at: Date.now(), list });
 		return listings.get(name)!;
@@ -337,7 +339,7 @@ export async function picture(file: string): Promise<Picture | null> {
 async function loadPictures() {
 	const have = new Set((await query<{ file: string }>('SELECT file FROM pictures')).map((p) => p.file));
 	for (const [file, url] of images) {
-		if (have.has(file)) continue;
+		if (have.has(file) || later.has(file)) continue;
 		if (url.startsWith(ASSETS) && queue.pausedUntil) return;
 		if (!url.startsWith(ASSETS)) await new Promise((go) => setTimeout(go, 500)); // no hurry
 		await picture(file).catch((e) => console.error(`No picture ${file}:`, e.message));

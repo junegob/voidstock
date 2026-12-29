@@ -11,9 +11,9 @@ const FEW = 4;
 
 export const load = (async ({ locals: { account } }) => {
 	if (!account) return { logins: providers(), mine: null, art: getGame().primes.filter((p) => p.kind === 'Warframe' && p.image).slice(-4).map((p) => p.image!) };
-	const [{ rows, sales, owned, progress, settings }, gear, ranks, missions, relics, resources] = await Promise.all([getStock(account), getGear(account), getRanks(account), getMissions(account), getRelics(account), getResources(account)]);
+	const [{ rows, extras, sales, owned, progress, settings }, gear, ranks, missions, relics, resources] = await Promise.all([getStock(account), getGear(account), getRanks(account), getMissions(account), getRelics(account), getResources(account)]);
 	const free = rows.filter((r) => r.free > 0);
-	const sell = free.filter((r) => r.advice === 'sell');
+	const sell = [...free, ...extras.filter((r) => r.free > 0)].filter((r) => r.advice === 'sell');
 	const game = getGame();
 	const { primes, craftables } = game;
 	const onSale = copiesOnSale(sales, primes);
@@ -30,7 +30,7 @@ export const load = (async ({ locals: { account } }) => {
 		mine: {
 			imported: settings.imported,
 			threshold: settings.threshold,
-			ids: rows.map((r) => r.id),
+			ids: [...rows, ...extras].map((r) => r.id),
 			parts: rows.reduce((n, r) => n + r.owned, 0),
 			ducats: free.filter((r) => r.advice === 'ducats').reduce((n, r) => n + r.ducats * r.free, 0),
 			platinum: sell.reduce((n, r) => n + r.price!.suggested! * r.free, 0),

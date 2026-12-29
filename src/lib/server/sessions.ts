@@ -18,12 +18,12 @@ export const cookieOptions = (event: RequestEvent, maxAge = HALF_YEAR) => ({
 });
 
 /** Reads the login cookie. Called once per request, from the server hook. */
-export async function readSession(event: RequestEvent): Promise<string | null> {
+export async function readSession(event: RequestEvent): Promise<{ account: string; name: string | null } | null> {
 	const token = event.cookies.get(COOKIE);
 	if (!token) return null;
 	const id = hash(token);
-	const [session] = await query<{ last_seen_at: Date; account_id: string }>(
-		"SELECT last_seen_at, account_id FROM sessions WHERE id_hash = $1 AND last_seen_at > now() - interval '180 days'",
+	const [session] = await query<{ last_seen_at: Date; account_id: string; name: string | null }>(
+		"SELECT s.last_seen_at, s.account_id, a.name FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.id_hash = $1 AND s.last_seen_at > now() - interval '180 days'",
 		[id]
 	);
 	if (!session) return null;
@@ -32,7 +32,7 @@ export async function readSession(event: RequestEvent): Promise<string | null> {
 		await query('UPDATE accounts SET last_seen_at = now() WHERE id = $1', [session.account_id]);
 		event.cookies.set(COOKIE, token, cookieOptions(event));
 	}
-	return session.account_id;
+	return { account: session.account_id, name: session.name };
 }
 
 /** Everything but the provider is encrypted, see seal.ts. */
@@ -89,6 +89,7 @@ export async function logOut(event: RequestEvent) {
 	if (token) await query('DELETE FROM sessions WHERE id_hash = $1', [hash(token)]);
 	event.cookies.delete(COOKIE, { path: COOKIE_PATH });
 	event.locals.account = null;
+	event.locals.name = null;
 }
 
 /** Accounts unused for two years, and logins unused for half a year. */

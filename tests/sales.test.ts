@@ -70,6 +70,25 @@ describe('a sale', () => {
 		await store.undoTrade(a, trade, game);
 		expect(await store.getParts(a)).toEqual({ blade: 2 }); // nothing appears that was never there
 	});
+	it('of a mod takes copies of that rank only', async () => {
+		const a = await with_({ flow: 2, 'flow@10': 2 });
+		const id = await store.markForSale(a, { item: 'flow@10', quantity: 1, price: 90 }, game);
+		await expect(store.markForSale(a, { item: 'flow@10', quantity: 2, price: 90 }, game)).rejects.toMatchObject({ reason: 'short' });
+		const trade = await store.markSold(a, id, 1, DAY, game);
+		expect(await store.getParts(a)).toEqual({ flow: 2, 'flow@10': 1 });
+		expect(await store.getTrades(a)).toMatchObject([{ item: 'flow@10', name: 'Primed Flow, rank 10', platinum: 90 }]);
+		await store.undoTrade(a, trade, game);
+		expect(await store.getParts(a)).toEqual({ flow: 2, 'flow@10': 2 });
+	});
+	it('of a mod that was never entered needs no second yes', async () => {
+		const a = await with_({});
+		const id = await store.markForSale(a, { item: 'mercy', quantity: 3, price: 9 }, game);
+		await store.markSold(a, id, 3, DAY, game);
+		expect(await store.getParts(a)).toEqual({});
+		await expect(store.markForSale(a, { item: 'flow@11', quantity: 1, price: 9 }, game)).rejects.toThrow('Unknown item');
+		await expect(store.saveChanges(a, { parts: { 'mercy@1': 1 } }, game)).rejects.toThrow('Unknown item');
+		await expect(store.saveChanges(a, { parts: { 'fang-set': 1 } }, game)).rejects.toThrow('Unknown item');
+	});
 	it('can be of anything, by its name, and leaves the parts alone', async () => {
 		const a = await with_({ blade: 1 });
 		const id = await store.markForSale(a, { item: null, name: ' Primed Flow ', quantity: 3, price: 40 }, game);
@@ -80,15 +99,6 @@ describe('a sale', () => {
 		await store.undoTrade(a, (await store.getTrades(a))[0].id, game);
 		expect(await store.getSales(a)).toHaveLength(2);
 		for (const name of ['', '  ', 'x'.repeat(121)]) await expect(store.markForSale(a, { item: null, name, quantity: 1, price: 1 }, game)).rejects.toThrow('Enter what you sell');
-	});
-	it('is marked together with others, or none of them is', async () => {
-		const a = await with_({ blade: 3 });
-		const one = { item: 'blade', quantity: 2, price: 10 };
-		await expect(store.markAllForSale(a, [one, one], game)).rejects.toMatchObject({ reason: 'short' });
-		expect(await store.getSales(a)).toEqual([]);
-		await store.markAllForSale(a, [one, { ...one, quantity: 1 }], game);
-		expect(await store.getSales(a)).toHaveLength(2);
-		await expect(store.markAllForSale(a, [], game)).rejects.toThrow('Choose up to 200');
 	});
 	it('changes its price only when asked', async () => {
 		const a = await with_({ blade: 1 });

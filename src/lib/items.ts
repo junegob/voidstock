@@ -1,0 +1,37 @@
+// Everything that can have a price: prime parts, sets, mods and arcanes. Pure, like stock.ts.
+// A mod or arcane costs something else at each rank, so its rank is part of the key: `id` is rank 0, `id@10` is rank 10.
+import type { Extra, GameData } from './types.ts';
+
+export interface Item { slug: string; /** Without the rank, as warframe.market's search wants it. */ plain: string; name: string; image: string | null; set: boolean; /** Null for what has no ranks. */ rank: number | null; sub?: string }
+
+export const keyOf = (id: string, rank: number) => (rank ? `${id}@${rank}` : id);
+/** Null if it is not a key. */
+export function splitKey(key: string): { id: string; rank: number } | null {
+	const found = /^([^@]+)(?:@([1-9]\d?))?$/.exec(key);
+	return found && { id: found[1], rank: Number(found[2] ?? 0) };
+}
+export const rankedName = (x: { name: string; max: number }, rank: number) => (x.max ? `${x.name}, rank ${rank}` : x.name);
+/** The two that people trade. */
+export const ranksOf = (x: { max: number }) => (x.max ? [0, x.max] : [0]);
+
+const lookups = new WeakMap<GameData, Map<string, Item | Extra>>();
+function lookup(game: GameData) {
+	let all = lookups.get(game);
+	if (!all) {
+		all = new Map<string, Item | Extra>((game.extras ?? []).map((x) => [x.id, x]));
+		for (const p of game.primes) {
+			for (const x of p.parts) if (!all.has(x.id)) all.set(x.id, { slug: x.slug, plain: x.name, name: x.name, image: p.image, set: false, rank: null });
+			all.set(p.id, { slug: p.slug, plain: `${p.name} Set`, name: `${p.name} Set`, image: p.image, set: true, rank: null });
+		}
+		lookups.set(game, all);
+	}
+	return all;
+}
+export function itemIn(game: GameData, key: string): Item | null {
+	const at = splitKey(key);
+	const found = at && lookup(game).get(at.id);
+	if (!found) return null;
+	if (!('max' in found)) return at.rank ? null : found;
+	if (at.rank > found.max) return null;
+	return { slug: found.slug, plain: found.name, name: rankedName(found, at.rank), image: found.image, set: false, rank: found.max ? at.rank : null, sub: found.sub };
+}

@@ -3,6 +3,7 @@
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { CHANGES } from '#lib/names.ts';
 	import { Problem, send } from '#lib/client.svelte.ts';
 	import Icon, { type IconName } from '#lib/components/Icon.svelte';
 	import LoginButton from '#lib/components/LoginButton.svelte';
@@ -13,6 +14,19 @@
 	let threshold = $state(untrack(() => data.settings?.threshold ?? 5));
 	let marketName = $state(untrack(() => data.settings?.marketName ?? ''));
 	let told = $state<{ ok: boolean; text: string } | null>(null);
+	let name = $state(untrack(() => data.name));
+	let named = $state<{ ok: boolean; text: string } | null>(null);
+	async function rename(e: SubmitEvent) {
+		e.preventDefault();
+		try {
+			await send('name', { name });
+			await invalidateAll();
+			name = data.name;
+			named = { ok: true, text: 'Saved.' };
+		} catch (e) {
+			named = { ok: false, text: (e as Problem).message };
+		}
+	}
 	async function save(e: SubmitEvent) {
 		e.preventDefault();
 		try {
@@ -33,12 +47,19 @@
 	<div class="head"><h1>Account</h1><form method="POST" action="?/logout" use:enhance><button><Icon name="leave" />Log out</button></form></div>
 	<div aria-live="polite">{#if form?.problem ?? data.problem}<p class="notice error">{form?.problem ?? data.problem}</p>{/if}</div>
 	<div class="columns">
+		<div class="stack">
+		<form class="card form" onsubmit={rename}>
+			{@render title('person', 'Name')}
+			<label>Your name<TextBox label="Your name" required maxlength={32} autocomplete="off" spellcheck="false" bind:value={name} /><span>{data.changesLeft} of {CHANGES} changes left in 30 days.</span></label>
+			<div class="actions"><button disabled={name.trim() === data.name}>{data.name ? 'Change' : 'Save name'}</button><span role="status" class={{ bad: named && !named.ok }}>{named?.text ?? ''}</span></div>
+		</form>
 		<form class="card form" onsubmit={save}>
 			{@render title('tag', 'Selling')}
 			<label>Sell from this price in platinum<input type="number" min="0" max="100000" required bind:value={threshold} /><span>Parts that sell for less are suggested for ducats.</span></label>
 			<label>Your name at warframe.market<TextBox label="Your name at warframe.market" maxlength={200} autocomplete="off" spellcheck="false" bind:value={marketName} /><span>Optional. Shows your visible listings here. Never enter a password.</span></label>
 			<div class="actions"><button class="primary">Save</button><span role="status" class={{ bad: told && !told.ok }}>{told?.text ?? ''}</span></div>
 		</form>
+		</div>
 		<div class="stack">
 			<section class="card">
 				{@render title('key', 'Logins')}

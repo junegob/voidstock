@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 
 const problems: string[] = [];
@@ -10,11 +11,19 @@ test.beforeEach(async ({ page }, info) => {
 test.afterEach(() => expect([...new Set(problems)].slice(0, 3)).toEqual([]));
 
 const BASE = '/voidstock';
+/** What somebody is called in Voidstock. */
+const nameOf = (person: string) => 'n' + createHash('sha1').update(person).digest('hex').slice(0, 16);
 async function logIn(page: Page, person: string) {
 	await page.context().addCookies([{ name: 'person', value: person, url: 'http://localhost:4198' }]);
 	await page.goto(`${BASE}/`);
 	await page.getByRole('link', { name: 'Continue with Discord' }).click();
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Inventory|Overview/);
+	const title = page.getByRole('heading', { level: 1 });
+	await expect(title).toHaveText(/Inventory|Overview|Choose a name/);
+	if ((await title.textContent()) === 'Choose a name') await expect(async () => {
+		await page.getByRole('textbox', { name: 'Your name' }).fill(nameOf(person));
+		await page.getByRole('button', { name: 'Continue' }).click();
+		await expect(title).toHaveText(/Inventory|Overview/, { timeout: 2000 });
+	}).toPass();
 	if (/inventory$/.test(page.url())) await tab(page, 'All');
 }
 const me = (info: { testId: string }) => `p-${info.testId}`.slice(0, 60);
@@ -25,7 +34,7 @@ async function show(page: Page, list: string) {
 	if (await field.isVisible()) await field.selectOption(list);
 	else {
 		const link = page.getByRole('navigation').getByRole('link', { name: list, exact: true });
-		const section = page.getByRole('button', { name: /^(Primes|Blueprints|Relics)$/.test(list) ? 'Inventory' : 'Progress', exact: true });
+		const section = page.getByRole('button', { name: /^(Primes|Blueprints|Relics|Mods and arcanes)$/.test(list) ? 'Inventory' : 'Progress', exact: true });
 		if (!(await link.isVisible())) await section.click();
 		await link.click();
 	}
@@ -545,9 +554,9 @@ test('selling: suggestion, mark, sold, undo', async ({ page }, info) => {
 	const sell = page.getByRole('list', { name: 'Sell for platinum' });
 	await expect(sell).toContainText('2 spare');
 	await expect(sell).toContainText('20 p');
-	await expect(page.locator('section', { hasText: 'Below your limit of 5 p' }).getByRole('button', { name: 'Fang Prime Blueprint', exact: true })).toBeVisible();
+	await expect(page.locator('section', { hasText: 'Below your limit of 5 p' }).getByRole('link', { name: 'Fang Prime Blueprint', exact: true })).toBeVisible();
 	await noSideScroll(page);
-	await page.getByRole('link', { name: 'Sellers and price of Fang Prime Blade' }).click();
+	await page.getByRole('link', { name: 'Fang Prime Blade', exact: true }).click();
 	await expect(page.getByLabel('Price in platinum')).toHaveValue('20');
 	await expect(page.getByLabel('Quantity', { exact: true })).toHaveValue('2');
 	await expect(page.getByRole('link', { name: 'Post it at warframe.market' })).toHaveAttribute('href', 'https://warframe.market/items/fang_prime_blade');
@@ -567,28 +576,18 @@ test('selling: suggestion, mark, sold, undo', async ({ page }, info) => {
 	await noSideScroll(page);
 });
 
-test('selling: several marked together, without counting a copy twice', async ({ page }, info) => {
+test('selling: a set and its parts are not counted twice, and the card opens the sale', async ({ page }, info) => {
 	await logIn(page, me(info));
 	for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Add a full set of Soma Prime' }).click();
 	await saved(page);
 	await page.goto(`${BASE}/sell`);
-	const basket = page.getByRole('region', { name: 'Chosen parts' });
 	// One set is kept. The other is worth 60 together, and so are its three parts above the limit.
 	await expect(page.locator('.hero')).toContainText('60 platinum');
-	await page.getByRole('button', { name: 'Soma Prime Set', exact: true }).click();
-	await expect(basket).toContainText('60 platinum');
-	await expect(page.getByRole('button', { name: 'Soma Prime Barrel', exact: true })).toBeDisabled(); // it is in the set
-	await basket.getByRole('button', { name: 'Clear' }).click();
-	await page.getByRole('button', { name: 'Soma Prime Barrel', exact: true }).click();
-	await expect(page.getByRole('button', { name: 'Soma Prime Set', exact: true })).toBeDisabled();
-	await page.getByRole('button', { name: 'Soma Prime Stock', exact: true }).click();
-	await expect(basket).toContainText('40 platinum');
-	await noSideScroll(page);
 	await expect(page.getByRole('button', { name: 'Pick for me' })).toHaveCount(0); // only for ducats
-	await basket.getByRole('button', { name: 'Clear' }).click();
-	await page.getByRole('button', { name: 'Soma Prime Set', exact: true }).click();
-	await expect(page.getByRole('listitem').filter({ hasText: 'Soma Prime Set' })).toContainText('1 of 1');
-	await basket.getByRole('button', { name: 'Mark for sale' }).click();
+	await noSideScroll(page);
+	await page.getByRole('listitem').filter({ hasText: 'Soma Prime Set' }).click({ position: { x: 20, y: 90 } });
+	await expect(page.getByRole('dialog', { name: 'Prepare the sale' })).toContainText('Soma Prime Set');
+	await page.getByRole('button', { name: 'Mark as for sale' }).click();
 	await expect(page.getByText('Waiting for buyers')).toBeVisible();
 	await expect(page.getByText('1 × 60 p')).toBeVisible();
 	await noSideScroll(page);
@@ -604,7 +603,7 @@ test('anything can be sold: below the limit, not entered, or unknown', async ({ 
 	const drawer = page.getByRole('dialog', { name: 'Prepare the sale' });
 	const mark = page.getByRole('button', { name: 'Mark as for sale' });
 	const what = page.getByRole('combobox', { name: 'What do you sell?' });
-	await page.getByRole('link', { name: 'Sellers and price of Fang Prime Blueprint' }).click();
+	await page.getByRole('link', { name: 'Fang Prime Blueprint', exact: true }).click();
 	await expect(page.getByLabel('Price in platinum')).not.toHaveValue('');
 	await mark.click();
 	await expect(page.getByRole('button', { name: 'Sold: Fang Prime Blueprint' })).toBeVisible();
@@ -635,6 +634,48 @@ test('anything can be sold: below the limit, not entered, or unknown', async ({ 
 	await expect(page.getByText('Primed Flow')).toBeVisible();
 	await page.goto(`${BASE}/`);
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Overview');
+});
+
+test('mods and arcanes are counted and sold by rank', async ({ page }, info) => {
+	await logIn(page, me(info));
+	await show(page, 'Mods and arcanes');
+	await tap(page, 'Primed Continuity, rank 10').click();
+	await tap(page, 'Primed Continuity, rank 10').click();
+	await tap(page, 'Swift Mercy').click();
+	await tab(page, 'Arcanes');
+	await expect(tap(page, 'Swift Mercy')).toHaveCount(0);
+	await tap(page, 'Arcane Energize, rank 0').click();
+	await saved(page);
+	await noSideScroll(page);
+	await page.goto(`${BASE}/sell`);
+	const drawer = page.getByRole('dialog', { name: 'Prepare the sale' });
+	await expect(page.getByRole('listitem').filter({ hasText: 'Arcane Energize, rank 0' })).toContainText('20 p');
+	await page.getByRole('link', { name: 'Primed Continuity, rank 10', exact: true }).click();
+	await expect(page.getByLabel('Price in platinum')).toHaveValue('90');
+	await expect(page.getByRole('spinbutton', { name: 'Quantity' })).toHaveValue('2');
+	await drawer.getByRole('button', { name: 'Rank 0' }).click();
+	await expect(page.getByLabel('Price in platinum')).toHaveValue('20');
+	await drawer.getByRole('button', { name: 'Rank 10' }).click();
+	await expect(page.getByLabel('Price in platinum')).toHaveValue('90');
+	await noSideScroll(page);
+	await page.getByRole('button', { name: 'Mark as for sale' }).click();
+	await page.getByRole('button', { name: 'Sold: Primed Continuity, rank 10' }).click();
+	await expect(page.getByText('Sold and logged')).toBeVisible();
+	// Never entered: no questions asked.
+	await page.getByRole('button', { name: 'Sell something' }).click();
+	await page.getByRole('combobox', { name: 'What do you sell?' }).fill('serration');
+	await page.keyboard.press('Enter');
+	await expect(page.getByLabel('Price in platinum')).toHaveValue('20');
+	await page.getByRole('button', { name: 'Mark as for sale' }).click();
+	await expect(page.getByRole('button', { name: 'Sold: Serration, rank 0' })).toBeVisible();
+	// They have nothing to do with ducats.
+	await page.goto(`${BASE}/ducats`);
+	await expect(page.getByText('Arcane Energize')).toHaveCount(0);
+	await page.goto(`${BASE}/trades`);
+	await expect(page.getByText('Primed Continuity, rank 10 ×2')).toBeVisible();
+	await page.goto(`${BASE}/inventory/mods`);
+	await expect(tap(page, 'Swift Mercy')).toBeVisible();
+	await expect(tap(page, 'Primed Continuity, rank 10')).toHaveCount(0);
 });
 
 test('ducats: picked for a number, traded in together, and undone', async ({ page }, info) => {
@@ -821,6 +862,7 @@ test('settings, listings, export and deletion', async ({ page }, info) => {
 	await tap(page, 'Fang Prime Blade').click();
 	await saved(page);
 	await page.goto(`${BASE}/account`);
+	await expect(page.getByRole('link', { name: `Account: ${nameOf(me(info))}` })).toContainText(nameOf(me(info)));
 	await page.getByLabel('Sell from this price').fill('25');
 	await page.getByLabel('Your name at warframe.market').fill('https://warframe.market/profile/June');
 	await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -828,6 +870,7 @@ test('settings, listings, export and deletion', async ({ page }, info) => {
 	await page.goto(`${BASE}/sell`);
 	await page.getByRole('button', { name: 'On warframe.market' }).click();
 	await expect(page.getByText('Visible listings of june')).toBeVisible();
+	await expect(page.getByText('Primed Continuity, rank 10')).toBeVisible();
 	const data = await page.evaluate(async () => (await fetch('/voidstock/account/export')).json());
 	expect(data).toMatchObject({ account: { threshold: 25 }, logins: [{ provider: 'discord', user_id: me(info) }], parts: [{ quantity: 1 }] });
 	await page.goto(`${BASE}/account`);
@@ -837,6 +880,38 @@ test('settings, listings, export and deletion', async ({ page }, info) => {
 	await logIn(page, me(info));
 	await expect(tap(page, 'Fang Prime Blade')).toHaveText(/Blade/);
 	await expect(page.locator('.count')).toHaveCount(0);
+});
+
+test('people choose a name first, and nobody else can have it', async ({ page, browser }, info) => {
+	await logIn(page, me(info));
+	const other = await (await browser.newContext({ baseURL: info.project.use.baseURL, extraHTTPHeaders: { 'x-test-address': info.testId } })).newPage();
+	await other.context().addCookies([{ name: 'person', value: 'short-' + info.project.name, url: 'http://localhost:4198' }]);
+	await other.goto(`${BASE}/`);
+	await other.getByRole('link', { name: 'Continue with Discord' }).click();
+	const field = other.getByRole('textbox', { name: 'Your name' });
+	await expect(field).toHaveValue('short-' + info.project.name); // from Discord
+	await other.goto(`${BASE}/sell`); // no way around it
+	await expect(other.getByRole('heading', { level: 1 })).toHaveText('Choose a name');
+	await expect(async () => {
+		await field.fill(nameOf(me(info)).toUpperCase());
+		await other.getByRole('button', { name: 'Continue' }).click();
+		await expect(other.getByText('Somebody else has that name.')).toBeVisible({ timeout: 2000 });
+	}).toPass();
+	await noSideScroll(other);
+	await field.fill('short-' + info.project.name);
+	await other.getByRole('button', { name: 'Continue' }).click();
+	await expect(other).toHaveURL(/\/sell$/); // where they wanted to go
+	await other.close();
+	// Later it changes on the account page.
+	await page.goto(`${BASE}/account`);
+	await expect(page.getByText('3 of 3 changes left')).toBeVisible();
+	await expect(async () => {
+		await page.getByRole('textbox', { name: 'Your name', exact: true }).fill('new-' + nameOf(me(info)));
+		await page.getByRole('button', { name: 'Change', exact: true }).click({ timeout: 1000 });
+	}).toPass();
+	await expect(page.getByText('2 of 3 changes left')).toBeVisible();
+	await expect(page.getByRole('link', { name: `Account: new-${nameOf(me(info))}` })).toBeVisible();
+	await noSideScroll(page);
 });
 
 test('strangers and other sites get nothing', async ({ page, playwright, browser }, info) => {

@@ -44,7 +44,6 @@ const actions: Record<string, Work> = {
 		return { price: isKnownItem(text(b.item)) ? await freshPrice(text(b.item)) : null };
 	},
 	sell: (a, b) => store.markForSale(a, { item: text(b.item) || null, name: text(b.name), quantity: number(b.quantity), price: number(b.price), sure: b.sure === true }, getGame()),
-	'sell-all': (a, b) => store.markAllForSale(a, (Array.isArray(b.sales) ? b.sales : []).map((s) => ({ item: text(s?.item) || null, quantity: number(s?.quantity), price: number(s?.price) })), getGame()),
 	reprice: (a, b) => store.changePrice(a, text(b.id), number(b.price)),
 	withdraw: (a, b) => store.withdrawSale(a, text(b.id)),
 	sold: async (a, b) => ({ trade: await store.markSold(a, text(b.id), number(b.quantity), text(b.date) || today(), getGame()) }),
@@ -54,6 +53,10 @@ const actions: Record<string, Work> = {
 	open: (a, b) => store.openRelic(a, text(b.relic), text(b.item) || null, getGame()),
 	close: (a, b) => store.closeRelic(a, text(b.relic), text(b.item) || null, b.used === true, getGame()),
 	craft: (a, b) => store.craft(a, text(b.ref), { take: b.take === true, preview: b.preview === true }, getGame()),
+	name: (a, b) => {
+		limit(a, 'name', 20, 10 * 60_000);
+		return store.saveName(a, text(b.name).trim());
+	},
 	settings: (a, b) => {
 		// A link to the profile is fine too.
 		const name = text(b.marketName).trim().replace(/^https?:\/\/(www\.)?warframe\.market\/(\w\w\/)?profile\//, '').replace(/[/?#].*$/, '').toLowerCase();

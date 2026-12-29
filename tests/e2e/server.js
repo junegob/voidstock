@@ -19,8 +19,8 @@ if (spawnSync('node', ['scripts/migrate.js'], { stdio: 'inherit' }).status) proc
 
 const data = JSON.parse(readFileSync(new URL('./fixtures.json', import.meta.url), 'utf8'));
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkmPi/HgAEhAJ/wlseKgAAAABJRU5ErkJggg==', 'base64');
-/** Cheap parts are worth 3 platinum, the others 20. Nobody sells what is called "... Handle". */
-const price = (/** @type {string} */ slug) => (/handle/.test(slug) ? null : /blueprint/.test(slug) ? 3 : /set$/.test(slug) ? 60 : 20);
+/** Cheap parts are worth 3 platinum, the others 20, and mods with a rank 90. Nobody sells what is called "... Handle". */
+const price = (/** @type {string} */ slug, /** @type {string | null} */ rank) => (Number(rank) ? 90 : /handle/.test(slug) ? null : /blueprint/.test(slug) ? 3 : /set$/.test(slug) ? 60 : 20);
 
 // Stands in for Discord, Google and warframe.market. The cookie `person` says who is at the browser.
 /** @type {Map<string, { person: string, challenge: string, redirect: string }>} */
@@ -37,8 +37,8 @@ const site = createServer(async (request, response) => {
 		if (step === 'items') return market(data.items);
 		if (step === 'item') return market({ items: data.sets[rest[0]] });
 		if (step === 'riven') return market(rest[0] === 'weapons' ? data.weapons : data.stats);
-		if (step === 'orders' && rest[0] === 'user') return rest[1] === 'june' ? market([{ type: 'sell', platinum: 25, quantity: 1, itemId: data.items[0].id }]) : answer(404, {});
-		if (step === 'orders') { const p = price(rest[1]); return market({ sell: p ? [p, p + 1, p + 2].map((platinum) => ({ platinum, quantity: 1 })) : [], buy: [] }); }
+		if (step === 'orders' && rest[0] === 'user') return rest[1] === 'june' ? market([{ type: 'sell', platinum: 25, quantity: 1, itemId: data.items[0].id }, { type: 'sell', platinum: 88, quantity: 1, rank: 10, itemId: data.items.find((/** @type {{ slug: string }} */ i) => i.slug === 'primed_continuity').id }]) : answer(404, {});
+		if (step === 'orders') { const p = price(rest[1], url.searchParams.get('rank')); return market({ sell: p ? [p, p + 1, p + 2].map((platinum) => ({ platinum, quantity: 1 })) : [], buy: [] }); }
 	}
 	if (provider === 'v1') return answer(200, { payload: { auctions: [100, 150, 200, 900].map((buyout_price) => ({ buyout_price, visible: true, closed: false })) } });
 	if (step === 'authorize') {

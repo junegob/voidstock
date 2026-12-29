@@ -13,7 +13,7 @@
 </section>
 
 <style>
-	section { display: grid; justify-items: center; gap: 10px; width: 100%; max-width: 520px; margin: 24px auto; padding: 28px 24px; text-align: center; }
-	p { color: var(--muted); }
-	.actions { justify-content: center; margin-top: 6px; }
+	section { display: grid; justify-items: center; gap: 10px; width: 100%; padding: 44px 24px 48px; text-align: center; }
+	p { max-width: 480px; color: var(--muted); }
+	.actions { justify-content: center; width: 100%; margin-top: 6px; }
 </style>

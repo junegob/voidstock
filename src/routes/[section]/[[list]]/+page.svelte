@@ -15,6 +15,7 @@
 	import RelicGroups from '#lib/components/RelicGroups.svelte';
 	import StarChart from '#lib/components/StarChart.svelte';
 	import TextBox from '#lib/components/TextBox.svelte';
+	import { keyOf, rankedName, ranksOf } from '#lib/items.ts';
 	import { HELMINTH_ABILITY } from '#lib/helminth.ts';
 	import { listAt, listsOf, listUrl, SECTIONS, tabOf, tabsOf, type ListId } from '#lib/lists.ts';
 	import { bySection, chartPoints, HIGHEST_RANK, INTRINSICS, pieceName } from '#lib/mastery.ts';
@@ -43,10 +44,11 @@
 		ranks: [['all', 'Everything']],
 		missions: [['all', 'Everything'], ['open', 'To do'], ['steel', 'Steel Path to do']],
 		helminth: [['all', 'Everything'], ['open', 'To do'], ['done', 'Done']],
+		mods: [['owned', 'Owned'], ['all', 'Everything']],
 		relics: [['owned', 'Owned'], ['all', 'Everything'], ['missing', 'Not owned'], ['current', 'Not vaulted']]
 	} as const;
 	// Every list keeps its own tab and filter.
-	const filters = $state<Record<ListId, string>>(untrack(() => ({ primes: 'all', blueprints: 'open', mastered: 'all', ranks: 'all', missions: 'all', helminth: 'all', relics: Object.values(data.relics).some((n) => n > 0) ? 'owned' : 'all' })));
+	const filters = $state<Record<ListId, string>>(untrack(() => ({ primes: 'all', blueprints: 'open', mastered: 'all', ranks: 'all', missions: 'all', helminth: 'all', mods: data.extras.some((x) => ranksOf(x).some((r) => data.parts[keyOf(x.id, r)])) ? 'owned' : 'all', relics: Object.values(data.relics).some((n) => n > 0) ? 'owned' : 'all' })));
 	const filter = $derived(filters[step]);
 	const chosen = $state<Partial<Record<ListId, string>>>({});
 	let search = $state('');
@@ -112,12 +114,14 @@
 	const ALL = 'All';
 	const tabs = $derived.by(() => {
 		if (step === 'ranks' || step === 'missions' || step === 'helminth') return [];
+		if (step === 'mods') return [ALL, 'Mods', 'Arcanes'];
 		const found = step === 'relics' ? [...new Set(data.relicNames.map((r) => r.name.split(' ')[0]))] : tabsOf((step === 'primes' ? data.primes : step === 'blueprints' ? data.blueprints : data.items).map((i) => i.kind));
 		return found.length > 1 ? [...found, ALL] : [];
 	});
 	/** Searching goes through the whole list, whatever tab is open. */
 	const tab = $derived(words.length || !tabs.length ? ALL : tabs.includes(chosen[step] ?? '') ? chosen[step]! : tabs[0]);
 	function openTab(to: string) {
+		shownMost = FEW;
 		chosen[step] = to;
 		search = '';
 		before = copy();
@@ -146,6 +150,10 @@
 	const feedable = $derived(data.items.filter((i) => i.helminth).map((i) => ({ ...i, ability: HELMINTH_ABILITY[i.name] })).sort((a, b) => (a.ability ?? a.name).localeCompare(b.ability ?? b.name)));
 	const fed = $derived(feedable.filter((i) => progress[i.ref]?.helminth).length);
 	const shownRelics = $derived(step === 'relics' ? data.relicNames.filter((r) => relicFits(r) && fits(r.name)) : []);
+	const FEW = 60;
+	let shownMost = $state(FEW);
+	const holds = (x: { id: string; max: number }, counts: Counts) => ranksOf(x).some((r) => counts[keyOf(x.id, r)] > 0);
+	const extrasFound = $derived(step === 'mods' ? data.extras.filter((x) => (tab === ALL || x.kind === tab) && fits(x.name) && (filter === 'all' || words.length > 0 || holds(x, before.parts) || holds(x, parts))) : []);
 	const missionFits = (m: (typeof data.missions)[number]) => fits(`${m.name} ${m.planet} ${m.type}`) && (filter === 'all' || (before.missions[m.id] ?? 0) < (filter === 'open' ? 1 : 2));
 	const total = $derived(Object.values(parts).reduce((a, b) => a + b, 0));
 
@@ -280,6 +288,21 @@
 			{#if list.some((p) => p.parts.length > 1)}<ul class="primes">{#each list.filter((p) => p.parts.length > 1) as p (p.ref)}{@render card(p, 'gear', images.get(p.ref) ?? null)}{/each}</ul>{/if}
 			<div class={['many', { below: list.some((p) => p.parts.length > 1) }]}>{#each list.filter((p) => p.parts.length === 1) as p (p.ref)}{@render chip('gear', p.parts[0].id, `${p.name} Blueprint`, p.name, 1)}{/each}</div>
 		{:else}<p class="empty">{data.blueprints.length ? nothing : 'The list of blueprints is being updated. Try again in a few minutes.'}</p>{/each}
+	{:else if step === 'mods'}
+		<div class="adding">
+			<p class="hint">Enter only the copies you can spare. They show up on Sell.</p>
+			{#if filter === 'owned'}<button type="button" class="primary" onclick={() => choose('all')}><Icon name="plus" />Add mods and arcanes</button>
+			{:else if data.extras.some((x) => holds(x, parts))}<button type="button" onclick={() => choose('owned')}><Icon name="check" />Show only mine</button>{/if}
+		</div>
+		<ul class="primes">
+			{#each extrasFound.slice(0, shownMost) as x (x.id)}
+				<li class={['card', { complete: holds(x, parts) }]}>
+					<div class="title"><Picture file={x.image} size={52} /><h2>{x.name}</h2></div>
+					<div class="chips">{#each ranksOf(x) as r (r)}{@render chip('parts', keyOf(x.id, r), rankedName(x, r), x.max ? `Rank ${r}` : 'Copies', 1)}{/each}</div>
+				</li>
+			{:else}<li class="empty">{!data.extras.length ? 'The list of mods is being updated. Try again in a few minutes.' : filter === 'owned' && !search ? 'None of these yet.' : nothing}</li>{/each}
+		</ul>
+		{#if extrasFound.length > shownMost}<button type="button" class="more" onclick={() => (shownMost += FEW)}>Show more</button>{/if}
 	{:else if step === 'mastered'}
 		<p class="hint">Tap what you levelled to the maximum. The hammer marks what is crafted, but not levelled yet.</p>
 		{#if !words.length}<Estimate items={data.items} {progress} {ranks} {chart} short />{/if}
@@ -368,6 +391,7 @@
 	.adding button { flex: none; }
 	/* A wall of zeros says nothing. */
 	.relics .chip:not(:hover, :focus-within) .count::placeholder { color: transparent; }
+	.more { display: flex; margin: 14px auto 0; }
 	.below { margin-top: 12px; }
 	.made { background: var(--tint); color: var(--accent); }
 	.forty { font-size: 13px; }
