@@ -5,6 +5,7 @@
 	import { ago, followPrices, Saver } from '#lib/client.svelte.ts';
 	import Craft from '#lib/components/Craft.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import RelicGem from '#lib/components/RelicGem.svelte';
 	import NoData from '#lib/components/NoData.svelte';
 	import Picture from '#lib/components/Picture.svelte';
 	import Stepper from '#lib/components/Stepper.svelte';
@@ -17,15 +18,29 @@
 	const owned = $state<Counts>(untrack(() => ({ ...data.owned })));
 	const progress = $state<ProgressMap>(untrack(() => structuredClone($state.snapshot(data.progress))));
 	const saver = new Saver();
-	const FILTERS = [['all', 'All'], ['started', 'Missing parts'], ['complete', 'Complete'], ['spare', 'Spares']] as const;
-	let filter = $state<(typeof FILTERS)[number][0]>('all');
+	const TABS = [['craft', 'To craft'], ['new', 'Not started'], ['done', 'Finished'], ['all', 'All']] as const;
+	let tab = $state<(typeof TABS)[number][0]>('craft');
 	let search = $state('');
 
 	const onSale = $derived(copiesOnSale(data.sales, data.primes));
 	const kept = $derived(protectedCopies(data.primes, owned, progress));
 	const free = $derived(availableCopies(owned, onSale, kept));
 	const list = $derived(data.primes.map((p) => ({ p, c: completion(p, owned), spare: p.parts.reduce((n, x) => n + (free[x.id] ?? 0), 0) })));
-	const shown = $derived(list.filter(({ p, c, spare }) => p.name.toLowerCase().includes(search.trim().toLowerCase()) && (filter === 'all' || (filter === 'started' ? c.have > 0 && c.have < c.need : filter === 'complete' ? c.sets > 0 : spare > 0))));
+	type Row = (typeof list)[number];
+	const done = $derived(list.filter(({ p }) => isCrafted(progress[p.ref])).length);
+	/** How many parts are missing, a second blade counts too. */
+	const lacks = (r: Row) => r.c.need - r.c.have;
+	const reachable = (r: Row) => r.c.missing.filter((x) => data.inMine[x.id]).length;
+	const farmable = $derived(new Set(data.farmable));
+	const groupOf = (r: Row) => (isCrafted(progress[r.p.ref]) ? 'done' : r.c.sets ? 'ready' : lacks(r) === 1 ? 'last' : r.c.have ? 'started' : 'new');
+	const GROUPS = [['ready', 'Ready to craft'], ['last', 'One part missing'], ['started', 'In progress'], ['new', 'Not started'], ['done', 'Finished']] as const;
+	/** Searching goes through all sets, whatever tab is open. */
+	const words = $derived(search.trim().toLowerCase());
+	const groups = $derived(GROUPS.map(([id, name]) => ({ id, name, rows: list.filter((r) => groupOf(r) === id && r.p.name.toLowerCase().includes(words))
+		// Goals first, then what is closest, then what your own relics can give.
+		.sort((a, b) => Number(!!progress[b.p.ref]?.goal) - Number(!!progress[a.p.ref]?.goal) || (id === 'done' ? 0 : lacks(a) - lacks(b) || reachable(b) - reachable(a)) || a.p.name.localeCompare(b.p.name)) }))
+		.filter(({ id, rows }) => rows.length && (words || tab === 'all' || (tab === 'craft' ? id !== 'new' && id !== 'done' : tab === id))));
+	const EMPTY = { craft: 'Nothing started yet. Enter your parts in the checklist, or look at the sets you have not started.', new: 'You have started every set.', done: 'Nothing crafted yet.', all: 'No sets here.' };
 	const open = $derived(list.find((x) => x.p.slug === data.open));
 
 	let prices = $state<Record<string, Price | null>>({});
@@ -56,10 +71,33 @@
 	});
 </script>
 
-<svelte:head><title>Prime parts – Voidstock</title></svelte:head>
+<svelte:head><title>Prime sets – Voidstock</title></svelte:head>
+
+{#snippet card({ p, c, spare }: Row, group: string)}
+	<li class={['card', 'set', { ready: group === 'ready', current: data.open === p.slug }]}>
+		<a class="about" href="?set={p.slug}" data-sveltekit-noscroll aria-current={data.open === p.slug}>
+			<Picture file={p.image} size={72} />
+			<span class="grow"><strong>{p.name}</strong>
+				<span class="badges">{#if progress[p.ref]?.goal}<span class="badge accent">Goal</span>{/if}{#if spare}<span class="badge">{spare} spare</span>{/if}</span>
+				{#if group !== 'done'}<span class="pips" role="img" aria-label="{c.have} of {c.need} parts">{#each { length: c.need }, i}<i class={{ full: i < c.have }}></i>{/each}</span>{/if}
+			</span>
+		</a>
+		{#if group === 'ready'}<button type="button" class="craft" aria-label="I crafted {p.name}" onclick={() => crafted(p.ref, p.name)}><Icon name="hammer" />I crafted it</button>
+		{:else if group === 'last' || group === 'started'}
+			<ul class="lacking">
+				{#each c.missing as x (x.id)}
+					{const mine = $derived(data.inMine[x.id] ?? [])}
+					<li><span>{x.n > 1 ? `${x.n} ` : ''}{x.short}</span>
+						{#if mine.length}<span class="from">{#each mine.slice(0, 2) as name (name)}<a href="{resolve('/open')}?relic={encodeURIComponent(name)}" title="You have this relic"><RelicGem {name} size={15} />{name}</a>{/each}{#if mine.length > 2}<span class="small">+{mine.length - 2}</span>{/if}</span>
+						{:else}<span class="small">{farmable.has(x.id) ? 'Relic can be farmed' : 'Vaulted, trade for it'}</span>{/if}</li>
+				{/each}
+			</ul>
+		{/if}
+	</li>
+{/snippet}
 
 <div class="head">
-	<h1>Prime parts</h1>
+	<h1>Prime sets</h1>
 	<span class="small" role="status">{saver.state === 'saved' ? '' : saver.state === 'saving' ? 'Saving' : `${saver.problem} Trying again`}</span>
 </div>
 <Craft bind:this={craft} onchange={(now) => { Object.assign(owned, now.parts); Object.assign(progress, now.progress); }} />
@@ -67,21 +105,16 @@
 	<div class={['split', { open, single: !open }]}>
 		<div class="stack">
 			<div class="filters">
-				<TextBox type="search" placeholder="Search" label="Search" bind:value={search} />
-				<div class="segments">{#each FILTERS as [id, name] (id)}<button type="button" aria-pressed={filter === id} onclick={() => (filter = id)}>{name}</button>{/each}</div>
+				<div class="segments" role="group" aria-label="Sets">{#each TABS as [id, name] (id)}<button type="button" aria-pressed={!words && tab === id} onclick={() => { tab = id; search = ''; }}>{name}</button>{/each}</div>
+				<TextBox type="search" placeholder="Search all sets" label="Search all sets" bind:value={search} />
 			</div>
-			<ul class="rows card list">
-				{#each shown as { p, c, spare } (p.id)}
-					<li>
-						<a class="line" href="?set={p.slug}" data-sveltekit-noscroll aria-current={data.open === p.slug}>
-							<Picture file={p.image} />
-							<span class="grow"><strong>{p.name}</strong><span class="meter"><span class="bar"><i style="width: {Math.round((c.have / c.need) * 100)}%"></i></span><span class="small">{c.have} of {c.need}</span></span></span>
-							{#if spare}<span class="badge accent">{spare} spare</span>{/if}
-							{#if isCrafted(progress[p.ref])}<span class="done" title="Crafted"><Icon name="hammer" /><span class="visually-hidden">Crafted</span></span>{/if}
-						</a>
-					</li>
-				{:else}<li class="empty">No sets here.</li>{/each}
-			</ul>
+			<div class="total"><p class="small"><span>Your relics with a missing part are linked.</span><span>{done} of {data.primes.length} crafted</span></p><div class="bar"><i style="width: {Math.round((done / data.primes.length) * 1000) / 10}%"></i></div></div>
+			{#each groups as g (g.id)}
+				<section>
+					<h2>{g.name} <span class="small">{g.rows.length}</span></h2>
+					<ul class="sets">{#each g.rows as r (r.p.id)}{@render card(r, g.id)}{/each}</ul>
+				</section>
+			{:else}<p class="empty">{words ? `Nothing matches “${search}”.` : EMPTY[tab]}</p>{/each}
 		</div>
 		{#if open}
 			{const { p, c } = $derived(open)}
@@ -89,8 +122,8 @@
 				<div class="title">
 					<a class="button icon quiet" href={resolve('/parts')} aria-label="Close" title="Close" data-sveltekit-noscroll><Icon name="cross" /></a>
 					<h2>{p.name}</h2>
-					<Picture file={p.image} size={56} />
 				</div>
+				<div class="stage"><Picture file={p.image} size={128} /></div>
 				<div class="flags">
 					<Toggle icon="hammer" label="Crafted" on={isCrafted(progress[p.ref])} onclick={() => crafted(p.ref, p.name)} />
 					<Toggle icon="star" label="Mastered" on={!!progress[p.ref]?.mastered} onclick={() => flag(p.ref, 'mastered')} />
@@ -102,8 +135,8 @@
 						{const n = $derived(owned[x.id] ?? 0)}
 						{const sources = $derived(data.sources.filter((s) => s.part === x.id))}
 						<li class="part">
-							<div class="top"><span class="grow"><strong>{x.short}{#if x.n > 1}<span class="small"> ×{x.n} per set</span>{/if}</strong>
-								<span class="small">{x.ducats} ducats{#if prices[x.id]} · {prices[x.id]!.suggested ?? 'no sellers'}{prices[x.id]!.suggested ? ' p' : ''}, {ago(prices[x.id]!.at)}{/if}</span></span>
+							<div class="top"><span class="grow"><strong>{x.short}{#if x.n > 1}{' '}<span class="small">×{x.n} per set</span>{/if}</strong>
+								<span class="small">{x.ducats} ducats{#if prices[x.id]}{' · '}{prices[x.id]!.suggested ?? 'no sellers'}{prices[x.id]!.suggested ? ' p' : ''}, {ago(prices[x.id]!.at)}{/if}</span></span>
 								<Stepper value={n} label={x.name} onchange={(v) => count(x.id, v)} /></div>
 							{#if n}
 								<div class="state">
@@ -113,8 +146,8 @@
 								</div>
 							{/if}
 							{#if sources.length}
-								<details><summary class="small">{sources.length} {sources.length === 1 ? 'relic' : 'relics'}{#if sources.some((s) => s.owned)}, {sources.reduce((a, s) => a + s.owned, 0)} owned{/if}</summary>
-									<ul class="sources">{#each sources as s (s.relic)}<li class="small"><span>{s.relic}{#if s.owned} · {s.owned} owned{/if}</span><span>{s.vaulted ? 'vaulted, ' : ''}{Math.round(s.chance)}%</span></li>{/each}</ul>
+								<details open={!n}><summary class="small">{sources.length} {sources.length === 1 ? 'relic' : 'relics'}{#if sources.some((s) => s.owned)}, {sources.reduce((a, s) => a + s.owned, 0)} owned{/if}</summary>
+									<ul class="sources">{#each sources as s (s.relic)}<li class="small"><span class="from">{#if s.owned}<a href="{resolve('/open')}?relic={encodeURIComponent(s.relic)}"><RelicGem name={s.relic} size={15} />{s.relic}</a> {s.owned} owned{:else}<RelicGem name={s.relic} size={15} />{s.relic}{/if}</span><span>{s.vaulted ? 'vaulted, ' : ''}{Math.round(s.chance)}%</span></li>{/each}</ul>
 								</details>
 							{/if}
 						</li>
@@ -126,13 +159,29 @@
 {/if}
 
 <style>
-	.filters { display: flex; flex-wrap: wrap; gap: 10px; }
-	.filters :global(.text-box) { width: auto; flex: 1; min-width: 160px; }
-	.list { padding: 6px; }
-	.list > li { content-visibility: auto; contain-intrinsic-size: auto 60px; }
-	.meter { display: flex; align-items: center; gap: 10px; }
-	.meter .bar { flex: 1; max-width: 220px; height: 6px; }
-	.done { color: var(--accent); }
+	.filters { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+	.filters :global(.text-box) { width: auto; flex: 1 1 220px; max-width: 420px; }
+	.total p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; margin-bottom: 6px; }
+	.stack > section > h2 { margin: 6px 0 10px; }
+	.stack h2 .small { margin-left: 4px; font-weight: 500; }
+	.sets { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 12px; }
+	.set { display: flex; flex-direction: column; gap: 10px; padding: 12px; content-visibility: auto; contain-intrinsic-size: auto 160px; }
+	.set.ready { border-color: var(--accent); background: linear-gradient(var(--tint), var(--panel) 90px); }
+	.set.current { outline: 2px solid var(--accent); outline-offset: -1px; }
+	.craft { margin-top: auto; background: var(--tint); color: var(--accent); }
+	.about { display: flex; align-items: center; gap: 12px; color: inherit; text-decoration: none; border-radius: 8px; }
+	.about:hover strong { color: var(--accent); }
+	.about strong { font-size: 16px; }
+	.badges { display: flex; gap: 6px; }
+	.pips { display: flex; gap: 4px; max-width: 170px; margin-top: 8px; }
+	.pips i { flex: 1; height: 6px; background: var(--raised); transform: skewX(-20deg); }
+	.pips .full { background: var(--accent); }
+	.lacking { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 14px; }
+	.lacking li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 10px; }
+	.from, .from a { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+	.from { gap: 4px 10px; }
+	.stage { display: grid; place-items: center; padding: 10px; border-radius: 8px; background: linear-gradient(110deg, #2b1a57, #55349a 60%, #6b43b8); }
+	@media (max-width: 800px) { .filters { flex-flow: column nowrap; align-items: stretch; } .filters :global(.text-box) { flex: none; max-width: none; } }
 	.title { display: flex; align-items: center; gap: 10px; }
 	.title h2 { flex: 1; min-width: 0; }
 	.flags, .state { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

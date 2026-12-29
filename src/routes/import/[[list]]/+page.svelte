@@ -12,6 +12,7 @@
 	import RelicGem from '#lib/components/RelicGem.svelte';
 	import RelicGroups from '#lib/components/RelicGroups.svelte';
 	import TextBox from '#lib/components/TextBox.svelte';
+	import { HELMINTH_ABILITY } from '#lib/helminth.ts';
 	import { LISTS, listUrl, tabOf, tabsOf, type ListId } from '#lib/lists.ts';
 	import { bySection, highestRank, INTRINSICS, MASTERY, pieceName, rankName } from '#lib/mastery.ts';
 	import { completion, isCrafted, type Counts, type ProgressMap } from '#lib/stock.ts';
@@ -133,7 +134,7 @@
 	const gearKinds = $derived([...new Set(shownGear.map((i) => i.kind))].sort(bySection));
 	const shownItems = $derived(step === 'mastered' ? data.items.filter((i) => inTab(i.kind) && itemFits(i.ref, 'mastered') && fits(i.name)) : []);
 	const kinds = $derived([...new Set(shownItems.map((i) => i.kind))].sort(bySection));
-	const feedable = $derived(data.items.filter((i) => i.helminth));
+	const feedable = $derived(data.items.filter((i) => i.helminth).map((i) => ({ ...i, ability: HELMINTH_ABILITY[i.name] })).sort((a, b) => (a.ability ?? a.name).localeCompare(b.ability ?? b.name)));
 	const fed = $derived(feedable.filter((i) => progress[i.ref]?.helminth).length);
 	const shownRelics = $derived(step === 'relics' ? data.relicNames.filter((r) => relicFits(r) && fits(r.name)) : []);
 	const total = $derived(Object.values(parts).reduce((a, b) => a + b, 0));
@@ -193,11 +194,11 @@
 <svelte:head><title>{list.name} – Voidstock</title></svelte:head>
 <svelte:window onkeydown={keys} />
 
-{#snippet flagButton(ref: string, name: string, which: 'mastered' | 'helminth', forty = false)}
+{#snippet flagButton(ref: string, name: string, which: 'mastered' | 'helminth', forty = false, ability = '')}
 	{const on = $derived(!!progress[ref]?.[which])}
 	{const crafted = $derived(!!progress[ref]?.crafted)}
 	<span class={['chip', 'flag', { has: on }]}>
-		<button type="button" data-tap="1" class="tap" aria-pressed={on} onclick={() => flag(ref, name, which)}><span>{name}</span>{#if on}<span class="pop"><Icon name="check" /></span>{/if}</button>
+		<button type="button" data-tap="1" class="tap" aria-pressed={on} onclick={() => flag(ref, name, which)}>{#if ability}<span><strong>{ability}</strong>{' '}<small class="of">{name}</small></span>{:else}<span>{name}</span>{/if}{#if on}<span class="pop"><Icon name="check" /></span>{/if}</button>
 		{#if which === 'mastered' && !on}<button type="button" class={['less', { made: crafted }]} aria-pressed={crafted} aria-label="Already crafted: {name}" title="Already crafted" onclick={() => flag(ref, name, 'crafted')}><Icon name="hammer" /></button>{/if}
 		{#if which === 'mastered' && on && forty}<button type="button" class={['less', 'forty', { reached: progress[ref]?.maxed }]} aria-pressed={!!progress[ref]?.maxed} aria-label="Rank 40: {name}" title="Levelled to rank 40" onclick={() => flag(ref, name, 'maxed')}>40</button>{/if}
 	</span>
@@ -289,7 +290,7 @@
 		{/each}
 	{:else if step === 'helminth'}
 		<p class="hint">Tap every warframe you gave to the Helminth. {fed} of {feedable.length} done.</p>
-		<div class="many below">{#each feedable.filter((i) => itemFits(i.ref, 'helminth') && fits(i.name)) as i (i.ref)}{@render flagButton(i.ref, i.name, 'helminth')}{:else}<p class="empty">{feedable.length ? nothing : 'The list of warframes is being updated. Try again in a few minutes.'}</p>{/each}</div>
+		<div class="many below">{#each feedable.filter((i) => itemFits(i.ref, 'helminth') && fits(`${i.name} ${i.ability ?? ''}`)) as i (i.ref)}{@render flagButton(i.ref, i.name, 'helminth', false, i.ability)}{:else}<p class="empty">{feedable.length ? nothing : 'The list of warframes is being updated. Try again in a few minutes.'}</p>{/each}</div>
 	{:else}
 		<p class="hint">Tap a relic for every copy you have, or type the number. {filter === 'owned' ? 'Search to add another one, for example B5.' : 'All refinements count together.'}</p>
 		<div class="relics">
@@ -331,6 +332,8 @@
 	.count { flex: none; width: 52px; padding: 2px; text-align: center; font-weight: 700; color: var(--accent); background: none; border-color: transparent; appearance: textfield; }
 	.count::-webkit-inner-spin-button { display: none; }
 	.count:hover, .count:focus { background: var(--panel); border-color: var(--edge); }
+	.tap strong { font-weight: 600; }
+	.of { display: block; margin-top: 2px; font-size: 13px; }
 	.tap small { color: var(--muted); }
 	.less { flex: none; width: 34px; padding: 0; background: none; color: var(--muted); touch-action: manipulation; }
 	.kind { margin: 18px 0 8px; }

@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
+	import { page } from '$app/state';
 	import { ago, followPrices, send } from '#lib/client.svelte.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
@@ -14,7 +16,8 @@
 	let { data } = $props();
 
 	const PLACES = 4; // a full squad
-	let chosen = $state<string | null>(null);
+	// Other pages link to one relic.
+	let chosen = $state<string | null>(untrack(() => page.url.searchParams.get('relic')));
 	let offered = $state<string[]>([]);
 	let search = $state('');
 	let other = $state('');

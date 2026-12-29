@@ -198,14 +198,16 @@ test('the menu unfolds the lists without leaving the page', async ({ page }, inf
 test('the Helminth list has warframes only, without primes', async ({ page }, info) => {
 	await logIn(page, me(info));
 	await show(page, 'Helminth');
-	await expect(page.locator('[data-tap]')).toHaveText(['Ash', 'Rhino', 'Volt']);
-	await page.getByRole('button', { name: 'Rhino', exact: true }).click();
+	await expect(page.locator('[data-tap]')).toHaveText(['Roar Rhino', 'Shock Volt', 'Shuriken Ash']);
+	await page.getByLabel('Search', { exact: true }).fill('roar');
+	await expect(page.locator('[data-tap]')).toHaveCount(1);
+	await page.getByRole('button', { name: 'Roar Rhino', exact: true }).click();
 	await expect(page.getByText('1 of 3 done')).toBeVisible();
 	await saved(page);
 	await noSideScroll(page);
 	await page.reload();
 	await show(page, 'Helminth');
-	await expect(page.getByRole('button', { name: 'Rhino', exact: true })).toHaveAttribute('aria-pressed', 'true');
+	await expect(page.getByRole('button', { name: 'Roar Rhino', exact: true })).toHaveAttribute('aria-pressed', 'true');
 	await show(page, 'Mastered');
 	await expect(page.getByRole('button', { name: 'Rhino', exact: true })).toHaveAttribute('aria-pressed', 'false');
 });
@@ -362,6 +364,31 @@ test('suggests which of the owned relics to open, goals first', async ({ page },
 	const name = await next.getByRole('listitem').first().locator('strong').innerText();
 	await next.getByRole('button').first().click();
 	await expect(page.getByRole('heading', { name })).toContainText('2 left');
+});
+
+test('prime sets show what can be crafted and which relics have the rest', async ({ page }, info) => {
+	await logIn(page, me(info));
+	await page.getByRole('button', { name: 'Add a full set of Ash Prime' }).click();
+	await page.getByRole('button', { name: 'Add a full set of Fang Prime' }).click();
+	await page.getByRole('button', { name: 'One less: Fang Prime Blade' }).click();
+	await saved(page);
+	await show(page, 'Relics');
+	await tab(page, 'Axi');
+	await count(page, 'Axi B1 relic').fill('2');
+	await count(page, 'Axi B1 relic').blur();
+	await saved(page);
+	await page.goto(`${BASE}/parts`);
+	const part = (name: string) => page.locator('section', { has: page.getByRole('heading', { name }) });
+	await expect(part('One part missing')).toContainText('Fang Prime');
+	await noSideScroll(page);
+	await page.getByRole('button', { name: 'I crafted Ash Prime' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Take out' }).click();
+	await expect(part('Ready to craft')).toHaveCount(0);
+	await page.getByRole('group', { name: 'Sets' }).getByRole('button', { name: 'Finished' }).click();
+	await expect(page.getByRole('listitem')).toContainText(['Ash Prime']);
+	await page.getByLabel('Search all sets').fill('fang');
+	await page.getByRole('link', { name: 'Axi B1' }).first().click();
+	await expect(page.getByRole('heading', { name: 'Axi B1' })).toContainText('2 left');
 });
 
 test('crafting takes out what it used, after a yes', async ({ page }, info) => {

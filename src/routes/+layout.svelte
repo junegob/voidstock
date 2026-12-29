@@ -67,7 +67,7 @@
 				{@render item(resolve('/'), 'home', 'Overview', page.route.id === '/')}
 				{#if data.signedIn}
 					{@render item(resolve('/open'), 'relic', 'Open a relic', page.route.id === '/open')}
-					{@render item(resolve('/parts'), 'layers', 'Prime parts', page.route.id === '/parts')}
+					{@render item(resolve('/parts'), 'layers', 'Prime sets', page.route.id === '/parts')}
 					{@render item(resolve('/sell'), 'tag', 'Sell', page.route.id === '/sell')}
 					{@render item(resolve('/trades'), 'swap', 'Trades', page.route.id === '/trades')}
 					{@render item(resolve('/rivens'), 'wave', 'Rivens', page.route.id === '/rivens')}
@@ -116,9 +116,11 @@
 	.account[aria-current] { background: var(--tint); color: var(--text); }
 	.account :global(svg) { width: 22px; }
 	.account .text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.page { display: flex; flex-direction: column; width: 100%; max-width: 1180px; min-width: 0; padding: 26px 32px 0; }
-	main { flex: 1; }
+	.page { display: flex; flex-direction: column; min-width: 0; padding: 26px 32px 0; }
+	main { flex: 1; width: 100%; max-width: 1116px; }
 	footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 24px; margin-top: 36px; padding-bottom: 16px; font-size: 11px; color: var(--muted); }
+	/* At the right edge of the window, also when it needs a line of its own. */
+	footer p:last-child { margin-left: auto; text-align: right; }
 	footer p:first-child { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 	footer a { color: inherit; }
 
@@ -143,5 +145,6 @@
 		.open .menu { display: flex; }
 		nav :is(a, .fold), nav .sub a { min-height: 44px; }
 		.page { min-height: calc(100dvh - 57px); padding: 18px 14px 0; }
+		footer p:last-child { margin-left: 0; text-align: left; }
 	}
 </style>
