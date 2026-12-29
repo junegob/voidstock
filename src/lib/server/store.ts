@@ -225,31 +225,38 @@ export function nameIn(game: GameData, id: string): string {
 	throw new Refused('Unknown item. Reload the page.');
 }
 
+export interface NewSale { item: string | null; name?: string; quantity: number; price: number; sure?: boolean }
 /**
  * Selling a copy that is kept for crafting needs `sure`, and so does selling more than was entered.
  * Without it the reason is `protected` or `short`. Without `item`, `name` says what it is.
  */
-export async function markForSale(account: string, sale: { item: string | null; name?: string; quantity: number; price: number; sure?: boolean }, game: GameData) {
+export const markForSale = (account: string, sale: NewSale, game: GameData) => changing(account, (q) => addSale(q, account, sale, game));
+/** All of them or none. */
+export async function markAllForSale(account: string, sales: NewSale[], game: GameData) {
+	if (!sales.length || sales.length > 200) throw new Refused('Choose up to 200 things at once.');
+	await changing(account, async (q) => {
+		for (const sale of sales) await addSale(q, account, sale, game);
+	});
+}
+async function addSale(q: Query, account: string, sale: NewSale, game: GameData): Promise<string> {
 	const { item } = sale;
 	const name = item ? nameIn(game, item) : (sale.name ?? '').trim();
 	if (!name || name.length > 120) throw new Refused('Enter what you sell.');
 	whole(sale.quantity, 1, 9999, 'The quantity');
 	whole(sale.price, 1, 100_000, 'The price');
-	return changing(account, async (q) => {
-		const owned = await getParts(account, q);
-		const onSale = copiesOnSale(await getSales(account, q), game.primes);
-		const wanted = item ? times(contents(item, game.primes), sale.quantity) : {};
-		const kept = protectedCopies(game.primes, owned, await getProgress(account, q));
-		const free = availableCopies(owned, onSale, kept);
-		let needsKept = false;
-		for (const [id, n] of Object.entries(wanted)) {
-			if (n > (owned[id] ?? 0) - (onSale[id] ?? 0) && !sale.sure) throw new Refused(`You didn't enter that many of ${name} in your inventory.`, 'short');
-			if (n > (free[id] ?? 0)) needsKept = true;
-		}
-		if (needsKept && !sale.sure) throw new Refused('This includes a copy you still need for crafting.', 'protected');
-		const [row] = await q<{ id: string }>('INSERT INTO sales (account_id, item_id, item_name, quantity, price) VALUES ($1, $2, $3, $4, $5) RETURNING id', [account, item, item ? null : name, sale.quantity, sale.price]);
-		return row.id;
-	});
+	const owned = await getParts(account, q);
+	const onSale = copiesOnSale(await getSales(account, q), game.primes);
+	const wanted = item ? times(contents(item, game.primes), sale.quantity) : {};
+	const kept = protectedCopies(game.primes, owned, await getProgress(account, q));
+	const free = availableCopies(owned, onSale, kept);
+	let needsKept = false;
+	for (const [id, n] of Object.entries(wanted)) {
+		if (n > (owned[id] ?? 0) - (onSale[id] ?? 0) && !sale.sure) throw new Refused(`You didn't enter that many of ${name} in your inventory.`, 'short');
+		if (n > (free[id] ?? 0)) needsKept = true;
+	}
+	if (needsKept && !sale.sure) throw new Refused('This includes a copy you still need for crafting.', 'protected');
+	const [row] = await q<{ id: string }>('INSERT INTO sales (account_id, item_id, item_name, quantity, price) VALUES ($1, $2, $3, $4, $5) RETURNING id', [account, item, item ? null : name, sale.quantity, sale.price]);
+	return row.id;
 }
 export async function changePrice(account: string, id: string, price: number) {
 	whole(price, 1, 100_000, 'The price');

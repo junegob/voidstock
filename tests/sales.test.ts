@@ -81,6 +81,15 @@ describe('a sale', () => {
 		expect(await store.getSales(a)).toHaveLength(2);
 		for (const name of ['', '  ', 'x'.repeat(121)]) await expect(store.markForSale(a, { item: null, name, quantity: 1, price: 1 }, game)).rejects.toThrow('Enter what you sell');
 	});
+	it('is marked together with others, or none of them is', async () => {
+		const a = await with_({ blade: 3 });
+		const one = { item: 'blade', quantity: 2, price: 10 };
+		await expect(store.markAllForSale(a, [one, one], game)).rejects.toMatchObject({ reason: 'short' });
+		expect(await store.getSales(a)).toEqual([]);
+		await store.markAllForSale(a, [one, { ...one, quantity: 1 }], game);
+		expect(await store.getSales(a)).toHaveLength(2);
+		await expect(store.markAllForSale(a, [], game)).rejects.toThrow('Choose up to 200');
+	});
 	it('changes its price only when asked', async () => {
 		const a = await with_({ blade: 1 });
 		const id = await store.markForSale(a, { item: 'blade', quantity: 1, price: 10 }, game);

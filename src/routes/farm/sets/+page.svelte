@@ -140,7 +140,7 @@
 								<div class="state">
 									{#if kept[x.id]}<span class="badge">{kept[x.id]} kept for crafting</span>{/if}
 									{#if onSale[x.id]}<span class="badge">{onSale[x.id]} for sale</span>{/if}
-									{#if free[x.id]}<span class="badge accent">{free[x.id]} free</span><a href="{resolve('/sell')}?item={x.id}">Sell</a>{/if}
+									{#if free[x.id]}<span class="badge accent">{free[x.id]} spare</span><a href="{resolve('/sell')}?item={x.id}">Sell</a>{/if}
 								</div>
 							{/if}
 							{#if sources.length}

@@ -148,6 +148,7 @@ describe('another account', () => {
 	it('writes only to its own rows', async () => {
 		await store.saveChanges(other, { parts: { blade: 1, bp: 0 }, relics: { 'Axi A1': 0 }, resources: { '/cell': 0 }, ranks: { Gunnery: 3, Piloting: 0 }, missions: { E1: 0 }, progress: { '/fang': { crafted: false, mastered: false, goal: false } } }, game);
 		await store.saveSettings(other, 1, null);
+		await store.markAllForSale(other, [{ item: 'blade', quantity: 1, price: 5, sure: true }, { item: null, name: 'Primed Flow', quantity: 1, price: 5 }], game);
 		expect(await everything(june)).toBe(before);
 	});
 	it('takes nothing along when it is deleted', async () => {

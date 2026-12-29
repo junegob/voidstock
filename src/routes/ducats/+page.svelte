@@ -5,12 +5,12 @@
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { ago, followPrices, send } from '#lib/client.svelte.ts';
-	import Hero from '#lib/components/Hero.svelte';
+	import Basket from '#lib/components/Basket.svelte';
 	import Icon from '#lib/components/Icon.svelte';
-	import Picture from '#lib/components/Picture.svelte';
-	import Stepper from '#lib/components/Stepper.svelte';
+	import PartCard from '#lib/components/PartCard.svelte';
+	import PickHero from '#lib/components/PickHero.svelte';
 	import { listUrl } from '#lib/lists.ts';
-	import { advise, pickDucats, type Counts } from '#lib/stock.ts';
+	import { advise, dealOf, DEALS, pickDucats, spareText, type Counts } from '#lib/stock.ts';
 	import type { Price } from '#lib/types.ts';
 	let { data } = $props();
 
@@ -27,8 +27,7 @@
 	let sort = $state<(typeof SORTS)[number][0]>('deal');
 	/** Also what sells for more than the limit. */
 	let all = $state(false);
-	const deal = (r: Row) => r.ducats / Math.max(1, r.platinum);
-	const listed = $derived((all ? [...low, ...dear] : low).toSorted((a, b) => (sort === 'name' ? 0 : sort === 'ducats' ? b.ducats * b.free - a.ducats * a.free : deal(b) - deal(a)) || a.name.localeCompare(b.name)));
+	const listed = $derived((all ? [...low, ...dear] : low).toSorted((a, b) => (sort === 'name' ? 0 : sort === 'ducats' ? b.ducats * b.free - a.ducats * a.free : dealOf(b.ducats, b.platinum).rate - dealOf(a.ducats, a.platinum).rate) || a.name.localeCompare(b.name)));
 
 	let chosen = $state<Counts>({});
 	const countOf = (r: Row) => Math.min(r.free, chosen[r.id] ?? 0);
@@ -40,13 +39,11 @@
 
 	let need = $state<number | null>(null);
 	let short = $state('');
-	function pick(e: SubmitEvent) {
-		e.preventDefault();
+	function pick(n: number) {
 		short = '';
-		if (!need || need < 1) return;
-		const found = pickDucats(Math.round(need), listed);
+		const found = pickDucats(n, listed);
 		chosen = found ?? Object.fromEntries(listed.map((r) => [r.id, r.free]));
-		if (!found) short = `That is everything here, ${(need - sum(listed, (r) => r.free).ducats).toLocaleString('en')} ducats short.`;
+		if (!found) short = `That is everything here, ${(n - sum(listed, (r) => r.free).ducats).toLocaleString('en')} ducats short.`;
 	}
 
 	let traded = $state<{ text: string; had: Counts } | null>(null);
@@ -87,37 +84,26 @@
 </div>
 
 {#if low.length || dear.length}
-	<Hero art={[...new Set(listed.flatMap((r) => r.image ?? []))].slice(0, 4)}>
-		<p class="worth"><span>Ready to trade in</span><strong>{ready.ducats.toLocaleString('en')} <small>ducats</small></strong></p>
-		<p class="for">{ready.n ? `${parts(ready.n)} that would sell for about ${ready.platinum.toLocaleString('en')} p` : `Everything you have sells for ${data.threshold} p or more.`}</p>
-		<form onsubmit={pick}>
-			<label for="need">How many do you need?</label>
-			<div><input id="need" type="number" min="1" max="100000" step="1" inputmode="numeric" placeholder="500" bind:value={need} /><button class="go" disabled={!listed.length}>Pick for me</button></div>
-		</form>
-	</Hero>
+	<PickHero art={[...new Set(listed.flatMap((r) => r.image ?? []))].slice(0, 4)} title="Ready to trade in" amount={ready.ducats} unit="ducats" bind:need onpick={pick} disabled={!listed.length}
+		text={ready.n ? `${parts(ready.n)} that would sell for about ${ready.platinum.toLocaleString('en')} p` : `Everything you have sells for ${data.threshold} p or more.`} />
 	<div class="tools">
 		<div class="segments" role="group" aria-label="Order">{#each SORTS as [id, name] (id)}<button type="button" aria-pressed={sort === id} onclick={() => (sort = id)}>{name}</button>{/each}</div>
 		{#if dear.length}<label class="check"><input type="checkbox" bind:checked={all} />Also parts worth {data.threshold} p or more</label>{/if}
 	</div>
 {/if}
+{#if listed.length}<p class="small gap">A deal is good when you get many ducats for the platinum you give up. 20 per platinum is great, under 5 is poor. Tap a card once for every copy you want to trade in.</p>{/if}
 {#if waiting}<p class="small gap" role="status">Loading {waiting} {waiting === 1 ? 'price' : 'prices'}, two per second.</p>{/if}
 
 {#if listed.length}
-	<ul class="cards">
+	<ul class="part-cards">
 		{#each listed as r (r.id)}
 			{const n = $derived(countOf(r))}
-			<li class={['card', 'part', { chosen: n }]}>
-				<div class="top">
-					<Picture file={r.image} size={56} />
-					<span class="grow"><button type="button" class="name" aria-pressed={n > 0} onclick={() => (chosen[r.id] = n ? 0 : r.free)}>{r.name}</button><span class="small">{r.free} free · {r.platinum} p, {ago(r.price!.at)}</span></span>
-					<span class="value" data-value={r.ducats >= 100 ? 'gold' : r.ducats >= 45 ? 'silver' : 'bronze'}><Icon name="coin" />{r.ducats}</span>
-				</div>
-				<div class="bottom">
-					<Stepper value={n} max={r.free} label="Trade in {r.name}" onchange={(to) => (chosen[r.id] = to)} />
-					<strong class="sum">{n ? `${(n * r.ducats).toLocaleString('en')} ducats` : ''}</strong>
-					<a class="button icon quiet" href="{resolve('/sell')}?item={r.id}" aria-label="Sell {r.name} to a player instead" title="Sell to a player instead"><Icon name="tag" /></a>
-				</div>
-			</li>
+			{const deal = $derived(dealOf(r.ducats, r.platinum))}
+			<PartCard name={r.name} image={r.image} about="{spareText(r)} · sells for {r.platinum} p, {ago(r.price!.at)}" {n} max={r.free} sum="{(n * r.ducats).toLocaleString('en')} ducats" onchange={(to) => (chosen[r.id] = to)}>
+				{#snippet value()}<span class="coin" data-value={r.ducats >= 100 ? 'gold' : r.ducats >= 45 ? 'silver' : 'bronze'}><Icon name="coin" /></span>{r.ducats}{/snippet}
+				{#snippet extra()}<span class="pips" data-level={deal.level} aria-hidden="true">{#each [1, 2, 3, 4] as i (i)}<i class={{ on: i <= deal.level }}></i>{/each}</span><strong class="deal">{DEALS[deal.level]}</strong><span class="small">{deal.rate >= 10 ? Math.round(deal.rate) : deal.rate.toFixed(1)} ducats per platinum</span>{/snippet}
+				<a class="button icon quiet" href="{resolve('/sell')}?item={r.id}" aria-label="Sell {r.name} to a player instead" title="Sell to a player instead"><Icon name="tag" /></a>
+			</PartCard>
 		{/each}
 	</ul>
 {:else if !waiting}<p class="card empty">{dear.length ? `Nothing sells for less than your limit of ${data.threshold} p.` : "Nothing to trade for ducats. Copies for primes you haven't crafted yet are kept."} <a href={dear.length ? resolve('/sell') : listUrl()}>{dear.length ? 'Sell instead' : 'Open inventory'}</a></p>{/if}
@@ -125,46 +111,18 @@
 {#if low.length}<p class="small note">Parts under <a href={resolve('/account')}>your limit</a> of {data.threshold} p are listed here. Copies you still need for crafting are not.</p>{/if}
 
 {#if picked.n}
-	<div class="basket" role="region" aria-label="Chosen parts">
-		<p role="status"><strong>{picked.ducats.toLocaleString('en')} ducats</strong><span class="small">{short || `${parts(picked.n)}, worth about ${picked.platinum.toLocaleString('en')} p`}</span></p>
-		<button type="button" class="quiet" onclick={() => { chosen = {}; short = ''; }}>Clear</button>
-		<button type="button" class="primary" disabled={busy} onclick={trade}><Icon name="check" />Traded in</button>
-	</div>
+	<Basket total="{picked.ducats.toLocaleString('en')} ducats" about={short || `${parts(picked.n)}, worth about ${picked.platinum.toLocaleString('en')} p`} action="Traded in" {busy} ondo={trade} onclear={() => { chosen = {}; short = ''; }} />
 {/if}
 
 <style>
 	.gap { margin-bottom: 14px; }
 	.undo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
-	.worth span { font-size: 14px; opacity: 0.85; }
-	.worth strong { display: block; font-size: 40px; font-weight: 700; line-height: 1.1; }
-	.worth small { font-size: 18px; font-weight: 600; opacity: 0.85; }
-	.for { margin: 4px 0 16px; font-size: 14px; opacity: 0.85; }
-	form div { display: flex; gap: 8px; margin-top: 4px; }
-	form input { width: 120px; color: var(--text); border-color: transparent; }
-	.go { background: #fff; color: #3b2374; }
-	.tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 12px; }
-	.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px; }
-	.part { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 12px; }
-	.part.chosen { background: var(--tint); outline: 2px solid var(--accent); outline-offset: -1px; }
-	.top { display: flex; align-items: flex-start; gap: 12px; }
-	.top .small { display: block; }
-	.name { justify-content: flex-start; min-height: 0; padding: 0; background: none; border: 0; font-weight: 600; line-height: 1.25; text-align: left; white-space: normal; }
-	/* The whole card chooses it. */
-	.name::after { content: ''; position: absolute; inset: 0; }
-	.bottom { display: flex; align-items: center; gap: 10px; margin-top: auto; }
-	.bottom > :global(:is(.stepper, a)) { position: relative; z-index: 1; }
-	.sum { flex: 1; color: var(--accent); }
-	.value { display: flex; flex: none; align-items: center; gap: 4px; font-weight: 700; }
-	.value :global(svg) { color: var(--coin); }
-	.value[data-value='bronze'] { --coin: #b5743f; }
-	.value[data-value='silver'] { --coin: #8f97b0; }
-	.value[data-value='gold'] { --coin: #cf9a2c; }
+	.coin[data-value='bronze'] { color: #b5743f; }
+	.coin[data-value='silver'] { color: #8f97b0; }
+	.coin[data-value='gold'] { color: #cf9a2c; }
+	.pips { display: flex; gap: 3px; }
+	.pips i { width: 16px; height: 6px; background: var(--raised); }
+	.pips .on { background: var(--accent); }
+	.deal { font-size: 14px; }
 	.note { margin-top: 12px; }
-	.basket { position: sticky; bottom: 12px; z-index: 2; display: flex; align-items: center; gap: 8px; margin-top: 16px; padding: 10px 12px 10px 18px; background: var(--panel); border: 1px solid var(--accent); border-radius: 12px; }
-	.basket p { flex: 1; min-width: 0; }
-	.basket strong { display: block; font-size: 18px; }
-	@media (prefers-reduced-motion: no-preference) {
-		.basket { animation: up 0.2s cubic-bezier(0.2, 0.8, 0.3, 1); }
-		@keyframes up { from { opacity: 0; transform: translateY(16px); } }
-	}
 </style>

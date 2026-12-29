@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { advise, availableCopies, beatenBy, completion, copiesOnSale, pickDucats, protectedCopies, suggestPrice } from '../src/lib/stock.ts';
+import { advise, availableCopies, beatenBy, bestSales, completion, copiesOnSale, dealOf, fitCopies, pickDucats, pickPlatinum, protectedCopies, roomFor, suggestPrice } from '../src/lib/stock.ts';
 import type { Prime } from '../src/lib/types.ts';
 
 const part = (id: string, n = 1, ducats = 45) => ({ id, slug: id, name: id, short: id, ducats, n });
@@ -108,4 +108,33 @@ describe('picking parts for ducats', () => {
 		expect(pickDucats(20_000, many)).not.toBeNull();
 		expect(performance.now() - start).toBeLessThan(2000);
 	});
+});
+
+describe('choosing what to sell', () => {
+	const sets = { set: { bp: 1, blade: 2 } };
+	it('never uses a copy twice', () => {
+		const { counts, left } = fitCopies({ set: 5, blade: 9 }, { bp: 1, blade: 3 }, sets);
+		expect([counts, left]).toEqual([{ set: 1, blade: 1 }, { bp: 0, blade: 0 }]);
+		expect([roomFor('set', { bp: 4, blade: 5 }, sets), roomFor('blade', { blade: 5 }, sets), roomFor('gone', {}, sets)]).toEqual([2, 5, 0]);
+	});
+	it('takes a set only where it brings at least as much as its parts', () => {
+		const free = { bp: 2, blade: 5 };
+		expect(bestSales({ set: 50, bp: 5, blade: 20 }, free, sets)).toEqual({ set: 2, blade: 1 });
+		expect(bestSales({ set: 40, bp: 5, blade: 20 }, free, sets)).toEqual({ bp: 2, blade: 5 });
+		expect(bestSales({ blade: 20 }, free, sets)).toEqual({ blade: 5 });
+	});
+	it('picks the fewest sales, and the cheapest last one that is enough', () => {
+		const prices = { a: 50, b: 20, c: 10 };
+		const counts = { a: 2, b: 2, c: 3 };
+		expect(pickPlatinum(50, counts, prices)).toEqual({ a: 1 });
+		expect(pickPlatinum(58, counts, prices)).toEqual({ a: 1, c: 1 });
+		expect(pickPlatinum(15, counts, prices)).toEqual({ b: 1 });
+		expect(pickPlatinum(105, counts, prices)).toEqual({ a: 2, c: 1 });
+		expect(pickPlatinum(170, counts, prices)).toEqual(counts);
+		expect(pickPlatinum(171, counts, prices)).toBeNull();
+	});
+});
+
+it('rates a deal by the ducats for each platinum', () => {
+	expect([[100, 4], [45, 3], [15, 3], [15, 4], [100, 0]].map(([d, p]) => dealOf(d, p).level)).toEqual([4, 3, 2, 1, 4]);
 });

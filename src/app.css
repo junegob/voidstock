@@ -58,6 +58,10 @@ a.line:hover, button.line:hover { background: var(--raised); }
 [data-era='Requiem'] { --gem: #c4455a; }
 .segments svg[data-era] { margin-right: -2px; }
 
+/* Part cards of Sell and Ducats, and what orders them. */
+.tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 12px; }
+.part-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px; }
+
 /* A small icon on a tinted square, in front of a number or a heading. */
 .emblem { display: grid; flex: none; place-items: center; width: 42px; height: 42px; border-radius: 10px; background: var(--tint); color: var(--accent); }
 

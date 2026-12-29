@@ -111,3 +111,57 @@ export function pickDucats(target: number, parts: { id: string; ducats: number; 
 	}
 	return result;
 }
+
+/** What is in a set, by its id. Everything that is not in here is a single part. */
+export type Sets = Record<string, Counts>;
+const inside = (id: string, sets: Sets): Counts => sets[id] ?? { [id]: 1 };
+/** How many of `id` fit into what is `left`. A set and its parts use the same copies. */
+export const roomFor = (id: string, left: Counts, sets: Sets) => Math.max(0, Math.min(...Object.entries(inside(id, sets)).map(([part, n]) => Math.floor((left[part] ?? 0) / n))));
+export function without(left: Counts, id: string, n: number, sets: Sets): Counts {
+	const result = { ...left };
+	for (const [part, each] of Object.entries(inside(id, sets))) result[part] = (result[part] ?? 0) - each * n;
+	return result;
+}
+/** As much of `wanted` as there is, in its order, and what is left then. */
+export function fitCopies(wanted: Counts, free: Counts, sets: Sets): { counts: Counts; left: Counts } {
+	const counts: Counts = {};
+	let left = free;
+	for (const [id, n] of Object.entries(wanted)) {
+		const fits = Math.min(n, roomFor(id, left, sets));
+		if (fits <= 0) continue;
+		counts[id] = fits;
+		left = without(left, id, fits, sets);
+	}
+	return { counts, left };
+}
+
+/** What to sell so that every copy counts once: a set where it brings at least as much as its parts, and else the parts. */
+export function bestSales(prices: Record<string, number>, free: Counts, sets: Sets): Counts {
+	const gain = (id: string) => prices[id] - Object.entries(sets[id]).reduce((sum, [part, n]) => sum + n * (prices[part] ?? 0), 0);
+	const whole = Object.keys(sets).filter((id) => prices[id] && gain(id) >= 0).sort((a, b) => gain(b) - gain(a));
+	const parts = Object.keys(free).filter((id) => prices[id] && !sets[id]);
+	return fitCopies(Object.fromEntries([...whole, ...parts].map((id) => [id, Infinity])), free, sets).counts;
+}
+
+/** The fewest sales that bring at least `target` platinum, and then as little more as possible. Null if it is not enough. */
+export function pickPlatinum(target: number, counts: Counts, prices: Record<string, number>): Counts | null {
+	const dearest = Object.keys(counts).sort((a, b) => prices[b] - prices[a]);
+	const result: Counts = {};
+	let missing = target;
+	for (const id of dearest) for (let n = counts[id]; n > 0 && missing > 0; n--) {
+		// The last one can be the cheapest that is enough.
+		const last = prices[id] >= missing ? (dearest.findLast((x) => prices[x] >= missing && (result[x] ?? 0) < counts[x]) ?? id) : id;
+		result[last] = (result[last] ?? 0) + 1;
+		missing -= prices[last];
+	}
+	return missing > 0 ? null : result;
+}
+
+/** How many ducats a part gives for each platinum it would sell for, and how good that is, from 1 to 4. */
+export function dealOf(ducats: number, platinum: number): { rate: number; level: 1 | 2 | 3 | 4 } {
+	const rate = ducats / Math.max(1, platinum);
+	return { rate, level: rate >= 20 ? 4 : rate >= 10 ? 3 : rate >= 5 ? 2 : 1 };
+}
+export const DEALS = { 1: 'Poor deal', 2: 'Fair deal', 3: 'Good deal', 4: 'Great deal' } as const;
+/** "2 spare, 1 kept for crafting" */
+export const spareText = (r: { free: number; kept?: number }) => `${r.free} spare${r.kept ? `, ${r.kept} kept for crafting` : ''}`;

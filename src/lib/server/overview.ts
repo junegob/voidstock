@@ -30,12 +30,13 @@ export async function getStock(account: string) {
 		const price = prices[part.id] ?? null;
 		rows.push({ id: part.id, slug: part.slug, name: part.name, image: prime.image, ducats: part.ducats, owned: owned[part.id], onSale: onSale[part.id] ?? 0, kept: kept[part.id] ?? 0, free: free[part.id], price, advice: advise(price?.suggested, settings.threshold) });
 	}
+	const images = new Map(game.primes.flatMap((p) => [p.id, ...p.parts.map((x) => x.id)].map((id) => [id, p.image] as const)));
 	const slugs = new Map(game.primes.flatMap((p) => [[p.id, p.slug] as const, ...p.parts.map((x) => [x.id, x.slug] as const)]));
 	return {
 		owned, progress, settings, rows,
 		sales: sales.filter((s) => !s.item || slugs.has(s.item)).map((s) => {
 			const market = (s.item && prices[s.item]) || null;
-			return { ...s, slug: s.item ? slugs.get(s.item)! : null, name: s.item ? nameIn(game, s.item) : s.name!, market, better: beatenBy(s.price, market?.suggested) };
+			return { ...s, slug: s.item ? slugs.get(s.item)! : null, name: s.item ? nameIn(game, s.item) : s.name!, image: (s.item && images.get(s.item)) || null, market, better: beatenBy(s.price, market?.suggested) };
 		})
 	};
 }
