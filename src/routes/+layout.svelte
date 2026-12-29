@@ -25,7 +25,7 @@
 		return () => narrow.removeEventListener('change', read);
 	});
 	// Trades and the checklist fold out in place. Going to one of their pages unfolds them too.
-	const inside = $derived({ trades: page.route.id === '/sell' || page.route.id === '/trades', lists: page.route.id === '/import/[[list]]' });
+	const inside = $derived({ trades: page.route.id === '/sell' || page.route.id === '/ducats' || page.route.id === '/trades', lists: page.route.id === '/import/[[list]]' });
 	const unfolded = $state(untrack(() => ({ ...inside })));
 	afterNavigate(({ from }) => {
 		open = false;
@@ -75,7 +75,7 @@
 				{#if data.signedIn}
 					{@render item(resolve('/open'), 'relic', 'Open a relic', page.route.id === '/open')}
 					{@render item(resolve('/parts'), 'layers', 'Prime sets', page.route.id === '/parts')}
-					{#snippet trades()}{@render item(resolve('/sell'), 'tag', 'Sell', page.route.id === '/sell')}{@render item(resolve('/trades'), 'clock', 'History', page.route.id === '/trades')}{/snippet}
+					{#snippet trades()}{@render item(resolve('/sell'), 'tag', 'Sell', page.route.id === '/sell')}{@render item(resolve('/ducats'), 'coin', 'Ducats', page.route.id === '/ducats')}{@render item(resolve('/trades'), 'clock', 'History', page.route.id === '/trades')}{/snippet}
 					{@render fold('trades', 'swap', 'Trades', trades)}
 					{@render item(resolve('/rivens'), 'wave', 'Rivens', page.route.id === '/rivens')}
 					{@render item(resolve('/farm'), 'target', 'Farming', page.route.id === '/farm')}

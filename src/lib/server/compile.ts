@@ -1,6 +1,6 @@
 // Turns the lists of warframe.market and the datasets on GitHub into what the pages need.
 import { COMMON } from '#lib/mastery.ts';
-import type { Craftable, GameData, Need, Piece, Prime, Relic, RivenClass, RivenWeapon, Source, WeaponStats } from '#lib/types.ts';
+import type { Craftable, GameData, Need, Piece, Prime, Relic, RivenClass, RivenWeapon, Source, WeaponStats, Mission } from '#lib/types.ts';
 
 export interface MarketItem { id: string; slug: string; gameRef: string; tags: string[]; ducats?: number; i18n: { en: { name: string; thumb?: string } } }
 export interface SetPart { id: string; slug: string; name: string; ducats: number; n: number }
@@ -288,5 +288,21 @@ export function parseWeekly(text: string): WeeklyRiven[] {
 		const weapon = text('compatibility');
 		const [median, min, max] = ['median', 'min', 'max'].map((k) => Number(text(k)));
 		return type && Number.isFinite(median) ? [{ type, weapon: weapon && weapon !== 'null' ? weapon.toUpperCase() : null, rerolled: text('rerolled') === 'true', median, min, max }] : [];
+	});
+}
+
+export interface Region { name: string; systemName: string; missionName?: string; missionType?: string; masteryExp?: number }
+/** The game's data has no points on junctions. Each gives 1,000. */
+const JUNCTION = 1000;
+/** "SPY" -> "Spy" */
+const calm = (s: string) => (s === s.toUpperCase() ? s[0] + s.slice(1).toLowerCase() : s);
+/** Only what gives mastery points. `words` turns the game's names into English. */
+export function compileMissions(regions: Record<string, Region>, words: Record<string, string>): Mission[] {
+	return Object.entries(regions).flatMap(([id, r]) => {
+		const junction = r.missionType === 'MT_JUNCTION';
+		const points = junction ? JUNCTION : (r.masteryExp ?? 0);
+		const [name, planet] = [words[r.name], words[r.systemName]];
+		if (!points || !name || !planet) return [];
+		return [{ id, planet, points, type: junction ? 'Junction' : calm(words[r.missionName ?? ''] ?? 'Mission'), name: junction ? name.toLowerCase().replace(/\b\w/g, (x) => x.toUpperCase()) : name }];
 	});
 }

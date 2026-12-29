@@ -22,7 +22,7 @@ export const USER_AGENT = `Voidstock/${version} (+https://junegob.eu/voidstock; 
 const MINUTE = 60_000;
 const DAY = 86_400_000;
 /** Raise this when compile.ts changes, so that stored game data is replaced right after an update. */
-const GAME_SHAPE = 7;
+const GAME_SHAPE = 8;
 export const FRESH = 10 * MINUTE;
 /** The long list of parts does not need prices to the minute, and asking for all of them that often would be rude. */
 export const FRESH_FOR_LISTS = 6 * 60 * MINUTE;
@@ -129,6 +129,17 @@ const loadOrigins = () =>
 		return c.NO_ORIGINS;
 	});
 
+/** The star chart. Without it that list is empty, and everything else works. */
+const loadMissions = () =>
+	cached('missions', DAY, async () => {
+		const missions = c.compileMissions(await (await outside(`${PLUS}/ExportRegions.json`)).json(), await (await outside(`${PLUS}/dict.en.json`)).json());
+		if (!missions.length) throw new Error('no missions in it');
+		return missions;
+	}).catch((e) => {
+		console.error('No star chart:', e.message);
+		return [];
+	});
+
 /** What each set is made of. That hardly ever changes, so every answer is kept for 90 days. */
 async function loadSets(items: c.MarketItem[]) {
 	const sets = (await stored<Record<string, { at: number; parts: c.SetPart[] }>>('sets'))?.data ?? {};
@@ -157,6 +168,7 @@ export async function refreshGame() {
 	const rows = await cached('weekly-rivens', DAY, async () => c.parseWeekly(await (await outside(WEEKLY)).text()));
 	weekly = { rows, at: (await stored('weekly-rivens'))!.at };
 	const origins = await loadOrigins();
+	const missions = await loadMissions();
 	const wfcd = await loadWfcd(origins);
 	const official = new Map(rows.flatMap((r) => (r.weapon ? [[r.weapon, r.type] as [string, string]] : [])));
 	const primes = c.compilePrimes(items, sets);
@@ -167,7 +179,8 @@ export async function refreshGame() {
 		relics: wfcd.relics,
 		craftables: c.compileCraftables(wfcd.items, wfcd.recipes, new Map(wfcd.names), new Set(primes.map((p) => p.ref)), origins),
 		weapons: c.compileWeapons(marketWeapons, wfcd.items, official),
-		stats: c.compileStats(marketStats)
+		stats: c.compileStats(marketStats),
+		missions
 	};
 	if (!data.primes.length || !data.relics.length || !data.craftables.length || !data.weapons.length) throw new Error('The new game data is incomplete');
 	await store('game', data);

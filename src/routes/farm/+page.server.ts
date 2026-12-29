@@ -1,16 +1,17 @@
-import { bySection, easyMastery, pieceName, placeOf, resourceList } from '#lib/mastery.ts';
+import { bySection, chartPoints, easyMastery, pieceName, placeOf, resourceList } from '#lib/mastery.ts';
 import { copiesOnSale } from '#lib/stock.ts';
 import { getGame } from '#lib/server/catalog.ts';
 import { goalsOf } from '#lib/server/overview.ts';
 import { needAccount } from '#lib/server/guard.ts';
-import { getGear, getParts, getProgress, getRanks, getRelics, getResourceDates, getResources, getSales } from '#lib/server/store.ts';
+import { getGear, getParts, getProgress, getMissions, getRanks, getRelics, getResourceDates, getResources, getSales } from '#lib/server/store.ts';
 import type { PageServerLoad } from './$types';
 
 export const load = (async ({ locals, url }) => {
 	const account = needAccount(locals, url);
 	const game = getGame();
 	const { primes, relics, craftables } = game;
-	const [owned, progress, mine, resources, sales, dates, gear, ranks] = await Promise.all([getParts(account), getProgress(account), getRelics(account), getResources(account), getSales(account), getResourceDates(account), getGear(account), getRanks(account)]);
+	const [owned, progress, mine, resources, sales, dates, gear, ranks, missions] = await Promise.all([getParts(account), getProgress(account), getRelics(account), getResources(account), getSales(account), getResourceDates(account), getGear(account), getRanks(account), getMissions(account)]);
+	const chart = chartPoints(game.missions ?? [], missions);
 	const onSale = copiesOnSale(sales, primes);
 	const free = Object.fromEntries(Object.entries(owned).map(([id, n]) => [id, Math.max(0, n - (onSale[id] ?? 0))]));
 	const goals = craftables.filter((c) => progress[c.ref]?.goal);
@@ -52,8 +53,8 @@ export const load = (async ({ locals, url }) => {
 			.sort((a, b) => b.owned - a.owned || Number(a.vaulted) - Number(b.vaulted) || b.gives.length - a.gives.length),
 		needs: [...needs.values()].sort((a, b) => a.name.localeCompare(b.name)),
 		credits, resources, dates, all: resourceList(craftables),
-		easy: easyMastery(game, free, mine, resources, progress, gear, ranks),
-		ranks, scored: craftables.filter((c) => progress[c.ref]?.mastered).map(({ ref, points, forty }) => ({ ref, points, forty })),
+		easy: easyMastery(game, free, mine, resources, progress, gear, ranks, chart),
+		ranks, chart, scored: craftables.filter((c) => progress[c.ref]?.mastered).map(({ ref, points, forty }) => ({ ref, points, forty })),
 		mastery: [...kinds].map(([kind, k]) => ({ kind, ...k })).sort((a, b) => bySection(a.kind, b.kind))
 	};
 }) satisfies PageServerLoad;

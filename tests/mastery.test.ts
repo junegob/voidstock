@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { bySection, easyMastery, gist, inMyRelics, pieceName, placeOf, estimate, rankAtLeast, rankFor, rankName, resourceList } from '../src/lib/mastery.ts';
-import { compileCraftables, compileOrigins, compileRelics, placeIn, PLEXUS } from '../src/lib/server/compile.ts';
+import { bySection, easyMastery, gist, inMyRelics, chartPoints, byPlanet, pieceName, placeOf, pointsOf, rankAtLeast, rankFor, rankName, resourceList } from '../src/lib/mastery.ts';
+import { compileMissions, compileCraftables, compileOrigins, compileRelics, placeIn, PLEXUS } from '../src/lib/server/compile.ts';
 import type { Craftable, GameData } from '../src/lib/types.ts';
 
 const part = (id: string, n = 1) => ({ id, slug: id, name: `Fang Prime ${id}`, short: id, ducats: 45, n });
@@ -144,12 +144,20 @@ describe('regular gear', () => {
 		expect(names(easyMastery(data, {}, {}, {}, {})).level).toEqual([]);
 		expect(names(easyMastery(data, {}, {}, {}, { '/Khora': { crafted: true } })).level).toEqual(['Khora', 'Venari']);
 	});
-	it('calculates the rank, and how high it can be with missions', () => {
+	it('calculates the rank, with missions', () => {
 		expect([0, 2499, 2500, 2_249_999, 2_250_000, 2_397_500, 3_135_000].map(rankFor)).toEqual([0, 0, 1, 29, 30, 31, 36]);
 		expect([rankName(30), rankName(32)]).toEqual(['Mastery Rank 30', 'Legendary 2']);
 		const items = Array.from({ length: 30 }, (_, i) => ({ ref: `/${i}`, points: 3000 }));
 		const all = Object.fromEntries(items.map((i) => [i.ref, { mastered: true }])); // 90,000 points, which is rank 6
-		expect(estimate(items, all, {})).toEqual({ points: 90_000, rank: 6, most: 7, missions: 54_000 });
+		expect(pointsOf(items, all, { Piloting: 2 })).toBe(93_000);
+		const word = { '/e': 'Earth', '/m': 'Mars', '/a': 'Mantle', '/b': 'Pacific', '/j': 'MARS JUNCTION', '/t': 'CAPTURE', '/s': 'Saya' };
+		const chart = compileMissions({
+			M1: { name: '/a', systemName: '/m', missionName: '/t', masteryExp: 24 }, J: { name: '/j', systemName: '/e', missionType: 'MT_JUNCTION', masteryExp: 0 },
+			E1: { name: '/b', systemName: '/e', missionName: '/t', masteryExp: 16 }, E2: { name: '/s', systemName: '/e', masteryExp: 0 }
+		}, word);
+		expect(byPlanet(chart).map(([p, list]) => [p, list.map((m) => `${m.name} ${m.type} ${m.points}`)])).toEqual([['Earth', ['Pacific Capture 16', 'Mars Junction Junction 1000']], ['Mars', ['Mantle Capture 24']]]);
+		expect(chartPoints(chart, { E1: 1, J: 2, gone: 2 })).toBe(2016);
+		expect(rankAtLeast([], {}, {}, 2500)).toBe(1);
 	});
 	it('uses the parts somebody has', () => {
 		const pieces = [{ id: 'bp', name: 'Blueprint', n: 1 }, { id: 'ch', name: 'Chassis', n: 1 }];

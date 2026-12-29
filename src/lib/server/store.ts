@@ -52,6 +52,9 @@ export const getGear = async (account: string, q: Query = query): Promise<Counts
 	toMap(await q<{ k: string; v: number }>('SELECT ref AS k, quantity AS v FROM gear WHERE account_id = $1', [account]));
 export const getRanks = async (account: string): Promise<Counts> =>
 	toMap(await query<{ k: string; v: number }>('SELECT name AS k, quantity AS v FROM ranks WHERE account_id = $1', [account]));
+/** 1 is done, 2 is done on the Steel Path too. */
+export const getMissions = async (account: string): Promise<Counts> =>
+	toMap(await query<{ k: string; v: number }>('SELECT node AS k, quantity AS v FROM missions WHERE account_id = $1', [account]));
 export async function getProgress(account: string, q: Query = query): Promise<ProgressMap> {
 	const rows = await q<{ ref: string; crafted: boolean; mastered: boolean; goal: boolean; helminth: boolean; maxed: boolean }>('SELECT ref, crafted, mastered, goal, helminth, maxed FROM progress WHERE account_id = $1', [account]);
 	return Object.fromEntries(rows.map(({ ref, ...rest }) => [ref, rest]));
@@ -83,8 +86,8 @@ async function changing<T>(account: string, work: (q: Query) => Promise<T>): Pro
 	});
 }
 
-export interface Changes { parts?: Record<string, number>; relics?: Record<string, number>; resources?: Record<string, number>; gear?: Record<string, number>; ranks?: Record<string, number>; progress?: Record<string, { crafted: boolean; mastered: boolean; goal: boolean; helminth?: boolean; maxed?: boolean }> }
-const TABLES = { parts: ['item_id', 99_999], relics: ['name', 99_999], resources: ['ref', 9_999_999_999], gear: ['ref', 99_999], ranks: ['name', HIGHEST_RANK] } as const;
+export interface Changes { parts?: Record<string, number>; relics?: Record<string, number>; resources?: Record<string, number>; gear?: Record<string, number>; ranks?: Record<string, number>; missions?: Record<string, number>; progress?: Record<string, { crafted: boolean; mastered: boolean; goal: boolean; helminth?: boolean; maxed?: boolean }> }
+const TABLES = { parts: ['item_id', 99_999], relics: ['name', 99_999], resources: ['ref', 9_999_999_999], gear: ['ref', 99_999], ranks: ['name', HIGHEST_RANK], missions: ['node', 2] } as const;
 /** Sets quantities, as the checklists send them. Sending the same twice changes nothing. */
 export async function saveChanges(account: string, changes: Changes, game: GameData) {
 	const allowed = {
@@ -92,13 +95,14 @@ export async function saveChanges(account: string, changes: Changes, game: GameD
 		relics: () => new Set(game.relics.map((r) => r.name)),
 		resources: () => new Set([CREDITS, ...game.craftables.flatMap((c) => c.needs.map((n) => n.ref))]),
 		gear: () => new Set(game.craftables.flatMap((c) => c.pieces?.map((p) => p.id) ?? [])),
-		ranks: () => new Set(RANKS)
+		ranks: () => new Set(RANKS),
+		missions: () => new Set(game.missions?.map((m) => m.id))
 	};
 	const refs = new Set([...game.primes.map((p) => p.ref), ...game.craftables.map((x) => x.ref)]);
 	const total = Object.values(changes).reduce((n, c) => n + Object.keys(c ?? {}).length, 0);
 	if (total > 3000) throw new Refused('Too many changes at once.');
 	await changing(account, async (q) => {
-		for (const kind of ['parts', 'relics', 'resources', 'gear', 'ranks'] as const) {
+		for (const kind of ['parts', 'relics', 'resources', 'gear', 'ranks', 'missions'] as const) {
 			const entries = Object.entries(changes[kind] ?? {});
 			if (!entries.length) continue;
 			const [column, max] = TABLES[kind];
@@ -182,7 +186,7 @@ export async function craft(account: string, ref: string, { take, preview }: { t
 	return changing(account, async (q) => {
 		const was = { crafted: false, mastered: false, goal: false, helminth: false, maxed: false, ...(await getProgress(account, q))[ref] };
 		if (was.crafted || was.mastered) throw new Refused('That is marked as crafted already.');
-		const empty = (): Required<Changes> => ({ parts: {}, relics: {}, resources: {}, gear: {}, ranks: {}, progress: {} });
+		const empty = (): Required<Changes> => ({ parts: {}, relics: {}, resources: {}, gear: {}, ranks: {}, missions: {}, progress: {} });
 		const result: Crafting = { takes: [], before: empty(), after: empty() };
 		result.before.progress[ref] = was;
 		result.after.progress[ref] = { ...was, crafted: true };
@@ -344,6 +348,7 @@ export async function exportAccount(account: string, unseal: (s: string | null) 
 		parts: await query('SELECT item_id, quantity FROM parts WHERE account_id = $1', [account]),
 		progress: await query('SELECT ref, crafted, mastered, goal, helminth, maxed FROM progress WHERE account_id = $1', [account]),
 		ranks: await query('SELECT name, quantity AS rank FROM ranks WHERE account_id = $1', [account]),
+		missions: await query('SELECT node, quantity > 1 AS steel_path FROM missions WHERE account_id = $1', [account]),
 		relics: await query('SELECT name, quantity, used_at FROM relics WHERE account_id = $1', [account]),
 		resources: await query('SELECT ref, quantity::float8 AS quantity, updated_at FROM resources WHERE account_id = $1', [account]),
 		gear: await query('SELECT ref, quantity FROM gear WHERE account_id = $1', [account]),

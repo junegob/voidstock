@@ -176,6 +176,29 @@ test('intrinsics are typed, and count after a reload', async ({ page }, info) =>
 	expect((await page.goto(`${BASE}/import/nonsense`))!.status()).toBe(404);
 });
 
+test('the star chart is marked by planet or by mission, and counts', async ({ page }, info) => {
+	await logIn(page, me(info));
+	await show(page, 'Star chart');
+	const way = (name: string) => page.getByRole('button', { name: new RegExp(`^${name}: `) });
+	await way('Earth, Normal').click();
+	await expect(way('Earth, Normal')).toContainText('3 of 3');
+	await expect(way('Whole star chart, Normal')).toContainText('3 of 4');
+	await page.getByRole('button', { name: 'Earth', exact: true }).click();
+	await expect(page.getByRole('button', { name: "Saya's Visions" })).toHaveCount(0); // gives no points
+	await page.getByRole('button', { name: 'Steel Path: Mars Junction' }).click();
+	await page.getByRole('button', { name: 'Pacific', exact: true }).click(); // off again
+	await expect(way('Earth, Normal')).toContainText('2 of 3');
+	await expect(way('Earth, Steel Path')).toContainText('1 of 3');
+	await noSideScroll(page);
+	await saved(page);
+	await page.reload();
+	await expect(way('Earth, Normal')).toContainText('2 of 3');
+	await page.getByLabel('Search').fill('ara');
+	await expect(page.locator('[data-tap]')).toHaveCount(1);
+	await show(page, 'Rank and intrinsics');
+	await expect(page.getByText('2,024 of them from missions and junctions')).toBeVisible();
+});
+
 test('the menu unfolds the lists without leaving the page', async ({ page }, info) => {
 	await logIn(page, me(info));
 	await page.goto(`${BASE}/farm`);
@@ -195,6 +218,7 @@ test('the menu unfolds the lists without leaving the page', async ({ page }, inf
 	await expect(menu.getByRole('link', { name: 'Relics', exact: true })).toHaveCount(0);
 	await menu.getByRole('button', { name: 'Trades', exact: true }).click();
 	await expect(menu.getByRole('link', { name: 'Sell', exact: true })).toBeVisible();
+	await expect(menu.getByRole('link', { name: 'Ducats', exact: true })).toBeVisible();
 	await menu.getByRole('link', { name: 'History', exact: true }).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Trade history');
 });
@@ -438,7 +462,7 @@ test('crafting takes out what it used, after a yes', async ({ page }, info) => {
 
 test('resources for goals show how old the numbers are', async ({ page }, info) => {
 	await logIn(page, me(info));
-	await page.goto(`${BASE}/farm`);
+	await page.goto(`${BASE}/farm?view=goals`);
 	await page.getByLabel('Add a goal').fill('rhino pr');
 	await page.getByRole('button', { name: /Rhino Prime/ }).click();
 	await expect(page.getByRole('button', { name: 'Remove the goal Rhino Prime' })).toBeVisible();
@@ -461,10 +485,9 @@ test('selling: suggestion, mark, sold, undo', async ({ page }, info) => {
 	await page.goto(`${BASE}/sell`);
 	// Not crafted: two blades and one blueprint are kept.
 	const sell = page.locator('section', { hasText: 'Sell for platinum' });
-	const ducats = page.locator('section', { hasText: 'Trade for ducats' });
 	await expect(sell.getByRole('link', { name: /Fang Prime Blade/ })).toContainText('2 free');
 	await expect(sell).toContainText('20 p');
-	await expect(ducats.getByRole('link', { name: /Fang Prime Blueprint/ })).toContainText('ducats per platinum');
+	await expect(page.getByText('1 more part is worth more as ducats')).toBeVisible();
 	await noSideScroll(page);
 	await sell.getByRole('link', { name: /Fang Prime Blade/ }).click();
 	await expect(page.getByLabel('Price in platinum')).toHaveValue('20');
@@ -484,6 +507,23 @@ test('selling: suggestion, mark, sold, undo', async ({ page }, info) => {
 	await page.goto(`${BASE}/parts?set=fang_prime_set`);
 	await expect(page.getByRole('spinbutton', { name: 'Fang Prime Blade' })).toHaveValue('4');
 	await noSideScroll(page);
+});
+
+test('ducats: what is free, traded and undone', async ({ page }, info) => {
+	await logIn(page, me(info));
+	for (let i = 0; i < 4; i++) await tap(page, 'Fang Prime Blueprint').click();
+	await saved(page);
+	await page.goto(`${BASE}/ducats`);
+	const part = page.getByRole('listitem').filter({ hasText: 'Fang Prime Blueprint' });
+	await expect(part).toContainText('3 free'); // one is kept
+	await noSideScroll(page);
+	await part.getByLabel('How many of Fang Prime Blueprint were traded').fill('2');
+	await part.getByRole('button', { name: 'Traded: Fang Prime Blueprint' }).click();
+	await expect(part).toContainText('1 free');
+	await page.getByRole('button', { name: 'Undo' }).click();
+	await expect(part).toContainText('3 free');
+	await part.getByRole('link', { name: 'Sell Fang Prime Blueprint to a player instead' }).click();
+	await expect(page.getByLabel('Price in platinum')).toBeVisible();
 });
 
 test('a kept copy is only sold after a second yes', async ({ page }, info) => {
@@ -543,7 +583,7 @@ test('a riven gets grades, advice and an honest price', async ({ page }, info) =
 
 test('goals show missing parts, relics and resources', async ({ page }, info) => {
 	await logIn(page, me(info));
-	await page.goto(`${BASE}/farm`);
+	await page.goto(`${BASE}/farm?view=goals`);
 	await page.getByLabel('Add a goal').fill('fang pr');
 	await page.getByRole('button', { name: /Fang Prime/ }).click();
 	await expect(page.getByText('0 of 5 parts').or(page.getByText('0 of 4 parts')).or(page.getByText('0 of 3 parts'))).toBeVisible();

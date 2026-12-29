@@ -65,7 +65,7 @@
 		{#if !m.imported}<a class="button go" href={listUrl()}>Open checklist</a>{/if}
 	</Hero>
 	<ul class="tiles">
-		<li class="card rise"><span class="emblem"><Icon name="swap" /></span><p><span>To trade for ducats</span><strong>{m.ducats.toLocaleString('en')}</strong></p></li>
+		<li class="card rise"><span class="emblem"><Icon name="swap" /></span><p><span><a href={resolve('/ducats')}>To trade for ducats</a></span><strong>{m.ducats.toLocaleString('en')}</strong></p></li>
 		<li class="card rise"><span class="emblem"><Icon name="tag" /></span><p><span>For sale</span><strong>{m.open}</strong></p></li>
 		<li class="card rise"><span class="emblem"><Icon name="layers" /></span><p><span>Complete sets</span><strong>{m.complete}</strong></p></li>
 	</ul>
@@ -92,12 +92,12 @@
 			</ul>
 		</section>
 		<section class="card">
-			<div class="between"><h2>Farming goals</h2><a class="small" href={resolve('/farm')}>{m.moreGoals ? `${m.moreGoals} more` : 'Farming'}</a></div>
+			<div class="between"><h2>Farming goals</h2><a class="small" href="{resolve('/farm')}?view=goals">{m.moreGoals ? `${m.moreGoals} more` : 'Farming'}</a></div>
 			<ul class="rows">
 				{#each m.goals as g (g.ref)}
-					<li><a class="line" href={g.slug ? `${resolve('/parts')}?set=${g.slug}` : resolve('/farm')}>{#if g.image}<Picture file={g.image} size={44} />{:else}<span class="emblem"><Icon name="target" /></span>{/if}<span class="grow"><strong>{g.name}</strong>
+					<li><a class="line" href={g.slug ? `${resolve('/parts')}?set=${g.slug}` : `${resolve('/farm')}?view=goals`}>{#if g.image}<Picture file={g.image} size={44} />{:else}<span class="emblem"><Icon name="target" /></span>{/if}<span class="grow"><strong>{g.name}</strong>
 						{#if g.parts}<span class="bar meter"><i style="width: {Math.round((g.parts.have / g.parts.need) * 100)}%"></i></span>{/if}</span><span class="small">{g.parts ? `${g.parts.have} of ${g.parts.need} parts` : 'Not crafted'}</span></a></li>
-				{:else}<li class="empty">Choose something you want to craft, and see what it still needs. <a href={resolve('/farm')}>Add a goal</a></li>{/each}
+				{:else}<li class="empty">Choose something you want to craft, and see what it still needs. <a href="{resolve('/farm')}?view=goals">Add a goal</a></li>{/each}
 			</ul>
 		</section>
 		{#if m.easy.length}

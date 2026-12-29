@@ -29,7 +29,7 @@ function readRiven(b: Body) {
 }
 
 const actions: Record<string, Work> = {
-	save: (a, b) => store.saveChanges(a, { parts: b.parts, relics: b.relics, resources: b.resources, gear: b.gear, ranks: b.ranks, progress: b.progress } as store.Changes, getGame()),
+	save: (a, b) => store.saveChanges(a, { parts: b.parts, relics: b.relics, resources: b.resources, gear: b.gear, ranks: b.ranks, missions: b.missions, progress: b.progress } as store.Changes, getGame()),
 	imported: (a) => store.finishImport(a),
 	prices: async (a, b) => {
 		limit(a, 'prices', 60, 60_000);

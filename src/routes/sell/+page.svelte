@@ -20,10 +20,8 @@
 	const priceOf = (r: { id: string; price: Price | null }) => prices[r.id] ?? r.price;
 	const free = $derived(data.rows.filter((r) => r.free > 0).map((r) => { const price = priceOf(r); return { ...r, price, advice: advise(price?.suggested, data.threshold) }; }));
 	const sell = $derived([...data.sets.map((s) => ({ ...s, price: priceOf(s) })).filter((s) => advise(s.price?.suggested, data.threshold) === 'sell'), ...free.filter((r) => r.advice === 'sell')].sort((a, b) => b.price!.suggested! - a.price!.suggested!));
-	const ducats = $derived(free.filter((r) => r.advice === 'ducats').sort((a, b) => b.ducats / Math.max(1, b.price!.suggested!) - a.ducats / Math.max(1, a.price!.suggested!)));
+	const ducats = $derived(free.filter((r) => r.advice === 'ducats').length);
 	const unknown = $derived(free.filter((r) => r.advice === 'unknown'));
-	const totalDucats = $derived(ducats.reduce((n, r) => n + r.ducats * r.free, 0));
-	const perPlatinum = (d: number, p: number) => (d / Math.max(1, p)).toFixed(1);
 
 	onMount(() => {
 		const stops = [
@@ -96,8 +94,8 @@
 	<li>
 		<a class="line" href="?item={r.id}" data-sveltekit-noscroll aria-current={itemId === r.id}>
 			<Picture file={r.image} />
-			<span class="grow"><strong>{r.name}</strong><span class="small">{r.free} free{#if kind === 'ducats' && r.price?.suggested}, {perPlatinum(r.ducats!, r.price.suggested)} ducats per platinum{/if}</span></span>
-			<span class="number"><strong>{kind === 'ducats' ? `${r.ducats! * r.free} ducats` : kind === 'sell' ? `${r.price!.suggested} p` : `${r.ducats} ducats`}</strong><span class="small">{r.price ? (kind === 'ducats' ? `${r.price.suggested} p, ` : kind === 'unknown' ? 'no sellers, ' : '') + ago(r.price.at) : waiting ? 'loading' : 'no price'}</span></span>
+			<span class="grow"><strong>{r.name}</strong><span class="small">{r.free} free</span></span>
+			<span class="number"><strong>{kind === 'sell' ? `${r.price!.suggested} p` : `${r.ducats} ducats`}</strong><span class="small">{r.price ? (kind === 'unknown' ? 'no sellers, ' : '') + ago(r.price.at) : waiting ? 'loading' : 'no price'}</span></span>
 		</a>
 	</li>
 {/snippet}
@@ -114,8 +112,8 @@
 			{#if !free.length}<p class="card empty">Nothing is free to sell. Copies for primes you haven't crafted yet are kept. <a href={listUrl()}>Open checklist</a></p>{/if}
 			{#if waiting}<p class="small" role="status">Loading {waiting} {waiting === 1 ? 'price' : 'prices'}, two per second.</p>{/if}
 			{#if sell.length}<section class="card"><h2>Sell for platinum</h2><ul class="rows">{#each sell as r (r.id)}{@render row(r, 'sell')}{/each}</ul></section>{/if}
-			{#if ducats.length}<section class="card"><div class="between"><h2>Trade for ducats</h2><strong>{totalDucats.toLocaleString('en')} ducats</strong></div><p class="small">These sell for less than <a href={resolve('/account')}>your limit</a> of {data.threshold} p.</p><ul class="rows">{#each ducats as r (r.id)}{@render row(r, 'ducats')}{/each}</ul></section>{/if}
 			{#if unknown.length}<section class="card"><h2>No price</h2><p class="small">Nobody online sells these, or the price is still loading. Check before you trade them for ducats.</p><ul class="rows">{#each unknown as r (r.id)}{@render row(r, 'unknown')}{/each}</ul></section>{/if}
+			{#if ducats}<p class="small">{ducats} more {ducats === 1 ? 'part is' : 'parts are'} worth more as <a href={resolve('/ducats')}>ducats</a>.</p>{/if}
 		{:else if view === 'open'}
 			<ul class="card rows">
 				{#each data.sales as s (s.id)}

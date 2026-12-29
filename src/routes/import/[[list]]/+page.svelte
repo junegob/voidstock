@@ -11,10 +11,11 @@
 	import Picture from '#lib/components/Picture.svelte';
 	import RelicGem from '#lib/components/RelicGem.svelte';
 	import RelicGroups from '#lib/components/RelicGroups.svelte';
+	import StarChart from '#lib/components/StarChart.svelte';
 	import TextBox from '#lib/components/TextBox.svelte';
 	import { HELMINTH_ABILITY } from '#lib/helminth.ts';
 	import { LISTS, listUrl, tabOf, tabsOf, type ListId } from '#lib/lists.ts';
-	import { bySection, HIGHEST_RANK, INTRINSICS, pieceName } from '#lib/mastery.ts';
+	import { bySection, chartPoints, HIGHEST_RANK, INTRINSICS, pieceName } from '#lib/mastery.ts';
 	import { completion, isCrafted, type Counts, type ProgressMap } from '#lib/stock.ts';
 	interface Buildable { ref: string; name: string; kind: string; parts: { id: string; name: string; n: number; other?: boolean }[] }
 	let { data } = $props();
@@ -23,6 +24,8 @@
 	const parts = $state<Counts>(untrack(() => ({ ...data.parts })));
 	const gear = $state<Counts>(untrack(() => ({ ...data.gear })));
 	const ranks = $state<Counts>(untrack(() => ({ ...data.ranks })));
+	const missions = $state<Counts>(untrack(() => ({ ...data.done })));
+	const chart = $derived(chartPoints(data.missions, missions));
 	const relics = $state<Counts>(untrack(() => ({ ...data.relics })));
 	const progress = $state<ProgressMap>(untrack(() => structuredClone($state.snapshot(data.progress))));
 	const saver = new Saver();
@@ -33,20 +36,21 @@
 		blueprints: [['open', 'Not crafted'], ['missing', 'Missing parts'], ['complete', 'Complete'], ['all', 'Everything']],
 		mastered: [['all', 'Everything'], ['open', 'To do'], ['crafted', 'Crafted'], ['done', 'Done']],
 		ranks: [['all', 'Everything']],
+		missions: [['all', 'Everything'], ['open', 'To do'], ['steel', 'Steel Path to do']],
 		helminth: [['all', 'Everything'], ['open', 'To do'], ['done', 'Done']],
 		relics: [['owned', 'Owned'], ['all', 'Everything'], ['missing', 'Not owned'], ['current', 'Not vaulted']]
 	} as const;
 	// Every list keeps its own tab and filter.
-	const filters = $state<Record<ListId, string>>(untrack(() => ({ primes: 'all', blueprints: 'open', mastered: 'all', ranks: 'all', helminth: 'all', relics: Object.values(data.relics).some((n) => n > 0) ? 'owned' : 'all' })));
+	const filters = $state<Record<ListId, string>>(untrack(() => ({ primes: 'all', blueprints: 'open', mastered: 'all', ranks: 'all', missions: 'all', helminth: 'all', relics: Object.values(data.relics).some((n) => n > 0) ? 'owned' : 'all' })));
 	const filter = $derived(filters[step]);
 	const chosen = $state<Partial<Record<ListId, string>>>({});
 	let search = $state('');
 	let field = $state<HTMLInputElement>();
 	let grid = $state<HTMLElement>();
 
-	type Counted = 'parts' | 'relics' | 'gear' | 'ranks';
+	type Counted = 'parts' | 'relics' | 'gear' | 'ranks' | 'missions';
 	type Kind = Counted | 'progress';
-	const counts = { parts, relics, gear, ranks };
+	const counts = { parts, relics, gear, ranks, missions };
 	const most = (kind: Counted, key: string) => (kind === 'ranks' ? HIGHEST_RANK : 99_999);
 	type Change = { kind: Kind; key: string; to: unknown };
 	let history = $state.raw<{ what: string; back: Change[] }[]>([]);
@@ -93,7 +97,7 @@
 	};
 
 	// Filters look at how things were when they were chosen. Otherwise whatever is tapped would vanish and the rest would move under the finger.
-	const copy = () => ({ parts: { ...parts }, gear: { ...gear }, relics: { ...relics }, ranks: { ...ranks }, progress: $state.snapshot(progress) as ProgressMap });
+	const copy = () => ({ parts: { ...parts }, gear: { ...gear }, relics: { ...relics }, ranks: { ...ranks }, missions: { ...missions }, progress: $state.snapshot(progress) as ProgressMap });
 	let before = $state.raw(copy());
 	function choose(to: string) {
 		filters[step] = to;
@@ -102,7 +106,7 @@
 	const words = $derived(search.toLowerCase().split(/\s+/).filter(Boolean));
 	const ALL = 'All';
 	const tabs = $derived.by(() => {
-		if (step === 'ranks' || step === 'helminth') return [];
+		if (step === 'ranks' || step === 'missions' || step === 'helminth') return [];
 		const found = step === 'relics' ? [...new Set(data.relicNames.map((r) => r.name.split(' ')[0]))] : tabsOf((step === 'primes' ? data.primes : step === 'blueprints' ? data.blueprints : data.items).map((i) => i.kind));
 		return found.length > 1 ? [...found, ALL] : [];
 	});
@@ -137,6 +141,7 @@
 	const feedable = $derived(data.items.filter((i) => i.helminth).map((i) => ({ ...i, ability: HELMINTH_ABILITY[i.name] })).sort((a, b) => (a.ability ?? a.name).localeCompare(b.ability ?? b.name)));
 	const fed = $derived(feedable.filter((i) => progress[i.ref]?.helminth).length);
 	const shownRelics = $derived(step === 'relics' ? data.relicNames.filter((r) => relicFits(r) && fits(r.name)) : []);
+	const missionFits = (m: { id: string; name: string; planet: string; type: string }) => fits(`${m.name} ${m.planet} ${m.type}`) && (filter === 'all' || (before.missions[m.id] ?? 0) < (filter === 'open' ? 1 : 2));
 	const total = $derived(Object.values(parts).reduce((a, b) => a + b, 0));
 
 	const targets = () => [...(grid?.querySelectorAll<HTMLElement>('[data-tap]') ?? [])];
@@ -272,7 +277,7 @@
 		{:else}<p class="empty">{data.blueprints.length ? nothing : 'The list of blueprints is being updated. Try again in a few minutes.'}</p>{/each}
 	{:else if step === 'mastered'}
 		<p class="hint">Tap what you levelled to the maximum. The hammer marks what is crafted, but not levelled yet.</p>
-		{#if !words.length}<Estimate items={data.items} {progress} {ranks} short />{/if}
+		{#if !words.length}<Estimate items={data.items} {progress} {ranks} {chart} short />{/if}
 		{#each kinds as kind (kind)}
 			{const every = $derived(data.items.filter((i) => i.kind === kind))}
 			<h2 class="kind">{kind} <span class="small">{every.filter((i) => progress[i.ref]?.mastered).length} of {every.length}</span></h2>
@@ -281,11 +286,18 @@
 			</div>
 		{:else}<p class="empty">{nothing}</p>{/each}
 	{:else if step === 'ranks'}
-		<Estimate items={data.items} {progress} {ranks} />
+		<Estimate items={data.items} {progress} {ranks} {chart} />
 		{#each Object.entries(INTRINSICS) as [kind, names] (kind)}
 			<h2 class="kind">{kind}</h2>
 			<div class="many">{#each names as name (name)}{@render chip('ranks', name, `${name} intrinsic`, name, 1)}{/each}</div>
 		{/each}
+	{:else if step === 'missions'}
+		<p class="hint">Tap Normal or Steel Path to mark a whole planet, or open it for single missions. Only what gives mastery points is listed.</p>
+		{#if data.missions.length}
+			<StarChart missions={data.missions} done={missions} unfold={words.length > 0 || filter !== 'all'} set={(what, to) => change(what, Object.entries(to).map(([key, n]) => ({ kind: 'missions', key, to: n })))}
+				fits={missionFits} />
+			{#if !data.missions.some(missionFits)}<p class="empty">{nothing}</p>{/if}
+		{:else}<p class="empty">The star chart is being updated. Try again in a few minutes.</p>{/if}
 	{:else if step === 'helminth'}
 		<p class="hint">Tap every warframe you gave to the Helminth. {fed} of {feedable.length} done.</p>
 		<div class="codex below">{#each feedable.filter((i) => itemFits(i.ref, 'helminth') && fits(`${i.name} ${i.ability ?? ''}`)) as i (i.ref)}{@render flagButton(i.ref, i.name, 'helminth', i.image, false, i.ability)}{:else}<p class="empty">{feedable.length ? nothing : 'The list of warframes is being updated. Try again in a few minutes.'}</p>{/each}</div>
@@ -354,7 +366,7 @@
 	.won :global(svg) { width: 24px; height: 24px; }
 	.flag > .less { position: absolute; top: 4px; right: 4px; min-height: 34px; border-radius: 8px; }
 	.flag > .forty { right: auto; left: 4px; }
-	:is(.many, .codex) .empty { grid-column: 1 / -1; }
+	.codex .empty { grid-column: 1 / -1; }
 	@media (max-width: 800px) {
 		.codex { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
 		.flag .tap { padding-inline: 8px; font-size: 13px; }

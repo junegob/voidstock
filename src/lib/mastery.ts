@@ -1,6 +1,6 @@
 // Which mastery points are easiest to get with what somebody already has. Pure, like stock.ts.
 import { completion, isCrafted, type Counts, type ProgressMap } from './stock.ts';
-import type { Craftable, GameData, Piece, Source } from './types.ts';
+import type { Craftable, GameData, Mission, Piece, Source } from './types.ts';
 
 /** The sections of the checklist, in the order of the codex. */
 export const SECTIONS = ['Warframes', 'Archwings and Necramechs', 'Primary', 'Secondary', 'Kitguns', 'Melee', 'Zaws', 'Sentinels', 'Kubrows', 'Kavats', 'MOAs and Hounds', 'Predasites and Vulpaphylas', 'Companion weapons', 'Archguns', 'Archmelee', 'K-Drives', 'Amps', 'Railjack'];
@@ -32,27 +32,30 @@ export interface Suggestion { ref: string; name: string; points: number; slug: s
 export interface Suggestions { level: Suggestion[]; craft: Suggestion[]; finish: Suggestion[]; buy: Suggestion[]; frames: Suggestion[]; more: Suggestion[] }
 
 type Scored = Pick<Craftable, 'ref' | 'points' | 'forty'>;
-/** What everything marked as mastered and the intrinsics add up to. Missions are not known. */
-export function pointsOf(items: Scored[], progress: ProgressMap, ranks: Counts): number {
+/** What everything marked as mastered, the intrinsics and `chart`, the points from missions, add up to. */
+export function pointsOf(items: Scored[], progress: ProgressMap, ranks: Counts, chart = 0): number {
 	const levelled = items.reduce((sum, c) => sum + (progress[c.ref]?.mastered ? (c.points ?? 0) * (c.forty && progress[c.ref]?.maxed ? 4 / 3 : 1) : 0), 0);
-	return Math.round(levelled) + Object.values(INTRINSICS).flat().reduce((sum, name) => sum + (ranks[name] ?? 0) * 1500, 0);
+	return chart + Math.round(levelled) + Object.values(INTRINSICS).flat().reduce((sum, name) => sum + (ranks[name] ?? 0) * 1500, 0);
 }
 /** Rank n takes 2,500 × n² points up to 30, and every Legendary rank 147,500 more. */
 export const pointsAt = (rank: number) => 2500 * Math.min(rank, 30) ** 2 + 147_500 * Math.max(0, rank - 30);
 export const rankFor = (points: number) => (points < pointsAt(30) ? Math.floor(Math.sqrt(points / 2500)) : 30 + Math.floor((points - pointsAt(30)) / 147_500));
 export const rankName = (rank: number) => (rank > 30 ? `Legendary ${rank - 30}` : `Mastery Rank ${rank}`);
 
-/** Every mission and junction once, normal and Steel Path: the wiki's total of 3,244,138 without items and intrinsics, rounded up. */
-const MISSIONS = 54_000;
-/** The rank the marks give, and the highest one it can be with missions, which nobody marks here. */
-export function estimate(items: Scored[], progress: ProgressMap, ranks: Counts): { points: number; rank: number; most: number; missions: number } {
-	const points = pointsOf(items, progress, ranks);
-	return { points, rank: rankFor(points), most: rankFor(points + MISSIONS), missions: MISSIONS };
+/** What the completed missions give. The Steel Path gives the same again. */
+export const chartPoints = (missions: Mission[], done: Counts) => missions.reduce((sum, m) => sum + m.points * (done[m.id] ?? 0), 0);
+const PLANETS = ['Earth', 'Venus', 'Mercury', 'Mars', 'Deimos', 'Phobos', 'Ceres', 'Jupiter', 'Europa', 'Saturn', 'Uranus', 'Neptune', 'Pluto', 'Eris', 'Sedna'];
+/** In the order people travel. Junctions come last. */
+export function byPlanet(missions: Mission[]): [string, Mission[]][] {
+	const at = (p: string) => (PLANETS.indexOf(p) + 1 || PLANETS.length + 1);
+	const last = (m: Mission) => Number(m.type === 'Junction');
+	return [...new Set(missions.map((m) => m.planet))].sort((a, b) => at(a) - at(b) || a.localeCompare(b))
+		.map((p) => [p, missions.filter((m) => m.planet === p).sort((a, b) => last(a) - last(b) || a.name.localeCompare(b.name))]);
 }
 
 /** The lowest rank somebody must have. An item cannot be levelled below its own rank. */
-export const rankAtLeast = (craftables: Craftable[], progress: ProgressMap, ranks: Counts = {}): number =>
-	Math.max(rankFor(pointsOf(craftables, progress, ranks)), ...craftables.filter((c) => progress[c.ref]?.mastered).map((c) => c.mr));
+export const rankAtLeast = (craftables: Craftable[], progress: ProgressMap, ranks: Counts = {}, chart = 0): number =>
+	Math.max(rankFor(pointsOf(craftables, progress, ranks, chart)), ...craftables.filter((c) => progress[c.ref]?.mastered).map((c) => c.mr));
 
 /** "Pride Handle", and "Wrath Blade" for the one Pride takes from Wrath. */
 export const pieceName = (item: string, p: { name: string; other?: boolean }) => p.other ? p.name : `${item} ${p.name}`;
@@ -63,11 +66,11 @@ export function placeOf(c: Craftable, piece: Piece): string | null {
 }
 
 /** `free` is what is owned and not marked for sale, `gear` the blueprints and parts of what is not a prime. */
-export function easyMastery(game: GameData, free: Counts, relics: Counts, resources: Counts, progress: ProgressMap, gear: Counts = {}, ranks: Counts = {}): Suggestions {
+export function easyMastery(game: GameData, free: Counts, relics: Counts, resources: Counts, progress: ProgressMap, gear: Counts = {}, ranks: Counts = {}, chart = 0): Suggestions {
 	const result: Suggestions = { level: [], craft: [], finish: [], buy: [], frames: [], more: [] };
 	const where = game.where;
 	if (!where) return result; // game data from an older version, replaced shortly
-	const rank = rankAtLeast(game.craftables, progress, ranks);
+	const rank = rankAtLeast(game.craftables, progress, ranks, chart);
 	const primes = new Map(game.primes.map((p) => [p.ref, p]));
 	const sources = new Map<string, { relic: GameData['relics'][number]; chance: number }[]>();
 	for (const relic of game.relics) for (const r of relic.rewards) sources.set(r.id, [...(sources.get(r.id) ?? []), { relic, chance: r.chance }]);

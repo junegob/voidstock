@@ -16,8 +16,8 @@
 	import type { Price } from '#lib/types.ts';
 	let { data } = $props();
 	const saver = new Saver();
-	const VIEWS = [['goals', 'Goals'], ['relics', 'Relics'], ['resources', 'Resources'], ['mastery', 'Mastery']] as const;
-	let view = $state<(typeof VIEWS)[number][0]>(untrack(() => VIEWS.find(([id]) => id === page.url.searchParams.get('view'))?.[0] ?? 'goals'));
+	const VIEWS = [['mastery', 'Mastery'], ['goals', 'Goals'], ['relics', 'Relics'], ['resources', 'Resources']] as const;
+	let view = $state<(typeof VIEWS)[number][0]>(untrack(() => VIEWS.find(([id]) => id === page.url.searchParams.get('view'))?.[0] ?? 'mastery'));
 	let search = $state('');
 	const have = $state<Record<string, number>>(untrack(() => ({ ...data.resources })));
 	const mine = $state<Record<string, number>>(untrack(() => Object.fromEntries(data.relics.map((r) => [r.name, r.owned]))));
@@ -80,7 +80,7 @@
 <Craft bind:this={craft} onchange={(now) => { Object.assign(have, now.resources); return invalidateAll(); }} />
 {#if view === 'mastery'}
 	<div class="stack">
-	<Estimate items={data.scored} progress={data.progress} ranks={data.ranks} />
+	<Estimate items={data.scored} progress={data.progress} ranks={data.ranks} chart={data.chart} />
 	{#each GROUPS as [id, title, hint] (id)}
 		{const list = $derived(data.easy[id])}
 		{#if list.length}

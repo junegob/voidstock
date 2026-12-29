@@ -1,8 +1,8 @@
 import { completion, copiesOnSale, isCrafted } from '#lib/stock.ts';
 import { getGame } from '#lib/server/catalog.ts';
 import { providers } from '#lib/server/oauth.ts';
-import { easiest, easyMastery, gist } from '#lib/mastery.ts';
-import { getGear, getRanks, getRelics, getResources } from '#lib/server/store.ts';
+import { chartPoints, easiest, easyMastery, gist } from '#lib/mastery.ts';
+import { getGear, getMissions, getRanks, getRelics, getResources } from '#lib/server/store.ts';
 import { getStock, goalsOf } from '#lib/server/overview.ts';
 import type { PageServerLoad } from './$types';
 
@@ -11,7 +11,7 @@ const FEW = 4;
 
 export const load = (async ({ locals: { account } }) => {
 	if (!account) return { logins: providers(), mine: null, art: getGame().primes.filter((p) => p.kind === 'Warframe' && p.image).slice(-4).map((p) => p.image!) };
-	const [{ rows, sales, owned, progress, settings }, gear, ranks, relics, resources] = await Promise.all([getStock(account), getGear(account), getRanks(account), getRelics(account), getResources(account)]);
+	const [{ rows, sales, owned, progress, settings }, gear, ranks, missions, relics, resources] = await Promise.all([getStock(account), getGear(account), getRanks(account), getMissions(account), getRelics(account), getResources(account)]);
 	const free = rows.filter((r) => r.free > 0);
 	const sell = free.filter((r) => r.advice === 'sell');
 	const game = getGame();
@@ -40,7 +40,7 @@ export const load = (async ({ locals: { account } }) => {
 			complete: primes.filter((p) => completion(p, owned).sets > 0).length,
 			best: best.slice(0, FEW),
 			goals: goals.sort((a, b) => left(a) - left(b)).slice(0, FEW), moreGoals: Math.max(0, goals.length - FEW),
-			easy: easiest(easyMastery(game, unsold, relics, resources, progress, gear, ranks), FEW, new Set(ready.map((p) => p.ref)))
+			easy: easiest(easyMastery(game, unsold, relics, resources, progress, gear, ranks, chartPoints(game.missions ?? [], missions)), FEW, new Set(ready.map((p) => p.ref)))
 				.map(({ s, group }) => ({ ref: s.ref, name: s.name, image: s.image, points: s.points, text: group === 'level' ? 'Crafted, only needs levelling' : gist(s, group) })),
 			crafted: { n: primes.filter((p) => isCrafted(progress[p.ref])).length, of: primes.length },
 			mastered: { n: levelled.filter((c) => progress[c.ref]?.mastered).length, of: levelled.length },

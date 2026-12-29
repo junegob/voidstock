@@ -7,6 +7,7 @@ export const LISTS = [
 	{ id: 'blueprints', name: 'Blueprints', icon: 'hammer' },
 	{ id: 'mastered', name: 'Mastered', icon: 'check' },
 	{ id: 'ranks', name: 'Rank and intrinsics', icon: 'chart' },
+	{ id: 'missions', name: 'Star chart', icon: 'planet' },
 	{ id: 'helminth', name: 'Helminth', icon: 'jaws' },
 	{ id: 'relics', name: 'Relics', icon: 'relic' }
 ] as const satisfies { id: string; name: string; icon: IconName }[];
