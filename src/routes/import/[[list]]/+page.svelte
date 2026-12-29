@@ -9,6 +9,7 @@
 	import IconButton from '#lib/components/IconButton.svelte';
 	import NoData from '#lib/components/NoData.svelte';
 	import Picture from '#lib/components/Picture.svelte';
+	import RelicGroups from '#lib/components/RelicGroups.svelte';
 	import TextBox from '#lib/components/TextBox.svelte';
 	import { LISTS, listUrl, tabOf, tabsOf, type ListId } from '#lib/lists.ts';
 	import { bySection, highestRank, INTRINSICS, MASTERY, pieceName, rankName } from '#lib/mastery.ts';
@@ -134,17 +135,6 @@
 	const feedable = $derived(data.items.filter((i) => i.helminth));
 	const fed = $derived(feedable.filter((i) => progress[i.ref]?.helminth).length);
 	const shownRelics = $derived(step === 'relics' ? data.relicNames.filter((r) => relicFits(r) && fits(r.name)) : []);
-	/** One era is grouped by letter, several by era. The heading then replaces that part of the name. */
-	const relicGroups = $derived.by(() => {
-		const groups = new Map<string, { name: string; short: string }[]>();
-		for (const { name } of shownRelics) {
-			const [era, ...rest] = name.split(' ');
-			const short = rest.join(' ');
-			const group = tab === ALL ? era : (/^[A-Z](?=\d)/.exec(short)?.[0] ?? '');
-			groups.set(group, [...(groups.get(group) ?? []), { name, short }]);
-		}
-		return [...groups];
-	});
 	const total = $derived(Object.values(parts).reduce((a, b) => a + b, 0));
 
 	const targets = () => [...(grid?.querySelectorAll<HTMLElement>('[data-tap]') ?? [])];
@@ -300,13 +290,9 @@
 		<div class="many below">{#each feedable.filter((i) => itemFits(i.ref, 'helminth') && fits(i.name)) as i (i.ref)}{@render flagButton(i.ref, i.name, 'helminth')}{:else}<p class="empty">{feedable.length ? nothing : 'The list of warframes is being updated. Try again in a few minutes.'}</p>{/each}</div>
 	{:else}
 		<p class="hint">Tap a relic for every copy you have, or type the number. {filter === 'owned' ? 'Search to add another one, for example B5.' : 'All refinements count together.'}</p>
-		<div class={['relics', { eras: tab === ALL }]}>
-			{#each relicGroups as [group, list] (group)}
-				<section class={{ plain: !group }}>
-					{#if group}<h2>{group}</h2>{/if}
-					<div class="many">{#each list as r (r.name)}{@render chip('relics', r.name, `${r.name} relic`, r.short, 1)}{/each}</div>
-				</section>
-			{:else}<p class="empty">{filter === 'owned' && !search ? 'None of these yet. Search for a relic to add it, or choose Everything.' : nothing}</p>{/each}
+		<div class="relics">
+			<RelicGroups relics={shownRelics} eras={tab === ALL}>{#snippet tile(r, short)}{@render chip('relics', r.name, `${r.name} relic`, short, 1)}{/snippet}</RelicGroups>
+			{#if !shownRelics.length}<p class="empty">{filter === 'owned' && !search ? 'None of these yet. Search for a relic to add it, or choose Everything.' : nothing}</p>{/if}
 		</div>
 	{/if}
 </div>
@@ -346,12 +332,7 @@
 	.many { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 6px; }
 	/* Wide enough for "Legendary 10" on one line. */
 	.many.rank { grid-template-columns: minmax(0, 230px); white-space: nowrap; }
-	.relics { display: grid; gap: 14px; margin-top: 12px; }
-	.relics section { display: grid; grid-template-columns: 22px minmax(0, 1fr); }
-	.relics .plain, .eras section { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-	.relics h2 { line-height: 40px; color: var(--muted); }
-	.eras h2 { line-height: 1.3; color: var(--text); }
-	.relics .many { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
+	.relics { margin-top: 12px; }
 	/* A wall of zeros says nothing. */
 	.relics .chip:not(:hover, :focus-within) .count::placeholder { color: transparent; }
 	.below { margin-top: 12px; }

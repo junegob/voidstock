@@ -336,11 +336,23 @@ test('suggests which of the owned relics to open, goals first', async ({ page },
 	await tab(page, 'Axi');
 	for (const name of ['Axi B1', 'Axi B2', 'Axi G14']) await count(page, `${name} relic`).fill('2');
 	await count(page, 'Axi G14 relic').blur();
+	await tab(page, 'Lith');
+	await count(page, 'Lith B1 relic').fill('3');
+	await count(page, 'Lith B1 relic').blur();
 	await saved(page);
 	await page.goto(`${BASE}/open`);
 	const next = page.getByRole('region', { name: 'Best to open next' });
 	await expect(next.getByRole('listitem')).toHaveCount(3);
 	await expect(next).toContainText('on average');
+	// A mission takes one era: suggestions and relics follow it
+	await tab(page, 'Lith');
+	await expect(page.getByRole('button', { name: 'Lith B1, 3 owned' })).toBeVisible();
+	await expect(page.getByRole('button', { name: /^Axi [A-Z]/ })).toHaveCount(0);
+	await tab(page, 'Axi');
+	await expect(page.getByRole('region', { name: 'Best Axi to open next' }).getByRole('listitem')).toHaveCount(3);
+	await page.getByLabel('Search all relics').fill('b5'); // searching goes through every era
+	await expect(page.getByRole('button', { name: 'Lith B5', exact: true })).toBeVisible();
+	await tab(page, 'All');
 	await expect(next).not.toContainText('Some prices are still missing', { timeout: 20_000 });
 	await page.goto(`${BASE}/parts?set=fang_prime_set`);
 	await Promise.all([page.waitForResponse('**/api/save'), page.getByRole('button', { name: 'Goal', exact: true }).click()]);

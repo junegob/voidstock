@@ -5,7 +5,9 @@
 	import IconButton from '#lib/components/IconButton.svelte';
 	import NoData from '#lib/components/NoData.svelte';
 	import Picture from '#lib/components/Picture.svelte';
+	import RelicGroups from '#lib/components/RelicGroups.svelte';
 	import TextBox from '#lib/components/TextBox.svelte';
+	import { byRelic, eraOf } from '#lib/relics.ts';
 	import { rankRewards, suggestRelics } from '#lib/rewards.ts';
 	import type { Price } from '#lib/types.ts';
 	let { data } = $props();
@@ -25,12 +27,19 @@
 	const relic = $derived(data.relics.find((r) => r.name === chosen) ?? null);
 	const matches = (name: string, text: string) => { const n = name.toLowerCase(); return text.toLowerCase().split(/\s+/).filter(Boolean).every((w) => n.includes(w)); };
 	const pool = $derived(data.relics.filter((r) => r.owned));
-	const relics = $derived(search.trim() ? data.relics.filter((r) => matches(r.name, search)).slice(0, 40) : pool);
+	// A fissure takes relics of one era, so that is chosen first. It stays chosen for the next one.
+	const ALL = 'All';
+	const FEW = 24;
+	let era = $state(ALL);
+	const eras = $derived([...new Set([...pool].sort(byRelic).map((r) => eraOf(r.name)))]);
+	const tab = $derived(eras.includes(era) ? era : eras.length === 1 ? eras[0] : ALL);
+	const ofEra = $derived(tab === ALL ? pool : pool.filter((r) => eraOf(r.name) === tab));
+	const relics = $derived((search.trim() ? data.relics.filter((r) => matches(r.name, search)).slice(0, 40) : tab === ALL && pool.length > FEW ? [] : [...ofEra]).sort(byRelic));
 	const found = $derived(other.trim().length > 1 ? data.parts.filter((p) => !offered.includes(p.id) && matches(p.name, other)).slice(0, 6) : []);
 	const ranked = $derived(rankRewards(offered.map((id) => parts.get(id)!), data.needed, prices, data.threshold));
 	const extra = $derived(offered.filter((id) => !relic?.rewards.some((x) => x.id === id)));
 
-	const suggested = $derived(suggestRelics(pool, parts, data.needed, prices, data.threshold));
+	const suggested = $derived(suggestRelics(ofEra, parts, data.needed, prices, data.threshold));
 
 	// Prices are asked for as soon as the relic is chosen, because there are only seconds to pick.
 	// Before that, those of all owned relics are, without hurry, to suggest one.
@@ -89,21 +98,25 @@
 {#if !data.relics.length}<NoData />
 {:else if !relic}
 	<div class="stack">
-		<TextBox class="search" type="search" placeholder="Search all relics" label="Search all relics" autocomplete="off" bind:value={search} />
-		{#if pool.length > 1 && !search.trim()}
+		<div class="controls">
+			{#if eras.length > 1}<div class="segments" role="group" aria-label="Era">{#each [ALL, ...eras] as e (e)}<button type="button" aria-pressed={!search.trim() && tab === e} onclick={() => { era = e; search = ''; }}>{e}</button>{/each}</div>{/if}
+			<TextBox class="search" type="search" placeholder="Search all relics" label="Search all relics" autocomplete="off" bind:value={search} />
+		</div>
+		{#if ofEra.length > 1 && !search.trim() && (suggested.list.length || suggested.unsure)}
 			<section class="card" aria-labelledby="next">
-				<h2 id="next">Best to open next</h2>
+				<h2 id="next">{tab === ALL ? 'Best to open next' : `Best ${tab} to open next`}</h2>
 				<ul class="rows">
 					{#each suggested.list as s (s.name)}<li><button type="button" class="line" onclick={() => choose(s.name)}><Icon name="relic" /><span class="grow"><strong>{s.name}</strong><span class="small block">{s.reason}</span></span></button></li>{/each}
 				</ul>
 				{#if suggested.unsure}<p class="small">Some prices are still missing, so this may change.</p>{/if}
 			</section>
-			<h2>Your relics</h2>
 		{/if}
-		<div class="many">
-			{#each relics as r (r.name)}<button type="button" class="pick" onclick={() => choose(r.name)}><span>{r.name}</span><b>{r.owned || ''}</b></button>
-			{:else}<p class="empty">{search.trim() ? `Nothing matches “${search}”.` : 'No relics entered yet. Search for the one you opened.'}</p>{/each}
-		</div>
+		{#if relics.length}
+			<section class="yours">
+				<h2>{search.trim() ? 'Found' : tab === ALL ? 'Your relics' : `Your ${tab} relics`}</h2>
+				<RelicGroups {relics} eras={!!search.trim() || tab === ALL}>{#snippet tile(r, short)}<button type="button" class="pick" aria-label="{r.name}{r.owned ? `, ${r.owned} owned` : ''}" onclick={() => choose(r.name)}><span>{short}</span><b>{r.owned || ''}</b></button>{/snippet}</RelicGroups>
+			</section>
+		{:else}<p class="empty">{search.trim() ? `Nothing matches “${search}”.` : pool.length ? 'Choose the era of your mission above to see your relics.' : 'No relics entered yet. Search for the one you opened.'}</p>{/if}
 	</div>
 {:else}
 	<div class="stack">
@@ -138,10 +151,14 @@
 {/if}
 
 <style>
-	:global(.text-box.search) { max-width: 480px; }
+	.controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+	.controls :global(.search) { flex: 1 1 260px; max-width: 420px; }
+	.controls .segments { flex: 0 1 auto; }
+	.controls .segments > button { padding-inline: 11px; }
+	.yours { display: grid; gap: 10px; }
+	@media (max-width: 800px) { .controls { flex-flow: column nowrap; align-items: stretch; } .controls :global(.search) { flex: none; max-width: none; } }
 	.done { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; padding-block: 4px; }
 	.many { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 6px; }
-	.many .empty { grid-column: 1 / -1; }
 	.pick { justify-content: space-between; font-weight: 500; font-size: 14px; white-space: normal; text-align: left; line-height: 1.2; touch-action: manipulation; }
 	.pick b { color: var(--accent); font-size: 16px; }
 	.on { background: var(--tint); }
