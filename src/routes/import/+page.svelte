@@ -90,7 +90,7 @@
 		filter = to;
 		before = copy();
 	}
-	const types = $derived(step === 'parts' ? [...new Set(data.primes.map((p) => p.kind))].sort() : step === 'gear' ? [...new Set(data.blueprints.map((i) => i.kind))].sort(bySection) : step === 'mastery' ? [...[...new Set(data.items.map((i) => i.kind))].sort(bySection), ...Object.keys(INTRINSICS)] : step === 'relics' ? [...new Set(data.relicNames.map((r) => r.name.split(' ')[0]))] : []);
+	const types = $derived(step === 'parts' ? [...new Set(data.primes.map((p) => p.kind))].sort() : step === 'gear' ? [...new Set(data.blueprints.map((i) => i.kind))].sort(bySection) : step === 'mastery' ? [...Object.keys(INTRINSICS), ...[...new Set(data.items.map((i) => i.kind))].sort(bySection)] : step === 'relics' ? [...new Set(data.relicNames.map((r) => r.name.split(' ')[0]))] : []);
 	function setFits(p: Buildable, kind: 'parts' | 'gear') {
 		const c = completion(p, before[kind]);
 		return (!type || p.kind === type) && (filter === 'all' || (filter === 'missing' ? c.have > 0 && c.have < c.need : filter === 'complete' ? c.sets > 0 : !isCrafted(before.progress[p.ref])));
@@ -253,18 +253,18 @@
 		<p class="hint">Tap everything you levelled to the maximum. Use the hammer for what you crafted but did not level yet, and 40 for what you levelled that far.</p>
 		{#if askRank}
 			<h2 class="kind">{MASTERY}</h2>
-			<div class="many">{@render chip('ranks', MASTERY, MASTERY, 'Your rank', 1)}</div>
-			<p class="hint after">Legendary 1 is 31. Suggestions then know what you can use.</p>
+			<div class="many">{@render chip('ranks', MASTERY, MASTERY, (ranks[MASTERY] ?? 0) > 30 ? `Legendary ${ranks[MASTERY] - 30}` : 'Your rank', 1)}</div>
+			<p class="hint after">After 30, keep counting: Legendary 1 is 31, Legendary 2 is 32. Suggestions then know what you can use.</p>
 		{/if}
+		{#each intrinsics as g (g.kind)}
+			<h2 class="kind">{g.kind}</h2>
+			<div class="many">{#each g.list as name (name)}{@render chip('ranks', name, `${name} intrinsic`, name, 1)}{/each}</div>
+		{/each}
 		{#each kinds as kind (kind)}
 			<h2 class="kind">{kind}</h2>
 			<div class="many">
 				{#each shownItems.filter((i) => i.kind === kind) as i (i.ref)}{@render flagButton(i.ref, i.name, 'mastered', i.forty)}{/each}
 			</div>
-		{/each}
-		{#each intrinsics as g (g.kind)}
-			<h2 class="kind">{g.kind}</h2>
-			<div class="many">{#each g.list as name (name)}{@render chip('ranks', name, `${name} intrinsic`, name, 1)}{/each}</div>
 		{/each}
 		{#if !kinds.length && !intrinsics.length && !askRank}<p class="empty">{nothing}</p>{/if}
 	{:else if step === 'helminth'}

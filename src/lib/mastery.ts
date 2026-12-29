@@ -6,7 +6,7 @@ import type { Craftable, GameData, Piece, Source } from './types.ts';
 export const SECTIONS = ['Warframes', 'Archwings and Necramechs', 'Primary', 'Secondary', 'Kitguns', 'Melee', 'Zaws', 'Sentinels', 'Kubrows', 'Kavats', 'MOAs and Hounds', 'Predasites and Vulpaphylas', 'Companion weapons', 'Archguns', 'Archmelee', 'K-Drives', 'Amps', 'Railjack'];
 /** What somebody types in: the Mastery Rank, where Legendary 1 is 31, and the intrinsics. */
 export const MASTERY = 'Mastery Rank';
-export const INTRINSICS: Record<string, string[]> = { 'Railjack intrinsics': ['Tactical', 'Piloting', 'Gunnery', 'Engineering', 'Command'], 'Drifter intrinsics': ['Combat', 'Riding', 'Opportunity', 'Endurance'] };
+export const INTRINSICS: Record<string, string[]> = { 'Railjack intrinsics': ['Tactical', 'Piloting', 'Gunnery', 'Engineering', 'Command'], 'Drifter intrinsics (Duviri)': ['Combat', 'Riding', 'Opportunity', 'Endurance'] };
 export const RANKS = [MASTERY, ...Object.values(INTRINSICS).flat()];
 export const highestRank = (name: string) => (name === MASTERY ? 40 : 10);
 const place = (kind: string) => (SECTIONS.indexOf(kind) + 1 || SECTIONS.length + 1);

@@ -130,6 +130,8 @@ test('ranks are typed, and count after a reload', async ({ page }, info) => {
 	await logIn(page, me(info));
 	await page.getByRole('button', { name: 'Mastered', exact: true }).click();
 	await count(page, 'Mastery Rank').fill('31');
+	await count(page, 'Mastery Rank').press('Enter');
+	await expect(tap(page, 'Mastery Rank')).toContainText('Legendary 1');
 	await count(page, 'Piloting intrinsic').fill('99');
 	await count(page, 'Piloting intrinsic').press('Enter');
 	await expect(count(page, 'Piloting intrinsic')).toHaveValue('10');
