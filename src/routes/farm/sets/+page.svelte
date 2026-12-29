@@ -4,6 +4,7 @@
 	import { resolve } from '$app/paths';
 	import { ago, followPrices, Saver } from '#lib/client.svelte.ts';
 	import Craft from '#lib/components/Craft.svelte';
+	import FarmTabs from '#lib/components/FarmTabs.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import RelicGem from '#lib/components/RelicGem.svelte';
 	import NoData from '#lib/components/NoData.svelte';
@@ -97,8 +98,9 @@
 {/snippet}
 
 <div class="head">
-	<h1>Prime sets</h1>
+	<h1>Farming</h1>
 	<span class="small" role="status">{saver.state === 'saved' ? '' : saver.state === 'saving' ? 'Saving' : `${saver.problem} Trying again`}</span>
+	<FarmTabs current="sets" />
 </div>
 <Craft bind:this={craft} onchange={(now) => { Object.assign(owned, now.parts); Object.assign(progress, now.progress); }} />
 {#if !data.primes.length}<NoData />{:else}
@@ -120,7 +122,7 @@
 			{const { p, c } = $derived(open)}
 			<section class="card detail" aria-label={p.name}>
 				<div class="title">
-					<a class="button icon quiet" href={resolve('/parts')} aria-label="Close" title="Close" data-sveltekit-noscroll><Icon name="cross" /></a>
+					<a class="button icon quiet" href={resolve('/farm/sets')} aria-label="Close" title="Close" data-sveltekit-noscroll><Icon name="cross" /></a>
 					<h2>{p.name}</h2>
 				</div>
 				<div class="stage"><Picture file={p.image} size={128} /></div>

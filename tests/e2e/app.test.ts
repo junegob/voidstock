@@ -384,7 +384,7 @@ test('suggests which of the owned relics to open, goals first', async ({ page },
 	await expect(page.getByRole('button', { name: 'Lith B5', exact: true })).toBeVisible();
 	await tab(page, 'All');
 	await expect(next).not.toContainText('Some prices are still missing', { timeout: 20_000 });
-	await page.goto(`${BASE}/parts?set=fang_prime_set`);
+	await page.goto(`${BASE}/farm/sets?set=fang_prime_set`);
 	await Promise.all([page.waitForResponse('**/api/save'), page.getByRole('button', { name: 'Goal', exact: true }).click()]);
 	await page.goto(`${BASE}/open`);
 	await expect(next.getByRole('listitem').first()).toContainText('your goal Fang Prime');
@@ -399,7 +399,7 @@ test('the overview has goals and easy mastery', async ({ page }, info) => {
 	await page.getByRole('button', { name: 'Already crafted: Rhino Prime' }).click();
 	await tap(page, 'Fang Prime Blade').click();
 	await saved(page);
-	await page.goto(`${BASE}/parts?set=fang_prime_set`);
+	await page.goto(`${BASE}/farm/sets?set=fang_prime_set`);
 	await Promise.all([page.waitForResponse('**/api/save'), page.getByRole('button', { name: 'Goal', exact: true }).click()]);
 	await page.goto(`${BASE}/`);
 	const part = (name: string) => page.locator('section', { has: page.getByRole('heading', { name, exact: true }) });
@@ -423,7 +423,7 @@ test('prime sets show what can be crafted and which relics have the rest', async
 	await count(page, 'Axi B1 relic').fill('2');
 	await count(page, 'Axi B1 relic').blur();
 	await saved(page);
-	await page.goto(`${BASE}/parts`);
+	await page.goto(`${BASE}/farm/sets`);
 	const part = (name: string) => page.locator('section', { has: page.getByRole('heading', { name }) });
 	await expect(part('One part missing')).toContainText('Fang Prime');
 	await noSideScroll(page);
@@ -443,7 +443,7 @@ test('crafting takes out what it used, after a yes', async ({ page }, info) => {
 	await page.getByRole('button', { name: 'Add a full set of Fang Prime' }).click();
 	await saved(page);
 	const blades = Number(await count(page, 'Fang Prime Blade').inputValue());
-	await page.goto(`${BASE}/parts?set=fang_prime_set`);
+	await page.goto(`${BASE}/farm/sets?set=fang_prime_set`);
 	const field = page.getByRole('spinbutton', { name: 'Fang Prime Blade' });
 	await page.getByRole('button', { name: 'Crafted', exact: true }).click();
 	const dialog = page.getByRole('dialog');
@@ -504,7 +504,7 @@ test('selling: suggestion, mark, sold, undo', async ({ page }, info) => {
 	await expect(page.getByText('1 × 20 p')).toBeVisible();
 	await page.getByRole('button', { name: 'Undo' }).click();
 	await expect(page.getByRole('button', { name: 'Sold: Fang Prime Blade' })).toHaveCount(2);
-	await page.goto(`${BASE}/parts?set=fang_prime_set`);
+	await page.goto(`${BASE}/farm/sets?set=fang_prime_set`);
 	await expect(page.getByRole('spinbutton', { name: 'Fang Prime Blade' })).toHaveValue('4');
 	await noSideScroll(page);
 });
@@ -530,7 +530,7 @@ test('a kept copy is only sold after a second yes', async ({ page }, info) => {
 	await logIn(page, me(info));
 	await tap(page, 'Fang Prime Blade').click();
 	await saved(page);
-	await page.goto(`${BASE}/parts?set=fang_prime_set`);
+	await page.goto(`${BASE}/farm/sets?set=fang_prime_set`);
 	await expect(page.getByText('1 kept for crafting')).toBeVisible();
 	const id = await page.evaluate(async () => (await (await fetch('/voidstock/account/export')).json()).parts[0].item_id);
 	await page.goto(`${BASE}/sell?item=${id}`);
@@ -657,7 +657,8 @@ test('strangers and other sites get nothing', async ({ page, playwright, browser
 	// Not logged in
 	expect((await api.post(`${BASE}/api/save`, { headers: own, data: {} })).status()).toBe(401);
 	expect((await api.get(`${BASE}/account/export`)).status()).toBe(401);
-	expect((await api.get(`${BASE}/parts`, { maxRedirects: 0 })).status()).toBe(303);
+	expect((await api.get(`${BASE}/farm/sets`, { maxRedirects: 0 })).status()).toBe(303);
+	expect(new URL((await api.get(`${BASE}/parts?set=x`, { maxRedirects: 0 })).headers().location, `http://x${BASE}/parts`).href).toBe(`http://x${BASE}/farm/sets?set=x`); // the old address
 	// Logged in, but sent by another site
 	for (const headers of [{ cookie, origin: 'https://evil.example' }, { cookie, origin: 'null' }, { cookie }] as Record<string, string>[]) {
 		expect((await api.post(`${BASE}/api/save`, { headers, data: { parts: {} } })).status()).toBe(403);

@@ -95,7 +95,7 @@
 			<div class="between"><h2>Farming goals</h2><a class="small" href="{resolve('/farm')}?view=goals">{m.moreGoals ? `${m.moreGoals} more` : 'Farming'}</a></div>
 			<ul class="rows">
 				{#each m.goals as g (g.ref)}
-					<li><a class="line" href={g.slug ? `${resolve('/parts')}?set=${g.slug}` : `${resolve('/farm')}?view=goals`}>{#if g.image}<Picture file={g.image} size={44} />{:else}<span class="emblem"><Icon name="target" /></span>{/if}<span class="grow"><strong>{g.name}</strong>
+					<li><a class="line" href={g.slug ? `${resolve('/farm/sets')}?set=${g.slug}` : `${resolve('/farm')}?view=goals`}>{#if g.image}<Picture file={g.image} size={44} />{:else}<span class="emblem"><Icon name="target" /></span>{/if}<span class="grow"><strong>{g.name}</strong>
 						{#if g.parts}<span class="bar meter"><i style="width: {Math.round((g.parts.have / g.parts.need) * 100)}%"></i></span>{/if}</span><span class="small">{g.parts ? `${g.parts.have} of ${g.parts.need} parts` : 'Not crafted'}</span></a></li>
 				{:else}<li class="empty">Choose something you want to craft, and see what it still needs. <a href="{resolve('/farm')}?view=goals">Add a goal</a></li>{/each}
 			</ul>
@@ -112,8 +112,8 @@
 		{/if}
 		{#if m.ready.length}
 			<section class="card">
-				<div class="between"><h2>Ready to craft</h2><a class="small" href={resolve('/parts')}>Prime sets</a></div>
-				<ul class="rows">{#each m.ready as p (p.slug)}<li><a class="line" href="{resolve('/parts')}?set={p.slug}"><Picture file={p.image} size={44} /><span class="grow"><strong>{p.name}</strong></span></a></li>{/each}</ul>
+				<div class="between"><h2>Ready to craft</h2><a class="small" href={resolve('/farm/sets')}>Prime sets</a></div>
+				<ul class="rows">{#each m.ready as p (p.slug)}<li><a class="line" href="{resolve('/farm/sets')}?set={p.slug}"><Picture file={p.image} size={44} /><span class="grow"><strong>{p.name}</strong></span></a></li>{/each}</ul>
 			</section>
 		{/if}
 	</div>

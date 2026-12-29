@@ -7,6 +7,7 @@
 	import Craft from '#lib/components/Craft.svelte';
 	import EasyItem from '#lib/components/EasyItem.svelte';
 	import Estimate from '#lib/components/Estimate.svelte';
+	import FarmTabs, { viewOf, type FarmView } from '#lib/components/FarmTabs.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import Stepper from '#lib/components/Stepper.svelte';
@@ -16,8 +17,7 @@
 	import type { Price } from '#lib/types.ts';
 	let { data } = $props();
 	const saver = new Saver();
-	const VIEWS = [['mastery', 'Mastery'], ['goals', 'Goals'], ['relics', 'Relics'], ['resources', 'Resources']] as const;
-	let view = $state<(typeof VIEWS)[number][0]>(untrack(() => VIEWS.find(([id]) => id === page.url.searchParams.get('view'))?.[0] ?? 'mastery'));
+	let view = $state<FarmView>(untrack(() => viewOf(page.url.searchParams.get('view'))));
 	let search = $state('');
 	const have = $state<Record<string, number>>(untrack(() => ({ ...data.resources })));
 	const mine = $state<Record<string, number>>(untrack(() => Object.fromEntries(data.relics.map((r) => [r.name, r.owned]))));
@@ -74,7 +74,7 @@
 </script>
 
 <svelte:head><title>Farming – Voidstock</title></svelte:head>
-<div class="head"><h1>Farming</h1><div class="segments">{#each VIEWS as [id, name] (id)}<button type="button" aria-pressed={view === id} onclick={() => (view = id)}>{name}</button>{/each}</div></div>
+<div class="head"><h1>Farming</h1><FarmTabs current={view} choose={(to) => (view = to)} /></div>
 <div aria-live="polite">{#if saver.problem}<p class="notice error">{saver.problem} Trying again.</p>{/if}</div>
 
 <Craft bind:this={craft} onchange={(now) => { Object.assign(have, now.resources); return invalidateAll(); }} />
@@ -114,7 +114,7 @@
 				<li class="line"><span class="grow"><strong>{g.name}</strong><span class="small">{g.done ? 'Crafted' : g.parts ? `${g.parts.have} of ${g.parts.need} parts` : 'Not crafted'}{g.mr ? `, mastery rank ${g.mr}` : ''}{g.hours && !g.done ? `, ${g.hours} h to craft` : ''}</span>
 					{#if g.parts && !g.done}<span class="bar"><i style="width: {Math.round((g.parts.have / g.parts.need) * 100)}%"></i></span>{/if}</span>
 					{#if !g.done}<IconButton type="button" class="quiet" icon="hammer" label="{g.name} is crafted" onclick={() => crafted(g.ref, g.name)} />{/if}
-					{#if g.slug}<a class="button icon quiet" href="{resolve('/parts')}?set={g.slug}" aria-label="Parts of {g.name}" title="Parts"><Icon name="layers" /></a>{/if}
+					{#if g.slug}<a class="button icon quiet" href="{resolve('/farm/sets')}?set={g.slug}" aria-label="Parts of {g.name}" title="Parts"><Icon name="layers" /></a>{/if}
 					<IconButton type="button" class="quiet" icon="cross" label="Remove the goal {g.name}" onclick={() => goal(g.ref, false)} /></li>
 			{:else}<li class="empty">Search for something you want to craft.</li>{/each}
 		</ul>

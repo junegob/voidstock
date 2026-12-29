@@ -74,11 +74,10 @@
 				{@render item(resolve('/'), 'home', 'Overview', page.route.id === '/')}
 				{#if data.signedIn}
 					{@render item(resolve('/open'), 'relic', 'Open a relic', page.route.id === '/open')}
-					{@render item(resolve('/parts'), 'layers', 'Prime sets', page.route.id === '/parts')}
 					{#snippet trades()}{@render item(resolve('/sell'), 'tag', 'Sell', page.route.id === '/sell')}{@render item(resolve('/ducats'), 'coin', 'Ducats', page.route.id === '/ducats')}{@render item(resolve('/trades'), 'clock', 'History', page.route.id === '/trades')}{/snippet}
 					{@render fold('trades', 'swap', 'Trades', trades)}
 					{@render item(resolve('/rivens'), 'wave', 'Rivens', page.route.id === '/rivens')}
-					{@render item(resolve('/farm'), 'target', 'Farming', page.route.id === '/farm')}
+					{@render item(resolve('/farm'), 'target', 'Farming', !!page.route.id?.startsWith('/farm'))}
 					{#snippet lists()}{#each LISTS as l (l.id)}{@render item(listUrl(l.id), l.icon, l.name, inside.lists && (page.params.list ?? 'primes') === l.id)}{/each}{/snippet}
 					{@render fold('lists', 'list', 'Checklist', lists)}
 				{/if}
