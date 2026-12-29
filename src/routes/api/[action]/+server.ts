@@ -43,7 +43,7 @@ const actions: Record<string, Work> = {
 		limit(a, 'price', 30, 60_000);
 		return { price: isKnownItem(text(b.item)) ? await freshPrice(text(b.item)) : null };
 	},
-	sell: (a, b) => store.markForSale(a, { item: text(b.item), quantity: number(b.quantity), price: number(b.price), sure: b.sure === true }, getGame()),
+	sell: (a, b) => store.markForSale(a, { item: text(b.item) || null, name: text(b.name), quantity: number(b.quantity), price: number(b.price), sure: b.sure === true }, getGame()),
 	reprice: (a, b) => store.changePrice(a, text(b.id), number(b.price)),
 	withdraw: (a, b) => store.withdrawSale(a, text(b.id)),
 	sold: async (a, b) => ({ trade: await store.markSold(a, text(b.id), number(b.quantity), text(b.date) || today(), getGame()) }),

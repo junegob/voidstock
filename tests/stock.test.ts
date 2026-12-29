@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { advise, availableCopies, beatenBy, completion, copiesOnSale, protectedCopies, suggestPrice } from '../src/lib/stock.ts';
+import { advise, availableCopies, beatenBy, completion, copiesOnSale, pickDucats, protectedCopies, suggestPrice } from '../src/lib/stock.ts';
 import type { Prime } from '../src/lib/types.ts';
 
 const part = (id: string, n = 1, ducats = 45) => ({ id, slug: id, name: id, short: id, ducats, n });
@@ -70,5 +70,42 @@ describe('prices', () => {
 	});
 	it('proposes a new price only when someone is cheaper', () => {
 		expect([beatenBy(20, 18), beatenBy(20, 20), beatenBy(20, 25), beatenBy(20, null)]).toEqual([18, null, null, null]);
+	});
+});
+
+describe('picking parts for ducats', () => {
+	const p = (id: string, ducats: number, free: number, platinum: number) => ({ id, ducats, free, platinum });
+	it('gives up the least platinum, and then the fewest ducats', () => {
+		expect(pickDucats(100, [p('gold', 100, 1, 4), p('silver', 45, 5, 1)])).toEqual({ silver: 3 });
+		expect(pickDucats(100, [p('gold', 100, 1, 2), p('silver', 45, 5, 1)])).toEqual({ gold: 1 });
+		expect(pickDucats(60, [p('gold', 100, 1, 2), p('silver', 65, 1, 2)])).toEqual({ silver: 1 });
+	});
+	it('says when there is not enough', () => {
+		expect(pickDucats(100, [p('a', 45, 2, 1)])).toBeNull();
+		expect(pickDucats(90, [p('a', 45, 2, 1), p('none', 0, 9, 0)])).toEqual({ a: 2 });
+		expect(pickDucats(0, [])).toEqual({});
+	});
+	it('finds the same as trying everything', () => {
+		let seed = 7;
+		const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+		for (let round = 0; round < 150; round++) {
+			const parts = ['a', 'b', 'c', 'd'].map((id) => p(id, [15, 25, 45, 65, 100][random(5)], random(5), 1 + random(5)));
+			const target = 1 + random(400);
+			let best: number[] | null = null;
+			const go = (i: number, ducats: number, platinum: number) => {
+				if (i === parts.length) return void (ducats >= target && (!best || platinum < best[0] || (platinum === best[0] && ducats < best[1])) && (best = [platinum, ducats]));
+				for (let n = 0; n <= parts[i].free; n++) go(i + 1, ducats + n * parts[i].ducats, platinum + n * parts[i].platinum);
+			};
+			go(0, 0, 0);
+			const found = pickDucats(target, parts);
+			expect(found && [parts.reduce((s, x) => s + (found[x.id] ?? 0) * x.platinum, 0), parts.reduce((s, x) => s + (found[x.id] ?? 0) * x.ducats, 0)]).toEqual(best);
+			for (const x of parts) expect(found?.[x.id] ?? 0).toBeLessThanOrEqual(x.free);
+		}
+	});
+	it('is quick with a full inventory', () => {
+		const many = Array.from({ length: 500 }, (_, i) => p(String(i), [15, 45, 65, 100][i % 4], 1 + (i % 30), 1 + (i % 5)));
+		const start = performance.now();
+		expect(pickDucats(20_000, many)).not.toBeNull();
+		expect(performance.now() - start).toBeLessThan(2000);
 	});
 });

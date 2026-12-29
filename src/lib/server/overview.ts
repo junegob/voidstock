@@ -21,7 +21,7 @@ export async function getStock(account: string) {
 	const onSale = copiesOnSale(sales, game.primes);
 	const kept = protectedCopies(game.primes, owned, progress);
 	const free = availableCopies(owned, onSale, kept);
-	const prices = pricesOf([...Object.keys(owned), ...sales.map((s) => s.item)]);
+	const prices = pricesOf([...Object.keys(owned), ...sales.flatMap((s) => s.item ?? [])]);
 	const seen = new Set<string>();
 	const rows: StockRow[] = [];
 	for (const prime of game.primes) for (const part of prime.parts) {
@@ -33,6 +33,9 @@ export async function getStock(account: string) {
 	const slugs = new Map(game.primes.flatMap((p) => [[p.id, p.slug] as const, ...p.parts.map((x) => [x.id, x.slug] as const)]));
 	return {
 		owned, progress, settings, rows,
-		sales: sales.filter((s) => slugs.has(s.item)).map((s) => ({ ...s, slug: slugs.get(s.item)!, name: nameIn(game, s.item), market: prices[s.item] ?? null, better: beatenBy(s.price, prices[s.item]?.suggested) }))
+		sales: sales.filter((s) => !s.item || slugs.has(s.item)).map((s) => {
+			const market = (s.item && prices[s.item]) || null;
+			return { ...s, slug: s.item ? slugs.get(s.item)! : null, name: s.item ? nameIn(game, s.item) : s.name!, market, better: beatenBy(s.price, market?.suggested) };
+		})
 	};
 }

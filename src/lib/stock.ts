@@ -28,9 +28,10 @@ export function protectedCopies(primes: Prime[], owned: Counts, progress: Progre
 }
 
 /** How many of each part are marked for sale. Sets count as their parts. */
-export function copiesOnSale(sales: { item: string; quantity: number }[], primes: Prime[]): Counts {
+export function copiesOnSale(sales: { item: string | null; quantity: number }[], primes: Prime[]): Counts {
 	const result: Counts = {};
 	for (const sale of sales) {
+		if (!sale.item) continue; // not a prime part
 		for (const [id, n] of Object.entries(contents(sale.item, primes))) result[id] = (result[id] ?? 0) + n * sale.quantity;
 	}
 	return result;
@@ -68,3 +69,45 @@ export const advise = (price: number | null | undefined, threshold: number): 'se
 /** The new price to propose when someone sells for less, or null. */
 export const beatenBy = (price: number, suggested: number | null | undefined): number | null =>
 	suggested != null && suggested < price ? suggested : null;
+
+/**
+ * Which copies to trade in for at least `target` ducats, giving up as little platinum as possible, and then as few
+ * ducats too many as possible. Null if everything together is not enough.
+ */
+export function pickDucats(target: number, parts: { id: string; ducats: number; free: number; platinum: number }[]): Counts | null {
+	const usable = parts.filter((p) => p.ducats > 0 && p.free > 0);
+	if (target <= 0) return {};
+	if (usable.reduce((n, p) => n + p.ducats * p.free, 0) < target) return null;
+	// Every value in the game is a multiple of five, which makes this five times quicker.
+	const unit = usable.every((p) => p.ducats % 5 === 0) ? 5 : 1;
+	const size = Math.ceil(target / unit);
+	// Copies in bundles of 1, 2, 4 and so on, so that hundreds of them are quick too.
+	const bundles = usable.flatMap((p) => {
+		const list: { id: string; n: number; units: number; cost: number }[] = [];
+		for (let left = p.free, n = 1; left > 0; left -= n, n *= 2) {
+			n = Math.min(n, left);
+			// Platinum counts first. The ducats behind it only decide between equals.
+			list.push({ id: p.id, n, units: (n * p.ducats) / unit, cost: n * p.platinum * 1e6 + (n * p.ducats) / unit });
+		}
+		return list;
+	});
+	const best = new Float64Array(size + 1).fill(Infinity);
+	best[0] = 0;
+	const taken = bundles.map(() => new Uint8Array(size + 1));
+	bundles.forEach((b, i) => {
+		for (let u = size; u > 0; u--) {
+			const cost = best[Math.max(0, u - b.units)] + b.cost;
+			if (cost < best[u]) {
+				best[u] = cost;
+				taken[i][u] = 1;
+			}
+		}
+	});
+	const result: Counts = {};
+	for (let i = bundles.length - 1, u = size; i >= 0 && u > 0; i--) {
+		if (!taken[i][u]) continue;
+		result[bundles[i].id] = (result[bundles[i].id] ?? 0) + bundles[i].n;
+		u = Math.max(0, u - bundles[i].units);
+	}
+	return result;
+}

@@ -8,7 +8,7 @@ beforeAll(async () => void (t = await startDatabase()), 30_000);
 afterAll(() => t.db.close());
 
 const riven = { weapon: 'soma', rank: 8, rolls: 1, stats: [{ slug: 'multishot', value: 100, curse: false }] };
-let june: string, other: string, ids: { sale: string; trade: string; riven: string }, before: string;
+let june: string, other: string, ids: { sale: string; named: string; trade: string; riven: string }, before: string;
 const everything = async (a: string) => { const { exported_at, ...rest } = await store.exportAccount(a, (s) => s); return JSON.stringify(rest); };
 
 beforeEach(async () => {
@@ -18,6 +18,7 @@ beforeEach(async () => {
 	ids = {
 		trade: await store.markSold(june, sold, 1, '2026-12-01', game),
 		sale: await store.markForSale(june, { item: 'blade', quantity: 1, price: 10 }, game),
+		named: await store.markForSale(june, { item: null, name: 'Primed Flow', quantity: 2, price: 40 }, game),
 		riven: await store.saveRiven(june, null, riven)
 	};
 	await store.saveSettings(june, 12, 'june');
@@ -129,6 +130,7 @@ describe('another account', () => {
 			() => store.changePrice(other, ids.sale, 1),
 			() => store.withdrawSale(other, ids.sale),
 			() => store.markSold(other, ids.sale, 1, '2026-12-01', game),
+			() => store.markSold(other, ids.named, 1, '2026-12-01', game),
 			() => store.undoTrade(other, ids.trade, game),
 			() => store.changeNotes(other, ids.trade, 'hello'),
 			() => store.saveRiven(other, ids.riven, riven),

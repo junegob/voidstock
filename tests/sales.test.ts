@@ -41,13 +41,14 @@ describe('a sale', () => {
 		expect(await store.getSales(a)).toMatchObject([{ quantity: 3, price: 10 }]);
 		expect(await store.getParts(a)).toEqual({ blade: 3 });
 	});
-	it('changes nothing at all when the parts are gone', async () => {
+	it('takes out what is there when some parts are gone, and gives exactly that back', async () => {
 		const a = await with_({ bp: 1, blade: 2 });
 		const id = await store.markForSale(a, { item: 'fang-set', quantity: 1, price: 50 }, game);
 		await store.saveChanges(a, { parts: { blade: 1 } }, game);
-		await expect(store.markSold(a, id, 1, DAY, game)).rejects.toThrow('You only have 1');
-		expect(await store.getParts(a)).toEqual({ bp: 1, blade: 1 }); // the blueprint is back
-		expect(await store.getTrades(a)).toEqual([]);
+		const trade = await store.markSold(a, id, 1, DAY, game);
+		expect(await store.getParts(a)).toEqual({});
+		await store.undoTrade(a, trade, game);
+		expect(await store.getParts(a)).toEqual({ bp: 1, blade: 1 });
 		expect(await store.getSales(a)).toHaveLength(1);
 	});
 	it('cannot be sold twice', async () => {
@@ -57,12 +58,28 @@ describe('a sale', () => {
 		expect(both.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
 		expect(await store.getParts(a)).toEqual({ blade: 4 });
 	});
-	it('of a kept copy needs a second yes, and of a missing one never works', async () => {
+	it('of a kept copy needs a second yes, and so does one that was never entered', async () => {
 		const a = await with_({ blade: 2 }, false);
 		const sale = { item: 'blade', quantity: 1, price: 10 };
 		await expect(store.markForSale(a, sale, game)).rejects.toMatchObject({ reason: 'protected' });
 		await store.markForSale(a, { ...sale, sure: true }, game);
-		await expect(store.markForSale(a, { ...sale, quantity: 2, sure: true }, game)).rejects.toMatchObject({ reason: 'short' });
+		await expect(store.markForSale(a, { ...sale, quantity: 2 }, game)).rejects.toMatchObject({ reason: 'short' });
+		const id = await store.markForSale(a, { ...sale, item: 'barrel', sure: true }, game);
+		const trade = await store.markSold(a, id, 1, DAY, game);
+		expect(await store.getParts(a)).toEqual({ blade: 2 });
+		await store.undoTrade(a, trade, game);
+		expect(await store.getParts(a)).toEqual({ blade: 2 }); // nothing appears that was never there
+	});
+	it('can be of anything, by its name, and leaves the parts alone', async () => {
+		const a = await with_({ blade: 1 });
+		const id = await store.markForSale(a, { item: null, name: ' Primed Flow ', quantity: 3, price: 40 }, game);
+		await store.markSold(a, id, 1, DAY, game);
+		expect(await store.getSales(a)).toMatchObject([{ item: null, name: 'Primed Flow', quantity: 2, price: 40 }]);
+		expect(await store.getTrades(a)).toMatchObject([{ item: null, name: 'Primed Flow', quantity: 1, platinum: 40 }]);
+		expect(await store.getParts(a)).toEqual({ blade: 1 });
+		await store.undoTrade(a, (await store.getTrades(a))[0].id, game);
+		expect(await store.getSales(a)).toHaveLength(2);
+		for (const name of ['', '  ', 'x'.repeat(121)]) await expect(store.markForSale(a, { item: null, name, quantity: 1, price: 1 }, game)).rejects.toThrow('Enter what you sell');
 	});
 	it('changes its price only when asked', async () => {
 		const a = await with_({ blade: 1 });

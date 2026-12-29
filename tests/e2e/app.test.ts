@@ -525,7 +525,7 @@ test('selling: suggestion, mark, sold, undo', async ({ page }, info) => {
 	const sell = page.locator('section', { hasText: 'Sell for platinum' });
 	await expect(sell.getByRole('link', { name: /Fang Prime Blade/ })).toContainText('2 free');
 	await expect(sell).toContainText('20 p');
-	await expect(page.getByText('1 more part is worth more as ducats')).toBeVisible();
+	await expect(page.locator('section', { hasText: 'Below your limit of 5 p' }).getByRole('link', { name: /Fang Prime Blueprint/ })).toBeVisible();
 	await noSideScroll(page);
 	await sell.getByRole('link', { name: /Fang Prime Blade/ }).click();
 	await expect(page.getByLabel('Price in platinum')).toHaveValue('20');
@@ -547,19 +547,82 @@ test('selling: suggestion, mark, sold, undo', async ({ page }, info) => {
 	await noSideScroll(page);
 });
 
-test('ducats: what is free, traded and undone', async ({ page }, info) => {
+test('anything can be sold: below the limit, not entered, or unknown', async ({ page }, info) => {
+	await logIn(page, me(info));
+	for (let i = 0; i < 2; i++) await tap(page, 'Fang Prime Blueprint').click();
+	await saved(page);
+	await page.goto(`${BASE}/sell`);
+	const drawer = page.getByRole('dialog', { name: 'Prepare the sale' });
+	const mark = page.getByRole('button', { name: 'Mark as for sale' });
+	const what = page.getByRole('combobox', { name: 'What do you sell?' });
+	await page.getByRole('link', { name: /Fang Prime Blueprint/ }).click();
+	await expect(page.getByLabel('Price in platinum')).not.toHaveValue('');
+	await mark.click();
+	await expect(page.getByRole('button', { name: 'Sold: Fang Prime Blueprint' })).toBeVisible();
+	// Never entered: it says so, and works after a second click.
+	await page.getByRole('button', { name: 'Sell something' }).click();
+	await what.fill('fang prime blade');
+	await page.keyboard.press('Enter');
+	await expect(page.getByLabel('Price in platinum')).toHaveValue('20');
+	await mark.click();
+	await expect(drawer.getByText("You didn't enter that many")).toBeVisible();
+	await page.getByRole('button', { name: 'Mark it anyway' }).click();
+	await expect(drawer).toHaveCount(0);
+	await page.getByRole('button', { name: 'Sold: Fang Prime Blade' }).click();
+	await expect(page.getByText('Sold and logged')).toBeVisible();
+	// Something Voidstock has no data on.
+	await page.getByRole('button', { name: 'Sell something' }).click();
+	await what.fill('Primed Flow');
+	await page.getByRole('option', { name: /Something else/ }).click();
+	await page.getByLabel('Price in platinum').fill('40');
+	await noSideScroll(page);
+	await mark.click();
+	await expect(page.getByText('1 × 40 p')).toBeVisible();
+	await page.getByRole('button', { name: 'Sold: Primed Flow' }).click();
+	await expect(page.getByRole('button', { name: 'Sold: Primed Flow' })).toHaveCount(0);
+	await noSideScroll(page);
+	await page.goto(`${BASE}/trades`);
+	await expect(page.getByText('+60 p').first()).toBeVisible();
+	await expect(page.getByText('Primed Flow')).toBeVisible();
+	await page.goto(`${BASE}/`);
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Overview');
+});
+
+test('ducats: picked for a number, traded in together, and undone', async ({ page }, info) => {
 	await logIn(page, me(info));
 	for (let i = 0; i < 4; i++) await tap(page, 'Fang Prime Blueprint').click();
+	for (let i = 0; i < 3; i++) await tap(page, 'Fang Prime Blade').click();
 	await saved(page);
 	await page.goto(`${BASE}/ducats`);
 	const part = page.getByRole('listitem').filter({ hasText: 'Fang Prime Blueprint' });
+	const basket = page.getByRole('region', { name: 'Chosen parts' });
+	const count = page.getByRole('spinbutton', { name: 'Trade in Fang Prime Blueprint' });
 	await expect(part).toContainText('3 free'); // one is kept
+	await expect(page.getByText('Fang Prime Blade')).toHaveCount(0); // sells for more than the limit
+	await expect(basket).toHaveCount(0);
+	const each = Number(await part.locator('.value').innerText());
+	await page.getByLabel('How many do you need?').fill(String(each + 1));
+	await page.getByRole('button', { name: 'Pick for me' }).click();
+	await expect(count).toHaveValue('2');
+	await expect(basket).toContainText(`${each * 2} ducats`);
 	await noSideScroll(page);
-	await part.getByLabel('How many of Fang Prime Blueprint were traded').fill('2');
-	await part.getByRole('button', { name: 'Traded: Fang Prime Blueprint' }).click();
+	await basket.getByRole('button', { name: 'Traded in' }).click();
 	await expect(part).toContainText('1 free');
+	await expect(basket).toHaveCount(0);
 	await page.getByRole('button', { name: 'Undo' }).click();
 	await expect(part).toContainText('3 free');
+	// A tap on the card takes all of it, and another one none.
+	await part.getByRole('button', { name: 'Fang Prime Blueprint', exact: true }).click();
+	await expect(count).toHaveValue('3');
+	await part.getByRole('button', { name: 'Fang Prime Blueprint', exact: true }).click();
+	await expect(basket).toHaveCount(0);
+	// More than there is: everything is chosen, and it says what is missing.
+	await page.getByLabel('How many do you need?').fill('5000');
+	await page.getByRole('button', { name: 'Pick for me' }).click();
+	await expect(basket).toContainText('ducats short');
+	await page.getByLabel('Also parts worth 5 p or more').check();
+	await expect(page.getByRole('button', { name: 'Fang Prime Blade', exact: true })).toBeVisible();
+	await noSideScroll(page);
 	await part.getByRole('link', { name: 'Sell Fang Prime Blueprint to a player instead' }).click();
 	await expect(page.getByLabel('Price in platinum')).toBeVisible();
 });

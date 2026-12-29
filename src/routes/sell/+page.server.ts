@@ -14,5 +14,6 @@ export const load = (async ({ locals, url }) => {
 		const n = Math.min(...p.parts.map((x) => Math.floor((free[x.id] ?? 0) / x.n)));
 		return n > 0 ? [{ id: p.id, slug: p.slug, name: `${p.name} Set`, image: p.image, free: n, price: priceOf(p.id) }] : [];
 	});
-	return { rows, sales, sets, threshold: settings.threshold, marketName: settings.marketName };
+	const all = primes.flatMap((p) => [{ id: p.id, slug: p.slug, name: `${p.name} Set` }, ...p.parts.map((x) => ({ id: x.id, slug: x.slug, name: x.name }))]);
+	return { rows, sales, sets, all, threshold: settings.threshold, marketName: settings.marketName };
 }) satisfies PageServerLoad;

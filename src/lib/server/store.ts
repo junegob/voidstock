@@ -14,7 +14,7 @@ export class Refused extends Error {
 		this.reason = reason;
 	}
 }
-export interface Sale { id: string; item: string; quantity: number; price: number }
+export interface Sale { id: string; /** Null for what is not a prime part or set. Then there is a name. */ item: string | null; name: string | null; quantity: number; price: number }
 export interface Trade { id: string; kind: 'buy' | 'sell'; item: string | null; name: string; quantity: number; platinum: number; date: string; notes: string; fromSale: boolean; moved: boolean }
 export interface StoredRiven { id: string; weapon: string; rank: number; rolls: number; stats: EnteredStat[] }
 export interface Settings { threshold: number; marketName: string | null; imported: boolean }
@@ -60,7 +60,7 @@ export async function getProgress(account: string, q: Query = query): Promise<Pr
 	return Object.fromEntries(rows.map(({ ref, ...rest }) => [ref, rest]));
 }
 export const getSales = (account: string, q: Query = query) =>
-	q<Sale>('SELECT id, item_id AS item, quantity, price FROM sales WHERE account_id = $1 AND trade_id IS NULL ORDER BY created_at DESC, id', [account]);
+	q<Sale>('SELECT id, item_id AS item, item_name AS name, quantity, price FROM sales WHERE account_id = $1 AND trade_id IS NULL ORDER BY created_at DESC, id', [account]);
 export const getTrades = (account: string) =>
 	query<Trade>(
 		`SELECT t.id, t.kind, t.item_id AS item, t.item_name AS name, t.quantity, t.platinum, t.traded_on::text AS date, t.notes,
@@ -225,23 +225,29 @@ export function nameIn(game: GameData, id: string): string {
 	throw new Refused('Unknown item. Reload the page.');
 }
 
-/** Selling a copy that is kept for crafting needs `sure`. Without it the reason is `protected`. */
-export async function markForSale(account: string, sale: { item: string; quantity: number; price: number; sure?: boolean }, game: GameData) {
-	const name = nameIn(game, sale.item);
+/**
+ * Selling a copy that is kept for crafting needs `sure`, and so does selling more than was entered.
+ * Without it the reason is `protected` or `short`. Without `item`, `name` says what it is.
+ */
+export async function markForSale(account: string, sale: { item: string | null; name?: string; quantity: number; price: number; sure?: boolean }, game: GameData) {
+	const { item } = sale;
+	const name = item ? nameIn(game, item) : (sale.name ?? '').trim();
+	if (!name || name.length > 120) throw new Refused('Enter what you sell.');
 	whole(sale.quantity, 1, 9999, 'The quantity');
 	whole(sale.price, 1, 100_000, 'The price');
 	return changing(account, async (q) => {
 		const owned = await getParts(account, q);
 		const onSale = copiesOnSale(await getSales(account, q), game.primes);
+		const wanted = item ? times(contents(item, game.primes), sale.quantity) : {};
 		const kept = protectedCopies(game.primes, owned, await getProgress(account, q));
 		const free = availableCopies(owned, onSale, kept);
 		let needsKept = false;
-		for (const [id, n] of Object.entries(times(contents(sale.item, game.primes), sale.quantity))) {
-			if (n > (owned[id] ?? 0) - (onSale[id] ?? 0)) throw new Refused(`You don't have that many of ${name} left to sell.`, 'short');
+		for (const [id, n] of Object.entries(wanted)) {
+			if (n > (owned[id] ?? 0) - (onSale[id] ?? 0) && !sale.sure) throw new Refused(`You didn't enter that many of ${name} in your inventory.`, 'short');
 			if (n > (free[id] ?? 0)) needsKept = true;
 		}
 		if (needsKept && !sale.sure) throw new Refused('This includes a copy you still need for crafting.', 'protected');
-		const [row] = await q<{ id: string }>('INSERT INTO sales (account_id, item_id, quantity, price) VALUES ($1, $2, $3, $4) RETURNING id', [account, sale.item, sale.quantity, sale.price]);
+		const [row] = await q<{ id: string }>('INSERT INTO sales (account_id, item_id, item_name, quantity, price) VALUES ($1, $2, $3, $4, $5) RETURNING id', [account, item, item ? null : name, sale.quantity, sale.price]);
 		return row.id;
 	});
 }
@@ -262,22 +268,24 @@ const checkDate = (date: string) => {
 	return date;
 };
 
-/** Logs the trade and takes the parts out, both or neither. Selling only some leaves the rest for sale. */
+/** Logs the trade and takes the parts out, as far as they were entered, both or neither. Selling only some leaves the rest for sale. */
 export async function markSold(account: string, id: string, quantity: number, date: string, game: GameData): Promise<string> {
 	checkId(id);
 	checkDate(date);
 	return changing(account, async (q) => {
-		const [sale] = await q<Sale>('SELECT id, item_id AS item, quantity, price FROM sales WHERE account_id = $1 AND id = $2 AND trade_id IS NULL FOR UPDATE', [account, id]);
+		const [sale] = await q<Sale>('SELECT id, item_id AS item, item_name AS name, quantity, price FROM sales WHERE account_id = $1 AND id = $2 AND trade_id IS NULL FOR UPDATE', [account, id]);
 		if (!sale) throw new Refused('That is not for sale any more.', 'missing');
 		whole(quantity, 1, sale.quantity, 'The quantity');
-		const moved = times(contents(sale.item, game.primes), -quantity);
+		const owned = await getParts(account, q);
+		const moved: Counts = {};
+		for (const [part, n] of Object.entries(sale.item ? times(contents(sale.item, game.primes), quantity) : {})) if (owned[part]) moved[part] = -Math.min(n, owned[part]);
 		await move(q, account, moved, (x) => nameIn(game, x));
 		const [trade] = await q<{ id: string }>(
 			"INSERT INTO trades (account_id, kind, item_id, item_name, quantity, platinum, traded_on, moved) VALUES ($1, 'sell', $2, $3, $4, $5, $6, $7) RETURNING id",
-			[account, sale.item, nameIn(game, sale.item), quantity, sale.price * quantity, date, JSON.stringify(moved)]
+			[account, sale.item, sale.item ? nameIn(game, sale.item) : sale.name, quantity, sale.price * quantity, date, JSON.stringify(moved)]
 		);
 		await q('UPDATE sales SET trade_id = $3, quantity = $4 WHERE account_id = $1 AND id = $2', [account, id, trade.id, quantity]);
-		if (quantity < sale.quantity) await q('INSERT INTO sales (account_id, item_id, quantity, price) VALUES ($1, $2, $3, $4)', [account, sale.item, sale.quantity - quantity, sale.price]);
+		if (quantity < sale.quantity) await q('INSERT INTO sales (account_id, item_id, item_name, quantity, price) VALUES ($1, $2, $3, $4, $5)', [account, sale.item, sale.name, sale.quantity - quantity, sale.price]);
 		return trade.id;
 	});
 }
@@ -352,7 +360,7 @@ export async function exportAccount(account: string, unseal: (s: string | null) 
 		relics: await query('SELECT name, quantity, used_at FROM relics WHERE account_id = $1', [account]),
 		resources: await query('SELECT ref, quantity::float8 AS quantity, updated_at FROM resources WHERE account_id = $1', [account]),
 		gear: await query('SELECT ref, quantity FROM gear WHERE account_id = $1', [account]),
-		sales: await query('SELECT id, item_id, quantity, price, trade_id, created_at FROM sales WHERE account_id = $1', [account]),
+		sales: await query('SELECT id, item_id, item_name, quantity, price, trade_id, created_at FROM sales WHERE account_id = $1', [account]),
 		trades: await query('SELECT id, kind, item_id, item_name, quantity, platinum, traded_on::text AS traded_on, notes, moved, created_at FROM trades WHERE account_id = $1', [account]),
 		rivens: await query('SELECT id, weapon, rank, rolls, stats, created_at FROM rivens WHERE account_id = $1', [account])
 	};
