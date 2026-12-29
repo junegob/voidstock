@@ -61,7 +61,12 @@ const FIXES: Record<string, ModFacts> = {
 	'/Lotus/Types/Sentinels/SentinelPrecepts/LocateCreatures': { type: 'Companion Mod', pet: 'Oxylus', rarity: 'Common' }, // Scan Aquatic Lifeforms
 	'/Lotus/Types/Sentinels/SentinelPrecepts/GhostAugmentCard': { type: 'Companion Mod', pet: 'Shade' }, // Ambush
 	'/Lotus/Upgrades/Mods/Warframe/AvatarTimeLimitIncreaseMod': { type: 'Parazon Mod' }, // Intruder
-	'/Lotus/Upgrades/Mods/Warframe/AvatarParryMeleeMod': { type: 'Melee Mod' } // Parry
+	'/Lotus/Upgrades/Mods/Warframe/AvatarParryMeleeMod': { type: 'Melee Mod' }, // Parry
+	'/Lotus/Upgrades/Mods/Rifle/Event/CorpusArena/SupraCorpusArenaMod': { type: 'Secondary Mod' }, // Thermagnetic Shells
+	'/Lotus/Upgrades/Mods/Rifle/Event/Nightwave/NightwaveEmbolistAugmentMod': { type: 'Secondary Mod' }, // Vile Discharge
+	// The market calls these two shotgun mods.
+	'/Lotus/Upgrades/Mods/Melee/Expert/WeaponMeleeStatusChanceSPSubMod': { type: 'Melee Mod' }, // Galvanized Elementalist
+	'/Lotus/Upgrades/Mods/Melee/Expert/WeaponHeavyAttackEfficiencySPSubMod': { type: 'Melee Mod' } // Galvanized Reflex
 };
 /** Assault Mode replaced these in 2018. People kept their copies, but no source lists them any more. */
 export const RETIRED: Record<string, ModFacts> = Object.fromEntries([['Striker', 'Carrier'], ['Swift Deth', 'Dethcube'], ['Warrior', 'Wyrm'], ['Retarget', 'Taxon']]

@@ -67,6 +67,9 @@ describe('mods and arcanes', () => {
 		expect([found.type, found.rarity]).toEqual(['Robotic', 'Common']);
 		const ref = '/Lotus/Types/Sentinels/SentinelPrecepts/GhostAugmentCard'; // filed under Warframe there
 		expect(compileExtras([item('Ambush', ['mod'], { gameRef: ref })], { [ref]: { type: 'Warframe Mod', rarity: 'Rare' } })[0]).toMatchObject({ type: 'Robotic', rarity: 'Rare' });
+		const shells = '/Lotus/Upgrades/Mods/Rifle/Event/CorpusArena/SupraCorpusArenaMod'; // for the Detron, but filed under Primary there
+		expect(compileExtras([item('Thermagnetic Shells', ['mod'], { gameRef: shells })], { [shells]: { type: 'Primary Mod' } })[0].type).toBe('Secondary');
+		expect(compileExtras([item('Galvanized Elementalist', ['mod', 'primary', 'shotgun'], { gameRef: '/Lotus/Upgrades/Mods/Melee/Expert/WeaponMeleeStatusChanceSPSubMod' })])[0].type).toBe('Melee');
 	});
 	it('keep one copy, of the highest rank that is not for sale', () => {
 		const extras = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
