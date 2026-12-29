@@ -52,6 +52,7 @@ export const load = (async ({ locals, url }) => {
 		needs: [...needs.values()].sort((a, b) => a.name.localeCompare(b.name)),
 		credits, resources, dates, all: resourceList(craftables),
 		easy: easyMastery(game, free, mine, resources, progress, gear, ranks),
+		ranks, scored: craftables.filter((c) => progress[c.ref]?.mastered).map(({ ref, points, forty }) => ({ ref, points, forty })),
 		mastery: [...kinds].map(([kind, k]) => ({ kind, ...k })).sort((a, b) => bySection(a.kind, b.kind))
 	};
 }) satisfies PageServerLoad;

@@ -15,17 +15,33 @@ async function logIn(page: Page, person: string) {
 	await page.goto(`${BASE}/`);
 	await page.getByRole('link', { name: 'Continue with Discord' }).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Checklist|Overview/);
+	if (/import$/.test(page.url())) await tab(page, 'All');
 }
 const me = (info: { testId: string }) => `p-${info.testId}`.slice(0, 60);
 const noSideScroll = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+/** One of the lists in the menu. On phones the menu is closed, so there is a field for it. */
+async function show(page: Page, list: string) {
+	const field = page.getByLabel('List', { exact: true });
+	if (await field.isVisible()) await field.selectOption(list);
+	else await page.getByRole('navigation').getByRole('link', { name: list, exact: true }).click();
+	await expect(page).toHaveTitle(`${list} – Voidstock`);
+}
+/** Clicks before the page's script has started go nowhere. */
+const tab = (page: Page, name: string) => expect(async () => {
+	const button = page.getByRole('group', { name: /^(Type|Era)$/ }).getByRole('button', { name, exact: true });
+	await button.click();
+	await expect(button).toHaveAttribute('aria-pressed', 'true', { timeout: 200 });
+}).toPass();
+const only = (page: Page, name: string) => page.getByLabel('Show', { exact: true }).selectOption({ label: name });
 const saved = (page: Page) => expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
 const tap = (page: Page, name: string) => page.getByRole('button', { name: new RegExp(`^${name}: \\d+\\. Add one$`) });
 const count = (page: Page, name: string) => page.getByRole('spinbutton', { name, exact: true });
 
 test('new people start with the checklist, which saves by itself', async ({ page }, info) => {
 	await logIn(page, me(info));
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Checklist');
+	await expect(page.getByRole('heading', { level: 1 })).toContainText('Checklist');
 	await noSideScroll(page);
+	await tab(page, 'Melee');
 	await tap(page, 'Fang Prime Blade').click();
 	await tap(page, 'Fang Prime Blade').click();
 	await page.getByRole('button', { name: 'Add a full set of Fang Prime' }).click();
@@ -35,6 +51,7 @@ test('new people start with the checklist, which saves by itself', async ({ page
 	await page.getByRole('button', { name: 'Already crafted: Fang Prime' }).click();
 	await saved(page);
 	await page.reload();
+	await tab(page, 'Melee');
 	await expect(count(page, 'Fang Prime Blade')).toHaveValue('2');
 	await expect(page.getByRole('button', { name: 'Already crafted: Fang Prime' })).toHaveAttribute('aria-pressed', 'true');
 });
@@ -76,32 +93,35 @@ test('a lost connection loses no taps', async ({ page }, info) => {
 	await page.unroute('**/api/save');
 	await saved(page);
 	await page.reload();
+	await tab(page, 'Melee');
 	await expect(count(page, 'Fang Prime Blade')).toHaveValue('1');
 	problems.length = 0; // the browser reports the failed request
 });
 
 test('mastery and relics have the same quick lists', async ({ page }, info) => {
 	await logIn(page, me(info));
-	await page.getByRole('button', { name: 'Mastered', exact: true }).click();
+	await show(page, 'Mastered');
+	await tab(page, 'Melee');
 	await page.getByRole('button', { name: 'Fang Prime', exact: true }).click();
-	await page.getByRole('button', { name: 'Relics', exact: true }).click();
+	await show(page, 'Relics');
 	await page.getByRole('button', { name: /relic: 0\. Add one$/ }).first().click();
 	await saved(page);
-	await page.getByRole('button', { name: 'Primes', exact: true }).click();
+	await show(page, 'Primes');
 	await expect(page.getByRole('button', { name: 'Already crafted: Fang Prime' })).toHaveAttribute('aria-pressed', 'true');
 	await noSideScroll(page);
 });
 
 test('blueprints and parts of what is not a prime are counted and used', async ({ page }, info) => {
 	await logIn(page, me(info));
-	await page.getByRole('button', { name: 'Blueprints', exact: true }).click();
-	await expect(page.getByRole('heading', { name: 'Warframes', exact: true })).toBeVisible();
+	await show(page, 'Blueprints');
+	await expect(page.getByRole('button', { name: 'Fang Blueprint: 0. Add one' })).toHaveCount(0); // under Melee
+	await tab(page, 'All');
 	await page.getByRole('button', { name: 'Rhino Blueprint: 0. Add one' }).click();
 	await page.getByRole('button', { name: 'Rhino Chassis: 0. Add one' }).click();
 	await page.getByRole('button', { name: 'Fang Blueprint: 0. Add one' }).click();
 	await saved(page);
 	await noSideScroll(page);
-	await page.getByRole('button', { name: 'Missing parts', exact: true }).click();
+	await only(page, 'Missing parts');
 	await expect(page.getByRole('button', { name: /^Rhino Systems/ })).toBeVisible();
 	await expect(page.getByRole('button', { name: /^Fang Blueprint/ })).toHaveCount(0);
 	await page.goto(`${BASE}/farm`);
@@ -119,73 +139,78 @@ test('blueprints and parts of what is not a prime are counted and used', async (
 	await page.getByRole('button', { name: 'Rhino is crafted' }).click();
 	await page.getByRole('dialog').getByRole('button', { name: 'Take out' }).click();
 	await expect(page.getByRole('button', { name: 'Undo: Rhino is crafted' })).toBeVisible(); // it is saved now
-	await page.goto(`${BASE}/import`);
-	await page.getByRole('button', { name: 'Blueprints', exact: true }).click();
-	await page.getByRole('button', { name: 'All', exact: true }).click();
+	await page.goto(`${BASE}/import/blueprints`);
+	await tab(page, 'All');
+	await only(page, 'Everything');
 	await expect(page.getByRole('button', { name: 'Rhino Chassis: 0. Add one' })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Fang Blueprint: 1. Add one' })).toBeVisible();
 });
 
 test('ranks are typed, and count after a reload', async ({ page }, info) => {
 	await logIn(page, me(info));
-	await page.getByRole('button', { name: 'Mastered', exact: true }).click();
+	await show(page, 'Rank and intrinsics');
 	await count(page, 'Mastery Rank').fill('31');
 	await count(page, 'Mastery Rank').press('Enter');
 	await expect(tap(page, 'Mastery Rank')).toContainText('Legendary 1');
+	await expect(page.getByText('Some items or intrinsics are probably not marked yet')).toBeVisible();
 	await count(page, 'Piloting intrinsic').fill('99');
 	await count(page, 'Piloting intrinsic').press('Enter');
 	await expect(count(page, 'Piloting intrinsic')).toHaveValue('10');
-	await page.getByRole('button', { name: 'Kuva Bramma', exact: true }).click();
-	await page.getByRole('button', { name: 'Rank 40: Kuva Bramma' }).click();
 	await noSideScroll(page);
 	await saved(page);
-	await page.reload();
-	await page.getByRole('button', { name: 'Mastered', exact: true }).click();
+	await page.reload(); // each list has its own address
 	await expect(count(page, 'Mastery Rank')).toHaveValue('31');
 	await expect(count(page, 'Piloting intrinsic')).toHaveValue('10');
+	await show(page, 'Mastered');
+	await tab(page, 'Other');
+	await expect(page.locator('[data-tap]')).toHaveText(['Plexus']);
+	await page.getByLabel('Search').fill('bramma'); // under Primary, but searching goes through everything
+	await page.getByRole('button', { name: 'Kuva Bramma', exact: true }).click();
+	await page.getByRole('button', { name: 'Rank 40: Kuva Bramma' }).click();
+	await saved(page);
+	await page.reload();
+	await tab(page, 'Primary');
 	await expect(page.getByRole('button', { name: 'Rank 40: Kuva Bramma' })).toHaveAttribute('aria-pressed', 'true');
-	await expect(page.getByRole('button', { name: 'Plexus', exact: true })).toBeVisible();
-	await page.getByRole('button', { name: 'Done', exact: true }).last().click();
-	await expect(count(page, 'Piloting intrinsic')).toBeVisible();
-	await expect(count(page, 'Riding intrinsic')).toHaveCount(0);
+	await page.goBack();
+	await expect(count(page, 'Mastery Rank')).toHaveValue('31');
+	expect((await page.goto(`${BASE}/import/nonsense`))!.status()).toBe(404);
 });
 
 test('the Helminth list has warframes only, without primes', async ({ page }, info) => {
 	await logIn(page, me(info));
-	await page.getByRole('button', { name: 'Helminth', exact: true }).click();
+	await show(page, 'Helminth');
 	await expect(page.locator('[data-tap]')).toHaveText(['Ash', 'Rhino', 'Volt']);
 	await page.getByRole('button', { name: 'Rhino', exact: true }).click();
 	await expect(page.getByText('1 of 3 done')).toBeVisible();
 	await saved(page);
 	await noSideScroll(page);
 	await page.reload();
-	await page.getByRole('button', { name: 'Helminth', exact: true }).click();
+	await show(page, 'Helminth');
 	await expect(page.getByRole('button', { name: 'Rhino', exact: true })).toHaveAttribute('aria-pressed', 'true');
-	await page.getByRole('button', { name: 'Mastered', exact: true }).click();
+	await show(page, 'Mastered');
 	await expect(page.getByRole('button', { name: 'Rhino', exact: true })).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('filters show what is left, and nothing vanishes under the finger', async ({ page }, info) => {
 	await logIn(page, me(info));
 	await page.getByRole('button', { name: 'Already crafted: Lex Prime' }).click();
-	await page.getByLabel('Type').selectOption('Secondary');
+	await tab(page, 'Secondary');
 	await expect(page.locator('h2')).toHaveText(['Akbronco Prime', 'Lex Prime']);
-	await page.getByRole('button', { name: 'Not crafted', exact: true }).click();
+	await only(page, 'Not crafted');
 	await expect(page.locator('h2')).toHaveText(['Akbronco Prime']);
 	await noSideScroll(page);
-	await page.getByRole('button', { name: 'Mastered', exact: true }).click();
-	await page.getByLabel('Type').selectOption('Warframes');
-	await page.getByRole('button', { name: 'To do', exact: true }).click();
+	await show(page, 'Mastered');
+	await only(page, 'To do');
 	const rhino = page.getByRole('button', { name: 'Rhino', exact: true });
 	await rhino.click();
 	await expect(rhino).toHaveAttribute('aria-pressed', 'true');
-	await page.getByRole('button', { name: 'To do', exact: true }).click();
+	await tab(page, 'Warframes'); // looking again
 	await expect(rhino).toHaveCount(0);
 	await page.getByRole('button', { name: 'Already crafted: Volt', exact: true }).click();
-	await page.getByRole('button', { name: 'Crafted', exact: true }).click();
+	await only(page, 'Crafted');
 	await expect(page.locator('[data-tap]')).toHaveText(['Volt']);
-	await page.getByRole('button', { name: 'Relics', exact: true }).click();
-	await page.getByLabel('Era').selectOption('Axi');
+	await show(page, 'Relics');
+	await tab(page, 'Axi');
 	await expect(page.locator('[data-tap]').first()).toHaveText(/^Axi/);
 	await noSideScroll(page);
 	await saved(page);
@@ -218,7 +243,7 @@ test('warframes are suggested with their places, and resources can be entered wi
 
 test('thirty relics are typed, not tapped', async ({ page }, info) => {
 	await logIn(page, me(info));
-	await page.getByRole('button', { name: 'Relics', exact: true }).click();
+	await show(page, 'Relics');
 	const field = page.locator('.count').first();
 	await field.fill('30');
 	await field.press('Enter');
@@ -227,7 +252,7 @@ test('thirty relics are typed, not tapped', async ({ page }, info) => {
 	await saved(page);
 	await noSideScroll(page);
 	await page.reload();
-	await page.getByRole('button', { name: 'Relics', exact: true }).click();
+	await show(page, 'Relics');
 	await expect(field).toHaveValue('31');
 	await field.fill('');
 	await field.press('Enter');
@@ -241,7 +266,8 @@ test('a relic is opened in three taps, with the best reward marked', async ({ pa
 	await page.goto(`${BASE}/open`);
 	await expect(page.getByText('No relics entered yet')).toBeVisible();
 	await page.goto(`${BASE}/import`);
-	await page.getByRole('button', { name: 'Relics', exact: true }).click();
+	await show(page, 'Relics');
+	await tab(page, 'Axi');
 	await count(page, 'Axi B1 relic').fill('30');
 	await count(page, 'Axi B1 relic').press('Enter');
 	await saved(page);
@@ -272,7 +298,8 @@ test('a relic is opened in three taps, with the best reward marked', async ({ pa
 test('suggests which of the owned relics to open, goals first', async ({ page }, info) => {
 	await logIn(page, me(info));
 	await page.goto(`${BASE}/import`);
-	await page.getByRole('button', { name: 'Relics', exact: true }).click();
+	await show(page, 'Relics');
+	await tab(page, 'Axi');
 	for (const name of ['Axi B1', 'Axi B2', 'Axi G14']) await count(page, `${name} relic`).fill('2');
 	await count(page, 'Axi G14 relic').blur();
 	await saved(page);
@@ -530,6 +557,7 @@ test('entering 50 parts takes seconds', async ({ page }, info) => {
 	info.annotations.push({ type: 'speed', description: `${info.project.name}: 50 parts tapped by the machine in ${(taps / 1000).toFixed(1)} s, saved after ${((Date.now() - start) / 1000).toFixed(1)} s` });
 	console.log(info.annotations.at(-1)!.description);
 	await page.reload();
+	await tab(page, 'All');
 	await expect(page.locator('.chips .count')).toHaveCount(50);
 	expect(taps).toBeLessThan(30_000);
 });

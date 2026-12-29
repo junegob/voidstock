@@ -5,10 +5,12 @@
 	import { ago, followPrices, Saver } from '#lib/client.svelte.ts';
 	import Craft from '#lib/components/Craft.svelte';
 	import EasyItem from '#lib/components/EasyItem.svelte';
+	import Estimate from '#lib/components/Estimate.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import Stepper from '#lib/components/Stepper.svelte';
 	import TextBox from '#lib/components/TextBox.svelte';
+	import { listUrl } from '#lib/lists.ts';
 	import { CREDITS } from '#lib/mastery.ts';
 	import type { Price } from '#lib/types.ts';
 	let { data } = $props();
@@ -77,6 +79,7 @@
 <Craft bind:this={craft} onchange={(now) => { Object.assign(have, now.resources); return invalidateAll(); }} />
 {#if view === 'mastery'}
 	<div class="stack">
+	<Estimate items={data.scored} progress={data.progress} ranks={data.ranks} />
 	{#each GROUPS as [id, title, hint] (id)}
 		{const list = $derived(data.easy[id])}
 		{#if list.length}
@@ -93,7 +96,7 @@
 	{/each}
 	{#if !anyEasy}<p class="card empty">Nothing easy found. Enter your parts and relics in the checklist first.</p>{/if}
 	<section class="card stack">
-		<div class="between"><h2>{done} of {all} mastered</h2><a href={resolve('/import')}>Open checklist</a></div>
+		<div class="between"><h2>{done} of {all} mastered</h2><a href={listUrl('mastered')}>Open checklist</a></div>
 		<ul class="stack">{#each data.mastery as k (k.kind)}<li><div class="between"><span>{k.kind}</span><span class="small">{k.done} of {k.all}</span></div><div class="bar"><i style="width: {Math.round((k.done / k.all) * 100)}%"></i></div></li>{/each}</ul>
 	</section>
 	</div>

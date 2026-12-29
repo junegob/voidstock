@@ -9,6 +9,7 @@
 	import IconButton from '#lib/components/IconButton.svelte';
 	import Logo from '#lib/components/Logo.svelte';
 	import ThemeButton from '#lib/components/ThemeButton.svelte';
+	import { LISTS, listUrl } from '#lib/lists.ts';
 	let { data, children } = $props();
 
 	// On a wide screen the menu shrinks to icons and stays that way; on a phone it opens and closes.
@@ -65,7 +66,10 @@
 					{@render item(resolve('/trades'), 'swap', 'Trades', page.route.id === '/trades')}
 					{@render item(resolve('/rivens'), 'wave', 'Rivens', page.route.id === '/rivens')}
 					{@render item(resolve('/farm'), 'target', 'Farming', page.route.id === '/farm')}
-					{@render item(resolve('/import'), 'list', 'Checklist', page.route.id === '/import')}
+					{@render item(listUrl(), 'list', 'Checklist', false)}
+					{#if page.route.id === '/import/[[list]]'}
+						<div class="sub" role="group" aria-label="Checklist">{#each LISTS as l (l.id)}{@render item(listUrl(l.id), l.icon, l.name, (page.params.list ?? 'primes') === l.id)}{/each}</div>
+					{/if}
 				{/if}
 			</nav>
 			<div class="foot"><div class="on-desktop">{@render account()}</div><ThemeButton /></div>
@@ -92,6 +96,9 @@
 	nav a[aria-current] { background: var(--tint); color: var(--text); }
 	nav a[aria-current] > :global(svg) { color: var(--accent); }
 	nav a :global(svg) { width: 22px; }
+	.sub { display: grid; gap: 2px; padding-left: 22px; }
+	.sub a { min-height: 36px; font-size: 14px; }
+	.sub a :global(svg) { width: 18px; }
 	nav .text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.foot { display: flex; align-items: center; gap: 4px; padding-top: 8px; }
 	.on-desktop { flex: 1; min-width: 0; }
@@ -111,6 +118,7 @@
 		:global([data-menu='small']) .shell { grid-template-columns: 66px minmax(0, 1fr); }
 		:global([data-menu='small']) .text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 		:global([data-menu='small']) :is(.top, .foot) { flex-direction: column; }
+		:global([data-menu='small']) .sub { padding-left: 0; }
 		:global([data-menu='small']) .on-desktop { flex: none; }
 		:global([data-menu='small']) .account { padding: 6px; }
 		:global([data-menu='small']) .brand { padding: 7px 0; }

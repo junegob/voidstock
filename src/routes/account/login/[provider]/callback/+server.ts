@@ -1,3 +1,4 @@
+import { listUrl } from '#lib/lists.ts';
 import { redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import { countAttempt, isBlocked } from '#lib/server/limits.ts';
@@ -39,5 +40,5 @@ export const GET: RequestHandler = async (event) => {
 	if (result !== 'done') return back(result);
 	// New people start with the checklist.
 	const { imported } = await getSettings((await accountFor(identity, event.locals.account)).account!);
-	redirect(303, safeReturn(started.to ?? '', origin) ?? resolve(imported ? '/' : '/import'));
+	redirect(303, safeReturn(started.to ?? '', origin) ?? (imported ? resolve('/') : listUrl()));
 };

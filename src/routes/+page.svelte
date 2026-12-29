@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { listUrl } from '#lib/lists.ts';
 	import { onMount } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -47,7 +48,7 @@
 	{const m = $derived(data.mine)}
 	<h1>Overview</h1>
 	{#if !m.imported}
-		<div class="card first"><p><strong>Start with what you own.</strong> One tap per part, and you can stop at any time.</p><a class="button primary" href={resolve('/import')}>Open checklist</a></div>
+		<div class="card first"><p><strong>Start with what you own.</strong> One tap per part, and you can stop at any time.</p><a class="button primary" href={listUrl()}>Open checklist</a></div>
 	{/if}
 	<ul class="tiles">
 		<li class="card"><span>To sell</span><strong>{m.platinum.toLocaleString('en')} p</strong></li>

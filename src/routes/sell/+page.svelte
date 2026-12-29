@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { listUrl } from '#lib/lists.ts';
 	import { onMount, untrack } from 'svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
@@ -110,7 +111,7 @@
 <div class={['split', { open: item, single: !item }]}>
 	<div class="stack">
 		{#if view === 'advice'}
-			{#if !free.length}<p class="card empty">Nothing is free to sell. Copies for primes you haven't crafted yet are kept. <a href={resolve('/import')}>Open checklist</a></p>{/if}
+			{#if !free.length}<p class="card empty">Nothing is free to sell. Copies for primes you haven't crafted yet are kept. <a href={listUrl()}>Open checklist</a></p>{/if}
 			{#if waiting}<p class="small" role="status">Loading {waiting} {waiting === 1 ? 'price' : 'prices'}, two per second.</p>{/if}
 			{#if sell.length}<section class="card"><h2>Sell for platinum</h2><ul class="rows">{#each sell as r (r.id)}{@render row(r, 'sell')}{/each}</ul></section>{/if}
 			{#if ducats.length}<section class="card"><div class="between"><h2>Trade for ducats</h2><strong>{totalDucats.toLocaleString('en')} ducats</strong></div><p class="small">These sell for less than <a href={resolve('/account')}>your limit</a> of {data.threshold} p.</p><ul class="rows">{#each ducats as r (r.id)}{@render row(r, 'ducats')}{/each}</ul></section>{/if}

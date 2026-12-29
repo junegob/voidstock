@@ -32,13 +32,32 @@ export interface MissingNeed { name: string; n: number; /** Whether it takes mor
 export interface Suggestion { ref: string; name: string; points: number; slug: string | null; image: string | null; have: number; need: number; missing: MissingPart[]; needs: MissingNeed[]; /** Whether the game data lists any resources at all. */ knowsNeeds: boolean; from: Source[]; /** Everything it is crafted from is there. */ ready: boolean; credits: number; blueprint: number; hours: number; tooHigh: number | null }
 export interface Suggestions { level: Suggestion[]; craft: Suggestion[]; finish: Suggestion[]; buy: Suggestion[]; frames: Suggestion[]; more: Suggestion[] }
 
-/** The lowest rank somebody must have: rank n takes 2,500 × n² points, and an item cannot be levelled below its own rank. What they typed counts, unless it is out of date. */
-export function rankAtLeast(craftables: Craftable[], progress: ProgressMap, ranks: Counts = {}): number {
-	const done = craftables.filter((c) => progress[c.ref]?.mastered);
-	const items = done.reduce((sum, c) => sum + (c.points ?? 0) * (c.forty && progress[c.ref]?.maxed ? 4 / 3 : 1), 0);
-	const points = Math.round(items) + Object.values(INTRINSICS).flat().reduce((sum, name) => sum + (ranks[name] ?? 0) * 1500, 0);
-	return Math.max(ranks[MASTERY] ?? 0, Math.min(30, Math.floor(Math.sqrt(points / 2500))), ...done.map((c) => c.mr));
+type Scored = Pick<Craftable, 'ref' | 'points' | 'forty'>;
+/** What everything marked as mastered and the intrinsics add up to. Missions are not known. */
+export function pointsOf(items: Scored[], progress: ProgressMap, ranks: Counts): number {
+	const levelled = items.reduce((sum, c) => sum + (progress[c.ref]?.mastered ? (c.points ?? 0) * (c.forty && progress[c.ref]?.maxed ? 4 / 3 : 1) : 0), 0);
+	return Math.round(levelled) + Object.values(INTRINSICS).flat().reduce((sum, name) => sum + (ranks[name] ?? 0) * 1500, 0);
 }
+/** Rank n takes 2,500 × n² points up to 30, and every Legendary rank 147,500 more. */
+export const pointsAt = (rank: number) => 2500 * Math.min(rank, 30) ** 2 + 147_500 * Math.max(0, rank - 30);
+export const rankFor = (points: number) => (points < pointsAt(30) ? Math.floor(Math.sqrt(points / 2500)) : 30 + Math.floor((points - pointsAt(30)) / 147_500));
+export const rankName = (rank: number) => (rank > 30 ? `Legendary ${rank - 30}` : `Mastery Rank ${rank}`);
+
+/** Every mission and junction once, normal and Steel Path: the wiki's total of 3,244,138 without items and intrinsics, rounded up. */
+const MISSIONS = 54_000;
+export interface Estimate { points: number; rank: number; typed: number; /** How many points the typed rank takes at least on top. */ gap: number; missions: number; verdict: 'unknown' | 'fits' | 'missions' | 'missing' | 'more' }
+/** Compares that with the rank somebody typed, to show whether something was forgotten. */
+export function estimate(items: Scored[], progress: ProgressMap, ranks: Counts): Estimate {
+	const points = pointsOf(items, progress, ranks);
+	const rank = rankFor(points);
+	const typed = ranks[MASTERY] ?? 0;
+	const gap = Math.max(0, pointsAt(typed) - points);
+	return { points, rank, typed, gap, missions: MISSIONS, verdict: !typed ? 'unknown' : rank > typed ? 'more' : !gap ? 'fits' : gap <= MISSIONS ? 'missions' : 'missing' };
+}
+
+/** The lowest rank somebody must have. An item cannot be levelled below its own rank, and what they typed counts, unless it is out of date. */
+export const rankAtLeast = (craftables: Craftable[], progress: ProgressMap, ranks: Counts = {}): number =>
+	Math.max(ranks[MASTERY] ?? 0, rankFor(pointsOf(craftables, progress, ranks)), ...craftables.filter((c) => progress[c.ref]?.mastered).map((c) => c.mr));
 
 /** "Pride Handle", and "Wrath Blade" for the one Pride takes from Wrath. */
 export const pieceName = (item: string, p: { name: string; other?: boolean }) => p.other ? p.name : `${item} ${p.name}`;

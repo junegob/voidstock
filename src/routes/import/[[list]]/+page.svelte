@@ -1,14 +1,17 @@
 <script lang="ts">
-	import { onMount, tick, untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { beforeNavigate, goto, invalidateAll } from '$app/navigation';
+	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { Saver, send } from '#lib/client.svelte.ts';
+	import Estimate from '#lib/components/Estimate.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import NoData from '#lib/components/NoData.svelte';
 	import Picture from '#lib/components/Picture.svelte';
 	import TextBox from '#lib/components/TextBox.svelte';
-	import { bySection, highestRank, INTRINSICS, MASTERY, pieceName } from '#lib/mastery.ts';
+	import { LISTS, listUrl, tabOf, tabsOf, type ListId } from '#lib/lists.ts';
+	import { bySection, highestRank, INTRINSICS, MASTERY, pieceName, rankName } from '#lib/mastery.ts';
 	import { completion, isCrafted, type Counts, type ProgressMap } from '#lib/stock.ts';
 	interface Buildable { ref: string; name: string; kind: string; parts: { id: string; name: string; n: number; other?: boolean }[] }
 	let { data } = $props();
@@ -20,17 +23,20 @@
 	const relics = $state<Counts>(untrack(() => ({ ...data.relics })));
 	const progress = $state<ProgressMap>(untrack(() => structuredClone($state.snapshot(data.progress))));
 	const saver = new Saver();
-	const STEPS = [['parts', 'Primes'], ['gear', 'Blueprints'], ['mastery', 'Mastered'], ['helminth', 'Helminth'], ['relics', 'Relics']] as const;
-	let step = $state<(typeof STEPS)[number][0]>('parts');
+	const step = $derived((page.params.list ?? 'primes') as ListId);
+	const list = $derived(LISTS.find((l) => l.id === step)!);
 	const FILTERS = {
-		parts: [['all', 'All'], ['missing', 'Missing parts'], ['complete', 'Complete'], ['open', 'Not crafted']],
-		gear: [['open', 'Not crafted'], ['missing', 'Missing parts'], ['complete', 'Complete'], ['all', 'All']],
-		mastery: [['all', 'All'], ['open', 'To do'], ['crafted', 'Crafted'], ['done', 'Done']],
-		helminth: [['all', 'All'], ['open', 'To do'], ['done', 'Done']],
-		relics: [['all', 'All'], ['owned', 'Owned'], ['missing', 'Not owned'], ['current', 'Not vaulted']]
+		primes: [['all', 'Everything'], ['missing', 'Missing parts'], ['complete', 'Complete'], ['open', 'Not crafted']],
+		blueprints: [['open', 'Not crafted'], ['missing', 'Missing parts'], ['complete', 'Complete'], ['all', 'Everything']],
+		mastered: [['all', 'Everything'], ['open', 'To do'], ['crafted', 'Crafted'], ['done', 'Done']],
+		ranks: [['all', 'Everything']],
+		helminth: [['all', 'Everything'], ['open', 'To do'], ['done', 'Done']],
+		relics: [['all', 'Everything'], ['owned', 'Owned'], ['missing', 'Not owned'], ['current', 'Not vaulted']]
 	} as const;
-	let filter = $state<string>('all');
-	let type = $state('');
+	// Every list keeps its own tab and filter.
+	const filters = $state<Record<ListId, string>>({ primes: 'all', blueprints: 'open', mastered: 'all', ranks: 'all', helminth: 'all', relics: 'all' });
+	const filter = $derived(filters[step]);
+	const chosen = $state<Partial<Record<ListId, string>>>({});
 	let search = $state('');
 	let field = $state<HTMLInputElement>();
 	let grid = $state<HTMLElement>();
@@ -87,30 +93,42 @@
 	const copy = () => ({ parts: { ...parts }, gear: { ...gear }, relics: { ...relics }, ranks: { ...ranks }, progress: $state.snapshot(progress) as ProgressMap });
 	let before = $state.raw(copy());
 	function choose(to: string) {
-		filter = to;
+		filters[step] = to;
 		before = copy();
 	}
-	const types = $derived(step === 'parts' ? [...new Set(data.primes.map((p) => p.kind))].sort() : step === 'gear' ? [...new Set(data.blueprints.map((i) => i.kind))].sort(bySection) : step === 'mastery' ? [...Object.keys(INTRINSICS), ...[...new Set(data.items.map((i) => i.kind))].sort(bySection)] : step === 'relics' ? [...new Set(data.relicNames.map((r) => r.name.split(' ')[0]))] : []);
+	const words = $derived(search.toLowerCase().split(/\s+/).filter(Boolean));
+	const ALL = 'All';
+	const tabs = $derived.by(() => {
+		if (step === 'ranks' || step === 'helminth') return [];
+		const found = step === 'relics' ? [...new Set(data.relicNames.map((r) => r.name.split(' ')[0]))] : tabsOf((step === 'primes' ? data.primes : step === 'blueprints' ? data.blueprints : data.items).map((i) => i.kind));
+		return found.length > 1 ? [...found, ALL] : [];
+	});
+	/** Searching goes through the whole list, whatever tab is open. */
+	const tab = $derived(words.length || !tabs.length ? ALL : tabs.includes(chosen[step] ?? '') ? chosen[step]! : tabs[0]);
+	function openTab(to: string) {
+		chosen[step] = to;
+		search = '';
+		before = copy();
+		scrollTo({ top: 0 });
+	}
+	const inTab = (kind: string) => tab === ALL || tabOf(kind) === tab;
 	function setFits(p: Buildable, kind: 'parts' | 'gear') {
 		const c = completion(p, before[kind]);
-		return (!type || p.kind === type) && (filter === 'all' || (filter === 'missing' ? c.have > 0 && c.have < c.need : filter === 'complete' ? c.sets > 0 : !isCrafted(before.progress[p.ref])));
+		return inTab(p.kind) && (filter === 'all' || (filter === 'missing' ? c.have > 0 && c.have < c.need : filter === 'complete' ? c.sets > 0 : !isCrafted(before.progress[p.ref])));
 	}
 	function itemFits(ref: string, which: 'mastered' | 'helminth') {
 		const p = before.progress[ref];
 		return filter === 'all' || (filter === 'crafted' ? !!p?.crafted && !p.mastered : (filter === 'done') === !!p?.[which]);
 	}
-	const relicFits = (r: { name: string; vaulted: boolean }) => (!type || r.name.startsWith(type + ' ')) && (filter === 'all' || (filter === 'current' ? !r.vaulted : (filter === 'owned') === !!before.relics[r.name]));
+	const relicFits = (r: { name: string; vaulted: boolean }) => (tab === ALL || r.name.startsWith(tab + ' ')) && (filter === 'all' || (filter === 'current' ? !r.vaulted : (filter === 'owned') === !!before.relics[r.name]));
 	const nothing = $derived(search ? `Nothing matches “${search}”${filter === 'all' ? '' : ' with this filter'}.` : 'Nothing here. Try another filter.');
 
-	const words = $derived(search.toLowerCase().split(/\s+/).filter(Boolean));
 	const fits = (name: string) => { const n = name.toLowerCase(); return words.every((w) => n.includes(w)); };
 	const shownPrimes = $derived(data.primes.filter((p) => setFits(p, 'parts') && (fits(p.name) || p.parts.some((x) => fits(x.name)))));
-	const shownGear = $derived(step === 'gear' ? data.blueprints.filter((p) => setFits(p, 'gear') && (fits(p.name) || p.parts.some((x) => fits(pieceName(p.name, x))))) : []);
+	const shownGear = $derived(step === 'blueprints' ? data.blueprints.filter((p) => setFits(p, 'gear') && (fits(p.name) || p.parts.some((x) => fits(pieceName(p.name, x))))) : []);
 	const gearKinds = $derived([...new Set(shownGear.map((i) => i.kind))].sort(bySection));
-	const shownItems = $derived(step === 'mastery' ? data.items.filter((i) => (!type || i.kind === type) && itemFits(i.ref, 'mastered') && fits(i.name)) : []);
+	const shownItems = $derived(step === 'mastered' ? data.items.filter((i) => inTab(i.kind) && itemFits(i.ref, 'mastered') && fits(i.name)) : []);
 	const kinds = $derived([...new Set(shownItems.map((i) => i.kind))].sort(bySection));
-	const intrinsics = $derived(step === 'mastery' ? Object.entries(INTRINSICS).map(([kind, list]) => ({ kind, list: list.filter((name) => (!type || type === kind) && fits(`${name} ${kind}`) && (filter === 'all' || (filter !== 'crafted' && (filter === 'done') === (before.ranks[name] ?? 0) >= 10))) })).filter((g) => g.list.length) : []);
-	const askRank = $derived(step === 'mastery' && filter === 'all' && !type && fits(MASTERY));
 	const feedable = $derived(data.items.filter((i) => i.helminth));
 	const fed = $derived(feedable.filter((i) => progress[i.ref]?.helminth).length);
 	const shownRelics = $derived(step === 'relics' ? data.relicNames.filter((r) => relicFits(r) && fits(r.name)) : []);
@@ -147,20 +165,17 @@
 			(next?.el ?? (down ? null : field))?.focus();
 		}
 	}
-	async function go(to: typeof step) {
-		step = to;
-		search = '';
-		type = '';
-		choose(FILTERS[to][0][0]);
-		await tick();
-		scrollTo({ top: 0 });
-	}
 	async function finish() {
 		await saver.flush();
 		await send('imported').catch(() => {});
 		await goto(resolve('/'), { invalidateAll: true });
 	}
-	beforeNavigate(({ willUnload, to }) => {
+	beforeNavigate(({ willUnload, from, to }) => {
+		if (!willUnload && to?.route.id === from?.route.id) {
+			search = '';
+			before = copy();
+			return;
+		}
 		// Leaving inside the app: the next page should show what was just tapped.
 		if (!willUnload && saver.state !== 'saved' && to) void saver.flush().then(() => invalidateAll());
 	});
@@ -171,7 +186,7 @@
 	});
 </script>
 
-<svelte:head><title>Checklist – Voidstock</title></svelte:head>
+<svelte:head><title>{list.name} – Voidstock</title></svelte:head>
 <svelte:window onkeydown={keys} />
 
 {#snippet flagButton(ref: string, name: string, which: 'mastered' | 'helminth', forty = false)}
@@ -211,62 +226,62 @@
 
 <div class="bar-top">
 	<div class="head">
-		<h1>Checklist</h1>
+		<h1>Checklist <span class="where">{list.name}</span></h1>
+		<select class="lists" aria-label="List" value={step} onchange={(e) => goto(listUrl(e.currentTarget.value as ListId))}>{#each LISTS as l (l.id)}<option value={l.id}>{l.name}</option>{/each}</select>
 		<div class="tools">
 			<span class="small" role="status">{saver.state === 'saved' ? 'Saved' : saver.state === 'saving' ? 'Saving' : `${saver.problem} Trying again`}</span>
-			<button type="button" onclick={finish}>{data.imported ? 'Done' : step === 'parts' && !total ? 'Skip' : 'Finish'}</button>
+			<IconButton type="button" icon="undo" label={history.length ? `Undo: ${history.at(-1)!.what}` : 'Nothing to undo'} disabled={!history.length} onclick={undo} />
+			{#if !data.imported}<button type="button" onclick={finish}>{step === 'primes' && !total ? 'Skip' : 'Finish'}</button>{/if}
 		</div>
 	</div>
-	<div class="controls">
-		<div class="segments">{#each STEPS as [id, name] (id)}<button type="button" aria-pressed={step === id} onclick={() => go(id)}>{name}</button>{/each}</div>
-		<TextBox bind:input={field} bind:value={search} type="search" placeholder="Search" label="Search" autocomplete="off" spellcheck="false" enterkeyhint="search" />
-		<IconButton type="button" icon="undo" label={history.length ? `Undo: ${history.at(-1)!.what}` : 'Nothing to undo'} disabled={!history.length} onclick={undo} />
-	</div>
+	{#if data.primes.length && step !== 'ranks'}
+		<div class="controls">
+			{#if tabs.length}<div class="segments" role="group" aria-label={step === 'relics' ? 'Era' : 'Type'}>{#each tabs as t (t)}<button type="button" aria-pressed={tab === t} onclick={() => openTab(t)}>{t}</button>{/each}</div>{/if}
+			<div class="find">
+				<TextBox bind:input={field} bind:value={search} type="search" placeholder="Search" label="Search" autocomplete="off" spellcheck="false" enterkeyhint="search" />
+				<select aria-label="Show" value={filter} onchange={(e) => choose(e.currentTarget.value)}>{#each FILTERS[step] as [id, name] (id)}<option value={id}>{name}</option>{/each}</select>
+			</div>
+		</div>
+	{/if}
 </div>
 <p class="visually-hidden" aria-live="polite">{said}</p>
 
-{#if data.primes.length}
-	<div class="filters">
-		<div class="segments" role="group" aria-label="Filter">{#each FILTERS[step] as [id, name] (id)}<button type="button" aria-pressed={filter === id} onclick={() => choose(id)}>{name}</button>{/each}</div>
-		{#if types.length}<select aria-label={step === 'relics' ? 'Era' : 'Type'} bind:value={type} onchange={() => choose(filter)}><option value="">{step === 'relics' ? 'All eras' : 'All types'}</option>{#each types as t (t)}<option>{t}</option>{/each}</select>{/if}
-	</div>
-{/if}
 <div bind:this={grid}>
 	{#if !data.primes.length}
 		<NoData />
-	{:else if step === 'parts'}
-		<p class="hint">Tap a part for every copy you have, or type the number. Mark what you already crafted, so its spare parts can be sold.</p>
+	{:else if step === 'primes'}
+		<p class="hint">Tap a part for every copy you have, or type the number. The hammer marks what you crafted, so its spare parts can be sold.</p>
 		<ul class="primes">
 			{#each shownPrimes as p (p.id)}
 				{@render card(p, 'parts', p.image)}
 			{:else}<li class="empty">{nothing}</li>{/each}
 		</ul>
-	{:else if step === 'gear'}
-		<p class="hint">Tap every blueprint and part you have of what isn’t prime. A finished part counts like its blueprint.</p>
+	{:else if step === 'blueprints'}
+		<p class="hint">Tap every blueprint and part you have. A finished part counts like its blueprint.</p>
 		{#each gearKinds as kind (kind)}
 			{const list = $derived(shownGear.filter((i) => i.kind === kind))}
-			<h2 class="kind">{kind}</h2>
+			{#if gearKinds.length > 1 || tab === ALL}<h2 class="kind">{kind}</h2>{/if}
 			{#if list.some((p) => p.parts.length > 1)}<ul class="primes">{#each list.filter((p) => p.parts.length > 1) as p (p.ref)}{@render card(p, 'gear', null)}{/each}</ul>{/if}
 			<div class={['many', { below: list.some((p) => p.parts.length > 1) }]}>{#each list.filter((p) => p.parts.length === 1) as p (p.ref)}{@render chip('gear', p.parts[0].id, `${p.name} Blueprint`, p.name, 1)}{/each}</div>
 		{:else}<p class="empty">{data.blueprints.length ? nothing : 'The list of blueprints is being updated. Try again in a few minutes.'}</p>{/each}
-	{:else if step === 'mastery'}
-		<p class="hint">Tap everything you levelled to the maximum. Use the hammer for what you crafted but did not level yet, and 40 for what you levelled that far.</p>
-		{#if askRank}
-			<h2 class="kind">{MASTERY}</h2>
-			<div class="many">{@render chip('ranks', MASTERY, MASTERY, (ranks[MASTERY] ?? 0) > 30 ? `Legendary ${ranks[MASTERY] - 30}` : 'Your rank', 1)}</div>
-			<p class="hint after">After 30, keep counting: Legendary 1 is 31, Legendary 2 is 32. Suggestions then know what you can use.</p>
-		{/if}
-		{#each intrinsics as g (g.kind)}
-			<h2 class="kind">{g.kind}</h2>
-			<div class="many">{#each g.list as name (name)}{@render chip('ranks', name, `${name} intrinsic`, name, 1)}{/each}</div>
-		{/each}
+	{:else if step === 'mastered'}
+		<p class="hint">Tap what you levelled to the maximum. The hammer marks what is crafted, but not levelled yet.</p>
+		{#if !words.length}<Estimate items={data.items} {progress} {ranks} short />{/if}
 		{#each kinds as kind (kind)}
-			<h2 class="kind">{kind}</h2>
+			{#if kinds.length > 1 || tab === ALL}<h2 class="kind">{kind}</h2>{/if}
 			<div class="many">
 				{#each shownItems.filter((i) => i.kind === kind) as i (i.ref)}{@render flagButton(i.ref, i.name, 'mastered', i.forty)}{/each}
 			</div>
+		{:else}<p class="empty">{nothing}</p>{/each}
+	{:else if step === 'ranks'}
+		<h2 class="kind first">{MASTERY}</h2>
+		<div class="many">{@render chip('ranks', MASTERY, MASTERY, (ranks[MASTERY] ?? 0) > 30 ? rankName(ranks[MASTERY]) : 'Your rank', 1)}</div>
+		<p class="hint after">After 30, keep counting: Legendary 1 is 31, Legendary 2 is 32. Suggestions then know what you can use.</p>
+		<Estimate items={data.items} {progress} {ranks} />
+		{#each Object.entries(INTRINSICS) as [kind, names] (kind)}
+			<h2 class="kind">{kind}</h2>
+			<div class="many">{#each names as name (name)}{@render chip('ranks', name, `${name} intrinsic`, name, 1)}{/each}</div>
 		{/each}
-		{#if !kinds.length && !intrinsics.length && !askRank}<p class="empty">{nothing}</p>{/if}
 	{:else if step === 'helminth'}
 		<p class="hint">Tap every warframe you gave to the Helminth. {fed} of {feedable.length} done.</p>
 		<div class="many below">{#each feedable.filter((i) => itemFits(i.ref, 'helminth') && fits(i.name)) as i (i.ref)}{@render flagButton(i.ref, i.name, 'helminth')}{:else}<p class="empty">{feedable.length ? nothing : 'The list of warframes is being updated. Try again in a few minutes.'}</p>{/each}</div>
@@ -279,9 +294,16 @@
 <style>
 	.bar-top { position: sticky; top: 0; z-index: 3; margin: -26px -4px 12px; padding: 20px 4px 12px; background: var(--bg); }
 	.head { margin-bottom: 10px; }
-	.tools, .controls { display: flex; align-items: center; gap: 10px; }
-	.controls :global(.text-box) { flex: 1; min-width: 0; max-width: 360px; }
-	.controls .segments { flex: none; }
+	.head { flex-wrap: nowrap; min-height: 40px; }
+	.where { color: var(--muted); font-weight: 500; }
+	.lists { display: none; }
+	.tools, .controls, .find { display: flex; align-items: center; gap: 10px; }
+	.controls { flex-wrap: wrap; justify-content: space-between; }
+	.controls .segments { flex: 0 1 auto; }
+	.controls .segments > button { padding-inline: 11px; }
+	.find { flex: 1 1 260px; max-width: 420px; }
+	.find :global(.text-box) { flex: 1; }
+	.find select { flex: none; width: auto; }
 	.primes { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; margin-top: 12px; }
 	.primes > li.card { padding: 10px 12px 12px; content-visibility: auto; contain-intrinsic-size: auto 190px; }
 	.title { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
@@ -302,10 +324,8 @@
 	.less { flex: none; width: 34px; padding: 0; background: none; color: var(--muted); touch-action: manipulation; }
 	.kind { margin: 18px 0 8px; }
 	.many { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 6px; }
-	@media (max-width: 420px) { .controls .segments > button { font-size: 13px; } }
 	.below { margin-top: 12px; }
-	.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
-	.filters select { width: auto; flex: 1 1 140px; max-width: 360px; }
+	.first { margin-top: 0; }
 	.made { background: var(--tint); color: var(--accent); }
 	.forty { font-size: 13px; }
 	.reached, .reached:hover:not(:disabled) { background: var(--accent); color: var(--on-accent); }
@@ -314,11 +334,11 @@
 	.many .empty { grid-column: 1 / -1; }
 	@media (max-width: 800px) {
 		.bar-top { top: 61px; margin: -18px -4px 10px; padding-top: 10px; }
-		.controls { flex-wrap: wrap; }
-		.controls .segments { width: 100%; }
-		.controls .segments > button { flex: 1; }
-		.controls .segments > button { padding-inline: 4px; }
-		.controls :global(.text-box) { max-width: none; }
+		/* The field next to it says where you are. */
+		.head h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+		.lists { display: block; flex: 1; width: auto; min-width: 0; }
+		.controls { flex-flow: column-reverse nowrap; align-items: stretch; }
+		.find { flex: none; max-width: none; }
 		.primes { grid-template-columns: minmax(0, 1fr); }
 	}
 </style>

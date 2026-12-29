@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bySection, easyMastery, gist, inMyRelics, pieceName, placeOf, rankAtLeast, resourceList } from '../src/lib/mastery.ts';
+import { bySection, easyMastery, gist, inMyRelics, pieceName, placeOf, estimate, rankAtLeast, rankFor, rankName, resourceList } from '../src/lib/mastery.ts';
 import { compileCraftables, compileOrigins, compileRelics, placeIn, PLEXUS } from '../src/lib/server/compile.ts';
 import type { Craftable, GameData } from '../src/lib/types.ts';
 
@@ -144,6 +144,14 @@ describe('regular gear', () => {
 		const data = { ...game, craftables: found };
 		expect(names(easyMastery(data, {}, {}, {}, {})).level).toEqual([]);
 		expect(names(easyMastery(data, {}, {}, {}, { '/Khora': { crafted: true } })).level).toEqual(['Khora', 'Venari']);
+	});
+	it('says whether the marks fit the rank somebody typed', () => {
+		expect([0, 2499, 2500, 2_249_999, 2_250_000, 2_397_500, 3_135_000].map(rankFor)).toEqual([0, 0, 1, 29, 30, 31, 36]);
+		expect([rankName(30), rankName(32)]).toEqual(['Mastery Rank 30', 'Legendary 2']);
+		const items = Array.from({ length: 30 }, (_, i) => ({ ref: `/${i}`, points: 3000 }));
+		const all = Object.fromEntries(items.map((i) => [i.ref, { mastered: true }])); // 90,000 points, which is rank 6
+		const at = (rank: number) => { const e = estimate(items, all, { 'Mastery Rank': rank }); return [e.verdict, e.gap]; };
+		expect([at(0), at(5), at(6), at(7), at(8)]).toEqual([['unknown', 0], ['more', 0], ['fits', 0], ['missions', 32_500], ['missing', 70_000]]);
 	});
 	it('uses the parts somebody has', () => {
 		const pieces = [{ id: 'bp', name: 'Blueprint', n: 1 }, { id: 'ch', name: 'Chassis', n: 1 }];
