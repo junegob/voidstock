@@ -46,6 +46,11 @@ test('the checklist works with the keyboard alone', async ({ page }, info) => {
 		await page.keyboard.press('/');
 		await expect(page.getByRole('searchbox')).toBeFocused({ timeout: 200 });
 	}).toPass();
+	await page.keyboard.type('rhino');
+	await page.getByRole('button', { name: 'Clear', exact: true }).click();
+	await expect(page.getByRole('searchbox')).toHaveValue('');
+	await expect(page.getByRole('searchbox')).toBeFocused();
+	await expect(page.getByRole('button', { name: 'Clear', exact: true })).toHaveCount(0);
 	await page.keyboard.type('fang');
 	await page.keyboard.press('Enter');
 	await page.keyboard.press('Enter');

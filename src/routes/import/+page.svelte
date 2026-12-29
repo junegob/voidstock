@@ -7,6 +7,7 @@
 	import IconButton from '#lib/components/IconButton.svelte';
 	import NoData from '#lib/components/NoData.svelte';
 	import Picture from '#lib/components/Picture.svelte';
+	import TextBox from '#lib/components/TextBox.svelte';
 	import { bySection, pieceName } from '#lib/mastery.ts';
 	import { completion, isCrafted, type Counts, type ProgressMap } from '#lib/stock.ts';
 	interface Buildable { ref: string; name: string; kind: string; parts: { id: string; name: string; n: number; other?: boolean }[] }
@@ -213,7 +214,7 @@
 	</div>
 	<div class="controls">
 		<div class="segments">{#each STEPS as [id, name] (id)}<button type="button" aria-pressed={step === id} onclick={() => go(id)}>{name}</button>{/each}</div>
-		<input bind:this={field} bind:value={search} type="search" placeholder="Search" aria-label="Search" autocomplete="off" spellcheck="false" enterkeyhint="search" />
+		<TextBox bind:input={field} bind:value={search} type="search" placeholder="Search" label="Search" autocomplete="off" spellcheck="false" enterkeyhint="search" />
 		<IconButton type="button" icon="undo" label={history.length ? `Undo: ${history.at(-1)!.what}` : 'Nothing to undo'} disabled={!history.length} onclick={undo} />
 	</div>
 </div>
@@ -264,7 +265,7 @@
 	.bar-top { position: sticky; top: 0; z-index: 3; margin: -26px -4px 12px; padding: 20px 4px 12px; background: var(--bg); }
 	.head { margin-bottom: 10px; }
 	.tools, .controls { display: flex; align-items: center; gap: 10px; }
-	.controls input { flex: 1; min-width: 0; max-width: 360px; }
+	.controls :global(.text-box) { flex: 1; min-width: 0; max-width: 360px; }
 	.controls .segments { flex: none; }
 	.primes { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; margin-top: 12px; }
 	.primes > li.card { padding: 10px 12px 12px; content-visibility: auto; contain-intrinsic-size: auto 190px; }
@@ -299,7 +300,7 @@
 		.controls .segments { width: 100%; }
 		.controls .segments > button { flex: 1; }
 		.controls .segments > button { padding-inline: 4px; }
-		.controls input { max-width: none; }
+		.controls :global(.text-box) { max-width: none; }
 		.primes { grid-template-columns: minmax(0, 1fr); }
 	}
 </style>

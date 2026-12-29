@@ -3,6 +3,7 @@
 	import { ago, Problem, send } from '#lib/client.svelte.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
+	import TextBox from '#lib/components/TextBox.svelte';
 	import { baseValue, FIT_NAMES, isFaction, isReversed, isSpliced, unitOf, type Advice, type Fit, type Grade } from '#lib/riven.ts';
 	import type { WeaponStats } from '#lib/types.ts';
 	import type { RivenEstimate } from '#lib/server/catalog.ts';
@@ -106,7 +107,7 @@
 		<section class="card detail" aria-label="Rate a riven">
 			<div class="between"><h2>{form.id ? weaponName(weapon?.slug ?? '') : 'Rate a riven'}</h2><IconButton type="button" class="quiet" icon="cross" label="Close" onclick={() => (open = false)} /></div>
 			<form class="stack" onsubmit={(e) => { e.preventDefault(); void rate(); }}>
-				<label>Weapon<input list="weapons" required autocomplete="off" bind:value={form.weapon} /></label>
+				<label>Weapon<TextBox label="Weapon" list="weapons" required autocomplete="off" bind:value={form.weapon} /></label>
 				<datalist id="weapons">{#if form.weapon.length > 1 && !weapon}{#each data.weapons.filter((w) => w.name.toLowerCase().includes(form.weapon.toLowerCase())).slice(0, 12) as w (w.slug)}<option value={w.name}></option>{/each}{/if}</datalist>
 				<div class="row"><label>Rank<input type="number" min="0" max="8" required bind:value={form.rank} /></label><label>Rolls<input type="number" min="0" required bind:value={form.rolls} /></label></div>
 				<fieldset><legend>Buffs</legend>{#each form.buffs as b, i (i)}{@render line(b, i === 2 ? 'Third buff, if any' : `Buff ${i + 1}`, false)}{/each}</fieldset>

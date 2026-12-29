@@ -9,6 +9,7 @@
 	import Picture from '#lib/components/Picture.svelte';
 	import Stepper from '#lib/components/Stepper.svelte';
 	import Toggle from '#lib/components/Toggle.svelte';
+	import TextBox from '#lib/components/TextBox.svelte';
 	import { availableCopies, completion, copiesOnSale, isCrafted, protectedCopies, type Counts, type ProgressMap } from '#lib/stock.ts';
 	import type { Price } from '#lib/types.ts';
 	let { data } = $props();
@@ -66,7 +67,7 @@
 	<div class={['split', { open, single: !open }]}>
 		<div class="stack">
 			<div class="filters">
-				<input type="search" placeholder="Search" aria-label="Search" bind:value={search} />
+				<TextBox type="search" placeholder="Search" label="Search" bind:value={search} />
 				<div class="segments">{#each FILTERS as [id, name] (id)}<button type="button" aria-pressed={filter === id} onclick={() => (filter = id)}>{name}</button>{/each}</div>
 			</div>
 			<ul class="rows card list">
@@ -126,7 +127,7 @@
 
 <style>
 	.filters { display: flex; flex-wrap: wrap; gap: 10px; }
-	.filters input { width: auto; flex: 1; min-width: 160px; }
+	.filters :global(.text-box) { width: auto; flex: 1; min-width: 160px; }
 	.list { padding: 6px; }
 	.list > li { content-visibility: auto; contain-intrinsic-size: auto 60px; }
 	.meter { display: flex; align-items: center; gap: 10px; }

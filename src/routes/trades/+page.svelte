@@ -3,6 +3,7 @@
 	import { Problem, send, today } from '#lib/client.svelte.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
+	import TextBox from '#lib/components/TextBox.svelte';
 	let { data } = $props();
 
 	const signed = (t: { kind: string; platinum: number }) => (t.kind === 'sell' ? t.platinum : -t.platinum);
@@ -68,14 +69,14 @@
 	{#if adding}
 		<form class="card form" onsubmit={add}>
 			<div class="segments"><button type="button" aria-pressed={form.kind === 'sell'} onclick={() => (form.kind = 'sell')}>Sold</button><button type="button" aria-pressed={form.kind === 'buy'} onclick={() => (form.kind = 'buy')}>Bought</button></div>
-			<label>Item<input list="items" required maxlength="120" bind:value={form.name} autocomplete="off" /></label>
+			<label>Item<TextBox label="Item" list="items" required maxlength={120} bind:value={form.name} autocomplete="off" /></label>
 			<datalist id="items">{#if form.name.trim().length > 1}{#each data.items.filter((i) => i.name.toLowerCase().includes(form.name.trim().toLowerCase())).slice(0, 12) as i (i.id)}<option value={i.name}></option>{/each}{/if}</datalist>
 			<div class="row">
 				<label>Quantity<input type="number" min="1" max="9999" required bind:value={form.quantity} /></label>
 				<label>Platinum in total<input type="number" min="0" required bind:value={form.platinum} /></label>
 				<label>Date<input type="date" required max={today()} bind:value={form.date} /></label>
 			</div>
-			<label>Notes<input maxlength="500" bind:value={form.notes} /></label>
+			<label>Notes<TextBox label="Notes" maxlength={500} bind:value={form.notes} /></label>
 			{#if item}<label class="check"><input type="checkbox" bind:checked={form.move} />{form.kind === 'sell' ? 'Take it out of my parts' : 'Add it to my parts'}</label>{/if}
 			<div class="actions"><button class="primary">Save trade</button></div>
 		</form>
@@ -109,7 +110,7 @@
 				{#each data.trades as t (t.id)}
 					<li class="line">
 						<span class="grow"><strong>{t.name}{#if t.quantity > 1} ×{t.quantity}{/if}</strong><span class="small">{t.kind === 'sell' ? 'Sold' : 'Bought'} {new Date(t.date + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}{#if t.notes && editing !== t.id} · {t.notes}{/if}</span>
-							{#if editing === t.id}<form class="inline" onsubmit={async (e) => { e.preventDefault(); if (await run('notes', { id: t.id, notes })) editing = null; }}><input aria-label="Notes" maxlength="500" bind:value={notes} /><button class="icon" aria-label="Save notes" title="Save"><Icon name="check" /></button></form>{/if}</span>
+							{#if editing === t.id}<form class="inline" onsubmit={async (e) => { e.preventDefault(); if (await run('notes', { id: t.id, notes })) editing = null; }}><TextBox label="Notes" maxlength={500} bind:value={notes} /><button class="icon" aria-label="Save notes" title="Save"><Icon name="check" /></button></form>{/if}</span>
 						<span class="number"><strong>{plus(signed(t))}</strong></span>
 						<IconButton type="button" class="quiet" icon="list" label="Notes for {t.name}" onclick={() => { editing = editing === t.id ? null : t.id; notes = t.notes; }} />
 						<IconButton type="button" class="quiet" icon="undo" label="Undo this trade" onclick={() => { if (confirm(t.fromSale ? `Undo this? ${t.name} goes back to your parts and is for sale again.` : t.moved ? 'Undo this trade? Your parts change back too.' : 'Delete this trade?')) void run('undo', { id: t.id }); }} />

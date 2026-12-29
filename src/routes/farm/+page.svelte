@@ -8,6 +8,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import Stepper from '#lib/components/Stepper.svelte';
+	import TextBox from '#lib/components/TextBox.svelte';
 	import { CREDITS } from '#lib/mastery.ts';
 	import type { Price } from '#lib/types.ts';
 	let { data } = $props();
@@ -101,7 +102,7 @@
 {:else if view === 'goals'}
 	<div class="stack">
 		<div class="find">
-			<input type="search" placeholder="Add a warframe, weapon or companion" aria-label="Add a goal" bind:value={search} />
+			<TextBox type="search" placeholder="Add a warframe, weapon or companion" label="Add a goal" bind:value={search} />
 			{#if found.length}<ul class="card rows found">{#each found as i (i.ref)}<li><button type="button" class="line" onclick={() => goal(i.ref, true)}><Icon name="plus" /><span class="grow"><strong>{i.name}</strong></span><span class="small">{i.kind}</span></button></li>{/each}</ul>{/if}
 		</div>
 		<ul class="card rows list">
@@ -132,7 +133,7 @@
 	<div class="bar-filters">
 		<div class="segments" role="group" aria-label="Filter"><button type="button" aria-pressed={!everything} onclick={() => (everything = false)}>For my goals</button><button type="button" aria-pressed={everything} onclick={() => (everything = true)}>Everything</button></div>
 		{#if !everything && entered.length}<IconButton type="button" icon="check" label="These numbers are still right" onclick={confirmAll} />{/if}
-		{#if everything}<input type="search" placeholder="Search" aria-label="Search" bind:value={find} />{/if}
+		{#if everything}<TextBox type="search" placeholder="Search" label="Search" bind:value={find} />{/if}
 	</div>
 	<ul class="card rows list">
 		{#if everything}
@@ -159,7 +160,7 @@
 	.find { position: relative; max-width: 480px; }
 	.found { position: absolute; z-index: 2; left: 0; right: 0; top: 46px; padding: 6px; }
 	.bar-filters { display: flex; flex-wrap: wrap; gap: 10px; }
-	.bar-filters input { width: auto; flex: 1; min-width: 160px; max-width: 360px; }
+	.bar-filters :global(.text-box) { width: auto; flex: 1; min-width: 160px; max-width: 360px; }
 	.block { display: block; }
 	.wide :global(input) { width: 92px !important; }
 	.relic { padding-block: 10px; }

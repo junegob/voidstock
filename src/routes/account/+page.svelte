@@ -6,6 +6,7 @@
 	import { Problem, send } from '#lib/client.svelte.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import LoginButton from '#lib/components/LoginButton.svelte';
+	import TextBox from '#lib/components/TextBox.svelte';
 	let { data, form } = $props();
 	const several = $derived(data.logins.filter((l) => l.connected).length > 1);
 	let threshold = $state(untrack(() => data.settings?.threshold ?? 5));
@@ -31,7 +32,7 @@
 	{#if data.settings}
 		<form class="card form" onsubmit={save}>
 			<label>Sell from this price in platinum<input type="number" min="0" max="100000" required bind:value={threshold} /><span>Parts that sell for less are suggested for ducats.</span></label>
-			<label>Your name at warframe.market<input maxlength="200" autocomplete="off" spellcheck="false" bind:value={marketName} /><span>Optional. Shows your visible listings here. Never enter a password.</span></label>
+			<label>Your name at warframe.market<TextBox label="Your name at warframe.market" maxlength={200} autocomplete="off" spellcheck="false" bind:value={marketName} /><span>Optional. Shows your visible listings here. Never enter a password.</span></label>
 			<div class="actions"><button class="primary">Save</button><span role="status" class={{ bad: told && !told.ok }}>{told?.text ?? ''}</span></div>
 		</form>
 		<ul class="card">

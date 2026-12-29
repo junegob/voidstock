@@ -5,6 +5,7 @@
 	import IconButton from '#lib/components/IconButton.svelte';
 	import NoData from '#lib/components/NoData.svelte';
 	import Picture from '#lib/components/Picture.svelte';
+	import TextBox from '#lib/components/TextBox.svelte';
 	import { rankRewards, suggestRelics } from '#lib/rewards.ts';
 	import type { Price } from '#lib/types.ts';
 	let { data } = $props();
@@ -88,7 +89,7 @@
 {#if !data.relics.length}<NoData />
 {:else if !relic}
 	<div class="stack">
-		<input class="search" type="search" placeholder="Search all relics" aria-label="Search all relics" autocomplete="off" bind:value={search} />
+		<TextBox class="search" type="search" placeholder="Search all relics" label="Search all relics" autocomplete="off" bind:value={search} />
 		{#if pool.length > 1 && !search.trim()}
 			<section class="card" aria-labelledby="next">
 				<h2 id="next">Best to open next</h2>
@@ -116,7 +117,7 @@
 				{/each}
 			</div>
 			<div class="find">
-				<input type="search" placeholder="Reward from another relic" aria-label="Reward from another relic" autocomplete="off" disabled={offered.length >= PLACES} bind:value={other} onkeydown={(e) => { if (e.key === 'Enter' && found.length) { e.preventDefault(); offer(found[0].id); } }} />
+				<TextBox type="search" placeholder="Reward from another relic" label="Reward from another relic" autocomplete="off" disabled={offered.length >= PLACES} bind:value={other} onkeydown={(e) => { if (e.key === 'Enter' && found.length) { e.preventDefault(); offer(found[0].id); } }} />
 				{#if found.length}<ul class="card rows found">{#each found as p (p.id)}<li><button type="button" class="line" onclick={() => offer(p.id)}><Icon name="plus" /><span class="grow"><strong>{p.name}</strong></span></button></li>{/each}</ul>{/if}
 			</div>
 		</section>
@@ -137,7 +138,7 @@
 {/if}
 
 <style>
-	.search { max-width: 480px; }
+	:global(.text-box.search) { max-width: 480px; }
 	.done { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; padding-block: 4px; }
 	.many { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 6px; }
 	.many .empty { grid-column: 1 / -1; }
