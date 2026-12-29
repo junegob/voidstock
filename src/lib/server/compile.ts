@@ -17,7 +17,9 @@ export interface Recipe { blueprint?: string; resultType: string; buildPrice?: n
 export const isPrimeSet = (i: MarketItem) => i.tags.includes('set') && i.tags.includes('prime');
 
 export const isExtra = (i: MarketItem) => i.tags.includes('mod') || i.tags.includes('arcane_enhancement');
-const RARITIES = ['legendary', 'rare', 'uncommon', 'common'];
+const RARITIES = ['Legendary', 'Riven', 'Rare', 'Uncommon', 'Common'];
+/** What the game says about a mod or arcane. */
+export interface ModFacts { type?: string; rarity?: string }
 /** The game's name for a type, and the tab it goes to. The first that fits counts. */
 const TYPES: [RegExp, string][] = [
 	[/Riven/, 'Rivens'], [/^(Warframe|Posture)/, 'Warframe'], [/^(Primary|Shotgun|Bow)/, 'Primary'], [/^Secondary/, 'Secondary'], [/^(Melee|Stance)/, 'Melee'], [/^Companion/, 'Companion'],
@@ -28,19 +30,21 @@ const TAGS: [string, string][] = [
 	['riven_mod', 'Rivens'], ['necramech', 'Necramech'], ['archwing', 'Archwing'], ['railjack', 'Railjack'], ['parazon', 'Parazon'], ['claws', 'Companion'], ['sentinel', 'Companion'], ['companion', 'Companion'],
 	['kubrow', 'Companion'], ['kavat', 'Companion'], ['warframe', 'Warframe'], ['aura', 'Warframe'], ['primary', 'Primary'], ['secondary', 'Secondary'], ['melee', 'Melee'], ['stance', 'Melee'], ['operator', 'Operator']
 ];
+/** The data calls these common, but in the game they are a class of their own. */
+const isVeiled = (i: MarketItem) => !!i.subtypes?.includes('unrevealed');
 function typeOf(i: MarketItem, known = ''): string {
-	if (i.subtypes?.includes('unrevealed')) return 'Rivens';
+	if (isVeiled(i)) return 'Rivens';
 	return (known ? TYPES.find(([name]) => name.test(known)) : TAGS.find(([tag]) => i.tags.includes(tag)))?.[1] ?? 'Other';
 }
-/** Mods and arcanes, the rarest first, because those are the ones people look for. `types` has the game's type of each. */
-export function compileExtras(items: MarketItem[], types: Record<string, string> = {}): Extra[] {
-	// A few have no rarity. They are not common ones.
-	const rarity = (i: MarketItem) => { const at = RARITIES.findIndex((r) => i.tags.includes(r)); return at < 0 ? 1 : at; };
-	return items.filter(isExtra).sort((a, b) => rarity(a) - rarity(b) || a.i18n.en.name.localeCompare(b.i18n.en.name)).map((i) => ({
-		id: i.id, slug: i.slug, name: i.i18n.en.name, kind: i.tags.includes('arcane_enhancement') ? 'Arcanes' : 'Mods', type: typeOf(i, types[i.gameRef]), image: i.i18n.en.thumb?.split('/').pop() ?? null, max: i.maxRank ?? 0,
+/** Mods and arcanes, the rarest first. The market leaves some rarities out, so the game's own count more. */
+export function compileExtras(items: MarketItem[], facts: Record<string, ModFacts> = {}): Extra[] {
+	const rarity = (i: MarketItem) => isVeiled(i) ? 'Riven' : RARITIES.find((r) => r === facts[i.gameRef]?.rarity) ?? RARITIES.find((r) => i.tags.includes(r.toLowerCase())) ?? null;
+	const place = (x: Extra) => (x.rarity ? RARITIES.indexOf(x.rarity) : RARITIES.length);
+	return items.filter(isExtra).map((i): Extra => ({
+		id: i.id, slug: i.slug, name: i.i18n.en.name, kind: i.tags.includes('arcane_enhancement') ? 'Arcanes' : 'Mods', type: typeOf(i, facts[i.gameRef]?.type), rarity: rarity(i), image: i.i18n.en.thumb?.split('/').pop() ?? null, max: i.maxRank ?? 0,
 		// The first is the normal one: "regular", or "unrevealed" for a veiled riven.
 		...(i.subtypes?.length && { sub: i.subtypes[0] })
-	}));
+	})).sort((a, b) => place(a) - place(b) || a.name.localeCompare(b.name));
 }
 
 const KINDS: [string, string][] = [['warframe', 'Warframe'], ['primary', 'Primary'], ['secondary', 'Secondary'], ['melee', 'Melee'], ['sentinel', 'Companion'], ['archwing', 'Archwing']];

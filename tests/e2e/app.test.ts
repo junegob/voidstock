@@ -643,6 +643,11 @@ test('mods and arcanes are counted and sold by rank', async ({ page }, info) => 
 	await tap(page, 'Primed Continuity, rank 10').click();
 	await tap(page, 'Primed Continuity, rank 10').click();
 	await tap(page, 'Swift Mercy').click();
+	const names = () => page.getByRole('heading', { level: 2 }).allTextContents();
+	expect((await names()).slice(0, 2)).toEqual(['Primed Continuity', 'Melee Riven Mod (Veiled)']); // legendary, then rivens
+	await page.getByRole('button', { name: 'A to Z' }).click();
+	expect(await names()).toEqual((await names()).toSorted((a, b) => a.localeCompare(b)));
+	expect((await names())[0]).toBe('Melee Riven Mod (Veiled)');
 	await tab(page, 'Parazon');
 	await expect(tap(page, 'Swift Mercy')).toBeVisible();
 	await expect(tap(page, 'Primed Continuity, rank 10')).toHaveCount(0);

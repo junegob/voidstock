@@ -5,6 +5,7 @@
 	import { resolve } from '$app/paths';
 	import { Saver, send } from '#lib/client.svelte.ts';
 	import HeroFigure from '#lib/components/HeroFigure.svelte';
+	import ExtraCard from '#lib/components/ExtraCard.svelte';
 	import Estimate from '#lib/components/Estimate.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
@@ -154,10 +155,14 @@
 	const feedable = $derived(data.items.filter((i) => i.helminth).map((i) => ({ ...i, ability: HELMINTH_ABILITY[i.name] })).sort((a, b) => (a.ability ?? a.name).localeCompare(b.ability ?? b.name)));
 	const fed = $derived(feedable.filter((i) => progress[i.ref]?.helminth).length);
 	const shownRelics = $derived(step === 'relics' ? data.relicNames.filter((r) => relicFits(r) && fits(r.name)) : []);
+	const ORDERS = [['rarity', 'Rarity'], ['name', 'A to Z']] as const;
+	let order = $state<(typeof ORDERS)[number][0]>('rarity');
 	const FEW = 60;
 	let shownMost = $state(FEW);
 	const holds = (x: { id: string; max: number }, counts: Counts) => ranksOf(x).some((r) => counts[keyOf(x.id, r)] > 0);
-	const extrasFound = $derived(step === 'mods' || step === 'arcanes' ? extras.filter((x) => (tab === ALL || x.type === tab) && fits(x.name) && (filter === 'all' || words.length > 0 || holds(x, before.parts) || holds(x, parts))) : []);
+	const extrasFitting = $derived(step === 'mods' || step === 'arcanes' ? extras.filter((x) => (tab === ALL || x.type === tab) && fits(x.name) && (filter === 'all' || words.length > 0 || holds(x, before.parts) || holds(x, parts))) : []);
+	// They come by rarity.
+	const extrasFound = $derived(order === 'name' ? extrasFitting.toSorted((a, b) => a.name.localeCompare(b.name)) : extrasFitting);
 	const missionFits = (m: (typeof data.missions)[number]) => fits(`${m.name} ${m.planet} ${m.type}`) && (filter === 'all' || (before.missions[m.id] ?? 0) < (filter === 'open' ? 1 : 2));
 	const total = $derived(Object.values(parts).reduce((a, b) => a + b, 0));
 
@@ -296,15 +301,15 @@
 	{:else if step === 'mods' || step === 'arcanes'}
 		<div class="adding">
 			<p class="hint">Enter only the copies you can spare. They show up on Sell.</p>
+			<div class="segments" role="group" aria-label="Order">{#each ORDERS as [id, name] (id)}<button type="button" aria-pressed={order === id} onclick={() => { order = id; shownMost = FEW; }}>{name}</button>{/each}</div>
 			{#if filter === 'owned'}<button type="button" class="primary" onclick={() => choose('all')}><Icon name="plus" />Add {list.name.toLowerCase()}</button>
 			{:else if extras.some((x) => holds(x, parts))}<button type="button" onclick={() => choose('owned')}><Icon name="check" />Show only mine</button>{/if}
 		</div>
 		<ul class="primes">
 			{#each extrasFound.slice(0, shownMost) as x (x.id)}
-				<li class={['card', { complete: holds(x, parts) }]}>
-					<div class="title"><Picture file={x.image} size={52} /><h2>{x.name}</h2></div>
-					<div class="chips">{#each ranksOf(x) as r (r)}{@render chip('parts', keyOf(x.id, r), rankedName(x, r), x.max ? `Rank ${r}` : 'Copies', 1)}{/each}</div>
-				</li>
+				<ExtraCard name={x.name} image={x.image} rarity={x.rarity} type={x.type} arcane={x.kind === 'Arcanes'} owned={holds(x, parts)}>
+					{#each ranksOf(x) as r (r)}{@render chip('parts', keyOf(x.id, r), rankedName(x, r), x.max ? `Rank ${r}` : 'Copies', 1)}{/each}
+				</ExtraCard>
 			{:else}<li class="empty">{!extras.length ? 'This list is being updated. Try again in a few minutes.' : filter === 'owned' && !search ? 'None of these yet.' : nothing}</li>{/each}
 		</ul>
 		{#if extrasFound.length > shownMost}<button type="button" class="more" onclick={() => (shownMost += FEW)}>Show more</button>{/if}
@@ -393,7 +398,8 @@
 	.pips .full { background: var(--accent); }
 	.relics { margin-top: 12px; }
 	.adding { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; }
-	.adding button { flex: none; }
+	.adding > button { flex: none; }
+	.adding > .segments { margin-left: auto; }
 	/* A wall of zeros says nothing. */
 	.relics .chip:not(:hover, :focus-within) .count::placeholder { color: transparent; }
 	.more { display: flex; margin: 14px auto 0; }
@@ -420,6 +426,9 @@
 		.controls { flex-flow: column-reverse nowrap; align-items: stretch; }
 		.find { flex: none; max-width: none; }
 		.primes { grid-template-columns: minmax(0, 1fr); }
-		.adding { flex-direction: column; align-items: stretch; }
+		.adding { flex-wrap: wrap; }
+		.adding > .hint { flex-basis: 100%; }
+		.adding > .segments { margin-left: 0; }
+		.adding > button { flex: 1; }
 	}
 </style>

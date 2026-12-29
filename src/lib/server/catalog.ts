@@ -24,7 +24,7 @@ export const USER_AGENT = `Voidstock/${version} (+https://junegob.eu/voidstock; 
 const MINUTE = 60_000;
 const DAY = 86_400_000;
 /** Raise this when compile.ts changes, so that stored game data is replaced right after an update. */
-const GAME_SHAPE = 13;
+const GAME_SHAPE = 14;
 export const FRESH = 10 * MINUTE;
 /** The long list of parts does not need prices to the minute, and asking for all of them that often would be rude. */
 export const FRESH_FOR_LISTS = 6 * 60 * MINUTE;
@@ -132,14 +132,14 @@ const loadOrigins = () =>
 		return c.NO_ORIGINS;
 	});
 
-/** What the game sorts mods and arcanes by. Without it their tags have to do. */
-const loadTypes = () =>
-	cached('mod-types', DAY, async () => {
-		const types: Record<string, string> = {};
-		for (const file of ['Mods', 'Arcanes']) for (const { uniqueName, type } of (await (await outside(`${WFCD}/${file}.json`)).json()) as { uniqueName: string; type?: string }[]) if (type) types[uniqueName] = type;
-		return types;
+/** What the game says about mods and arcanes. Without it their tags have to do. */
+const loadModFacts = () =>
+	cached('mod-facts', DAY, async () => {
+		const facts: Record<string, c.ModFacts> = {};
+		for (const file of ['Mods', 'Arcanes']) for (const { uniqueName, type, rarity } of (await (await outside(`${WFCD}/${file}.json`)).json()) as (c.ModFacts & { uniqueName: string })[]) facts[uniqueName] = { type, rarity };
+		return facts;
 	}).catch((e) => {
-		console.error('No types of mods:', e.message);
+		console.error('No facts about mods:', e.message);
 		return {};
 	});
 
@@ -183,7 +183,7 @@ export async function refreshGame() {
 	weekly = { rows, at: (await stored('weekly-rivens'))!.at };
 	const origins = await loadOrigins();
 	const missions = await loadMissions();
-	const types = await loadTypes();
+	const facts = await loadModFacts();
 	const wfcd = await loadWfcd(origins);
 	const official = new Map(rows.flatMap((r) => (r.weapon ? [[r.weapon, r.type] as [string, string]] : [])));
 	const primes = c.compilePrimes(items, sets);
@@ -192,7 +192,7 @@ export async function refreshGame() {
 		shape: GAME_SHAPE,
 		where: wfcd.where,
 		primes,
-		extras: c.compileExtras(items, types),
+		extras: c.compileExtras(items, facts),
 		relics: wfcd.relics,
 		craftables,
 		resources: Object.fromEntries(resourceList(craftables).flatMap(({ ref }) => (wfcd.stuff[ref] ? [[ref, wfcd.stuff[ref]]] : []))),
