@@ -48,6 +48,8 @@ export const getRelics = async (account: string): Promise<Counts> =>
 	toMap(await query<{ k: string; v: number }>('SELECT name AS k, quantity AS v FROM relics WHERE account_id = $1', [account]));
 export const getResources = async (account: string): Promise<Counts> =>
 	toMap(await query<{ k: string; v: number }>('SELECT ref AS k, quantity::float8 AS v FROM resources WHERE account_id = $1', [account]));
+export const getGear = async (account: string, q: Query = query): Promise<Counts> =>
+	toMap(await q<{ k: string; v: number }>('SELECT ref AS k, quantity AS v FROM gear WHERE account_id = $1', [account]));
 export async function getProgress(account: string, q: Query = query): Promise<ProgressMap> {
 	const rows = await q<{ ref: string; crafted: boolean; mastered: boolean; goal: boolean; helminth: boolean }>('SELECT ref, crafted, mastered, goal, helminth FROM progress WHERE account_id = $1', [account]);
 	return Object.fromEntries(rows.map(({ ref, ...rest }) => [ref, rest]));
@@ -79,20 +81,21 @@ async function changing<T>(account: string, work: (q: Query) => Promise<T>): Pro
 	});
 }
 
-export interface Changes { parts?: Record<string, number>; relics?: Record<string, number>; resources?: Record<string, number>; progress?: Record<string, { crafted: boolean; mastered: boolean; goal: boolean; helminth?: boolean }> }
-const TABLES = { parts: ['item_id', 99_999], relics: ['name', 99_999], resources: ['ref', 9_999_999_999] } as const;
+export interface Changes { parts?: Record<string, number>; relics?: Record<string, number>; resources?: Record<string, number>; gear?: Record<string, number>; progress?: Record<string, { crafted: boolean; mastered: boolean; goal: boolean; helminth?: boolean }> }
+const TABLES = { parts: ['item_id', 99_999], relics: ['name', 99_999], resources: ['ref', 9_999_999_999], gear: ['ref', 99_999] } as const;
 /** Sets quantities, as the checklists send them. Sending the same twice changes nothing. */
 export async function saveChanges(account: string, changes: Changes, game: GameData) {
 	const allowed = {
 		parts: () => new Set(game.primes.flatMap((p) => p.parts.map((x) => x.id))),
 		relics: () => new Set(game.relics.map((r) => r.name)),
-		resources: () => new Set([CREDITS, ...game.craftables.flatMap((c) => c.needs.map((n) => n.ref))])
+		resources: () => new Set([CREDITS, ...game.craftables.flatMap((c) => c.needs.map((n) => n.ref))]),
+		gear: () => new Set(game.craftables.flatMap((c) => c.pieces?.map((p) => p.id) ?? []))
 	};
 	const refs = new Set([...game.primes.map((p) => p.ref), ...game.craftables.map((x) => x.ref)]);
 	const total = Object.values(changes).reduce((n, c) => n + Object.keys(c ?? {}).length, 0);
 	if (total > 3000) throw new Refused('Too many changes at once.');
 	await changing(account, async (q) => {
-		for (const kind of ['parts', 'relics', 'resources'] as const) {
+		for (const kind of ['parts', 'relics', 'resources', 'gear'] as const) {
 			const entries = Object.entries(changes[kind] ?? {});
 			if (!entries.length) continue;
 			const [column, max] = TABLES[kind];
@@ -176,11 +179,11 @@ export async function craft(account: string, ref: string, { take, preview }: { t
 	return changing(account, async (q) => {
 		const was = { crafted: false, mastered: false, goal: false, helminth: false, ...(await getProgress(account, q))[ref] };
 		if (was.crafted || was.mastered) throw new Refused('That is marked as crafted already.');
-		const empty = (): Required<Changes> => ({ parts: {}, relics: {}, resources: {}, progress: {} });
+		const empty = (): Required<Changes> => ({ parts: {}, relics: {}, resources: {}, gear: {}, progress: {} });
 		const result: Crafting = { takes: [], before: empty(), after: empty() };
 		result.before.progress[ref] = was;
 		result.after.progress[ref] = { ...was, crafted: true };
-		const note = (kind: 'parts' | 'resources', key: string, name: string, have: number, n: number) => {
+		const note = (kind: 'parts' | 'resources' | 'gear', key: string, name: string, have: number, n: number) => {
 			if (n <= 0) return;
 			result.takes.push({ name, n });
 			result.before[kind][key] = have;
@@ -190,12 +193,14 @@ export async function craft(account: string, ref: string, { take, preview }: { t
 			const owned = await getParts(account, q);
 			const onSale = copiesOnSale(await getSales(account, q), game.primes);
 			for (const p of prime?.parts ?? []) note('parts', p.id, p.name, owned[p.id] ?? 0, Math.min(p.n, (owned[p.id] ?? 0) - (onSale[p.id] ?? 0)));
+			const gear = await getGear(account, q);
+			for (const p of recipe?.pieces ?? []) note('gear', p.id, `${recipe!.name} ${p.name}`, gear[p.id] ?? 0, Math.min(p.n, gear[p.id] ?? 0));
 			const rows = await q<{ k: string; v: number }>('SELECT ref AS k, quantity::float8 AS v FROM resources WHERE account_id = $1', [account]);
 			const resources = toMap(rows);
 			for (const n of [...(recipe?.needs ?? []), { ref: CREDITS, name: 'Credits', n: recipe?.credits ?? 0 }]) note('resources', n.ref, n.name, resources[n.ref] ?? 0, Math.min(n.n, resources[n.ref] ?? 0));
 		}
 		if (preview) return result;
-		for (const [kind, column] of [['parts', 'item_id'], ['resources', 'ref']] as const) for (const [key, n] of Object.entries(result.after[kind])) {
+		for (const [kind, column] of [['parts', 'item_id'], ['resources', 'ref'], ['gear', 'ref']] as const) for (const [key, n] of Object.entries(result.after[kind])) {
 			if (n) await q(`UPDATE ${kind} SET quantity = $3 WHERE account_id = $1 AND ${column} = $2`, [account, key, n]);
 			else await q(`DELETE FROM ${kind} WHERE account_id = $1 AND ${column} = $2`, [account, key]);
 		}
@@ -337,6 +342,7 @@ export async function exportAccount(account: string, unseal: (s: string | null) 
 		progress: await query('SELECT ref, crafted, mastered, goal, helminth FROM progress WHERE account_id = $1', [account]),
 		relics: await query('SELECT name, quantity, used_at FROM relics WHERE account_id = $1', [account]),
 		resources: await query('SELECT ref, quantity::float8 AS quantity, updated_at FROM resources WHERE account_id = $1', [account]),
+		gear: await query('SELECT ref, quantity FROM gear WHERE account_id = $1', [account]),
 		sales: await query('SELECT id, item_id, quantity, price, trade_id, created_at FROM sales WHERE account_id = $1', [account]),
 		trades: await query('SELECT id, kind, item_id, item_name, quantity, platinum, traded_on::text AS traded_on, notes, moved, created_at FROM trades WHERE account_id = $1', [account]),
 		rivens: await query('SELECT id, weapon, rank, rolls, stats, created_at FROM rivens WHERE account_id = $1', [account])

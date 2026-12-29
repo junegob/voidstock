@@ -13,7 +13,7 @@ const everything = async (a: string) => { const { exported_at, ...rest } = await
 
 beforeEach(async () => {
 	[june, other] = [await t.account(), await t.account()];
-	await store.saveChanges(june, { parts: { blade: 9, bp: 4 }, relics: { 'Axi A1': 2 }, resources: { '/cell': 7 }, progress: { '/fang': { crafted: true, mastered: true, goal: true, helminth: true } } }, game);
+	await store.saveChanges(june, { parts: { blade: 9, bp: 4 }, relics: { 'Axi A1': 2 }, resources: { '/cell': 7 }, gear: { '/rhino-bp': 2 }, progress: { '/fang': { crafted: true, mastered: true, goal: true, helminth: true } } }, game);
 	const sold = await store.markForSale(june, { item: 'blade', quantity: 1, price: 10 }, game);
 	ids = {
 		trade: await store.markSold(june, sold, 1, '2026-12-01', game),
@@ -66,6 +66,18 @@ describe('crafting', () => {
 	});
 });
 
+it('counts blueprints and parts of what is not a prime, and crafting takes them', async () => {
+	await store.saveChanges(june, { gear: { '/rhino-chassis': 1 } }, game);
+	expect(await store.getGear(june)).toEqual({ '/rhino-bp': 2, '/rhino-chassis': 1 });
+	const { takes, before: old } = await store.craft(june, '/rhino', { take: true, preview: false }, game);
+	expect(takes).toEqual([{ name: 'Rhino Blueprint', n: 1 }, { name: 'Rhino Chassis', n: 1 }]);
+	expect(await store.getGear(june)).toEqual({ '/rhino-bp': 1 });
+	await store.saveChanges(june, old, game);
+	expect(await store.getGear(june)).toEqual({ '/rhino-bp': 2, '/rhino-chassis': 1 });
+	await expect(store.saveChanges(june, { gear: { '/cell': 1 } }, game)).rejects.toThrow('Unknown item');
+	await expect(store.saveChanges(june, { gear: { '/rhino-bp': -1 } }, game)).rejects.toThrow();
+});
+
 it('knows how old a number is', async () => {
 	expect((await store.getResourceDates(june))['/cell']).toBeGreaterThan(Date.now() - 60_000);
 	await t.query("UPDATE resources SET updated_at = now() - interval '9 days' WHERE account_id = $1", [june]);
@@ -106,6 +118,8 @@ describe('another account', () => {
 		// These name no row of June's, and must only touch the other account.
 		await store.openRelic(other, 'Axi A1', 'blade', game);
 		await store.closeRelic(other, 'Axi A1', 'blade', true, game);
+		await store.saveChanges(other, { gear: { '/rhino-bp': 5, '/rhino-chassis': 1 } }, game);
+		await store.craft(other, '/rhino', { take: true, preview: false }, game);
 		await store.craft(other, '/fang', { take: true, preview: false }, game);
 		for (const attempt of tries) await expect(attempt(), String(attempt)).rejects.toMatchObject({ reason: 'missing' });
 		expect(await everything(june)).toBe(before);
@@ -125,7 +139,7 @@ it('deleting an account leaves no trace', async () => {
 	await accountFor({ provider: 'google', subject: 'sealed-1', name: null }, june);
 	await store.deleteAccount(june);
 	const tables = await t.query<{ name: string }>("SELECT table_name AS name FROM information_schema.columns WHERE column_name = 'account_id'");
-	expect(tables.map((x) => x.name).sort()).toEqual(['identities', 'parts', 'progress', 'relics', 'resources', 'rivens', 'sales', 'sessions', 'trades']);
+	expect(tables.map((x) => x.name).sort()).toEqual(['gear', 'identities', 'parts', 'progress', 'relics', 'resources', 'rivens', 'sales', 'sessions', 'trades']);
 	for (const { name } of tables) expect(await t.query(`SELECT 1 FROM ${name} WHERE account_id = $1`, [june]), name).toEqual([]);
 });
 

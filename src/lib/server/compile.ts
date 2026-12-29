@@ -1,6 +1,6 @@
 // Turns the lists of warframe.market and the datasets on GitHub into what the pages need.
 import { COMMON } from '#lib/mastery.ts';
-import type { Craftable, GameData, Need, Prime, Relic, RivenClass, RivenWeapon, Source, WeaponStats } from '#lib/types.ts';
+import type { Craftable, GameData, Need, Piece, Prime, Relic, RivenClass, RivenWeapon, Source, WeaponStats } from '#lib/types.ts';
 
 export interface MarketItem { id: string; slug: string; gameRef: string; tags: string[]; ducats?: number; i18n: { en: { name: string; thumb?: string } } }
 export interface SetPart { id: string; slug: string; name: string; ducats: number; n: number }
@@ -104,6 +104,29 @@ export function compileOrigins(drops: { place: string; item: string; chance: num
 }
 /** What the drop tables call parts of something that is crafted, so that no mod or resource slips in. */
 const PART = / (Blueprint|Chassis|Neuroptics|Systems|Barrels?|Receivers?|Stock|Blades?|Handle|Hilt|Grip|String|(Upper|Lower) Limb|Limbs|Link|Guard|Head|Motor|Harness|Wings|Casing|Engine|Capsule|Weapon Pod|Pouch|Stars|Disc|Boot|Gauntlets?|Ornament|Chain|Carapace|Cerebrum|Heatsink|Core|Subcortex)$/;
+/** Parts have no names in the data, but the game's own name ends with what it is: ".../RhinoHelmetComponent". */
+const ENDING = /(?:(Upper|Lower)(Limb)|(Left|Right)(Gauntlet)|(WeaponPod|Helmet|[A-Z][a-z]+))(?:Component|Item)?$/;
+const isPiece = (ref: string) => ref.startsWith('/Lotus/Types/Recipes/') || /\/Mechs\/\w+(Chassis|Engine|Systems|WeaponPod|Barrel|Receiver|Stock)Item$/.test(ref);
+/** What somebody collects before crafting it: the blueprint and the parts, each built or as a blueprint. */
+export function piecesOf(name: string, recipe: Recipe, names: Map<string, string>, inTables: string[]): Piece[] {
+	const list = recipe.ingredients.filter((i) => isPiece(i.ItemType)).map((i) => {
+		const known = names.get(i.ItemType);
+		const last = i.ItemType.split('/').pop()!;
+		const found = ENDING.exec(last)?.slice(1).filter(Boolean).join(' ').replace('WeaponPod', 'Weapon Pod').replace('Helmet', 'Neuroptics');
+		return { id: i.ItemType, name: known ? (known.startsWith(name + ' ') ? known.slice(name.length + 1) : known) : (found ?? readable(i.ItemType)), n: i.ItemCount };
+	});
+	// Two blades of two different weapons: "SiriusScytheBlade" and "OrionScytheBlade".
+	const doubles = list.filter((p) => list.some((o) => o !== p && o.name === p.name));
+	for (const p of doubles) {
+		const owner = readable(p.id.replace(ENDING, '')).split(' ')[0];
+		p.name = `${owner[0]}${owner.slice(1).toLowerCase()} ${p.name}`;
+	}
+	// Players know a few under another name, which the drop tables have: Ghoulsaw's "Handle" is its Grip.
+	const wrong = list.filter((p) => !inTables.includes(p.name));
+	const missing = inTables.filter((n) => n !== 'Blueprint' && !list.some((p) => p.name === n));
+	if (!doubles.length && wrong.length === 1 && missing.length === 1) wrong[0].name = missing[0];
+	return [...(recipe.blueprint ? [{ id: recipe.blueprint, name: 'Blueprint', n: 1 }] : []), ...list];
+}
 function sourcesOf(item: WfcdItem, recipe: Recipe | undefined, origins: Origins, clan: Set<string>, parts: Map<string, [string, { where: string; chance: number }][]>): Source[] {
 	const name = item.name!;
 	if (recipe?.blueprint && clan.has(recipe.blueprint)) return [{ what: 'Blueprint', where: 'clan research' }];
@@ -161,6 +184,9 @@ export function compileCraftables(items: WfcdItem[], recipes: Recipe[], names: M
 			}
 		};
 		add(item.uniqueName, 1, 0);
+		const recipe = byResult.get(item.uniqueName);
+		const pieces = recipe && !primeRefs.has(item.uniqueName) && !/ Prime$/.test(item.name) ? piecesOf(item.name, recipe, names, (parts.get(item.name) ?? []).map(([part]) => part)) : [];
+		for (const p of pieces) needs.delete(p.id);
 		const list: Need[] = [...needs].flatMap(([ref, n]) =>
 			// The parts of a prime are listed with its set already.
 			ref.startsWith('/Lotus/Types/Recipes/') && primeRefs.has(item.uniqueName) ? [] : [{ ref, name: names.get(ref) ?? readable(ref), n }]
@@ -170,9 +196,10 @@ export function compileCraftables(items: WfcdItem[], recipes: Recipe[], names: M
 			credits, hours: Math.round(seconds / 3600), needs: list.sort((a, b) => a.name.localeCompare(b.name)),
 			points: pointsFor(item),
 			...(!primeRefs.has(item.uniqueName) && { from: sourcesOf(item, byResult.get(item.uniqueName), origins, clan, parts) }),
+			...(pieces.length && { pieces }),
 			...(feedsHelminth(item) && { helminth: true }),
 			// The main blueprint of a warframe costs credits too, but its parts come from bosses.
-			...(item.bpCost && item.category !== 'Warframes' && list.length && !primeRefs.has(item.uniqueName) && list.every((n) => COMMON.has(n.ref)) && { blueprint: item.bpCost })
+			...(item.bpCost && item.category !== 'Warframes' && list.length && pieces.length < 2 && !primeRefs.has(item.uniqueName) && list.every((n) => COMMON.has(n.ref)) && { blueprint: item.bpCost })
 		});
 	}
 	return [...result.values()].sort((a, b) => a.name.localeCompare(b.name));

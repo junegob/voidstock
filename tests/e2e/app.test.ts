@@ -82,9 +82,42 @@ test('mastery and relics have the same quick lists', async ({ page }, info) => {
 	await page.getByRole('button', { name: 'Relics', exact: true }).click();
 	await page.getByRole('button', { name: /relic: 0\. Add one$/ }).first().click();
 	await saved(page);
-	await page.getByRole('button', { name: 'Parts', exact: true }).click();
+	await page.getByRole('button', { name: 'Primes', exact: true }).click();
 	await expect(page.getByRole('button', { name: 'Already crafted: Fang Prime' })).toHaveAttribute('aria-pressed', 'true');
 	await noSideScroll(page);
+});
+
+test('blueprints and parts of what is not a prime are counted and used', async ({ page }, info) => {
+	await logIn(page, me(info));
+	await page.getByRole('button', { name: 'Blueprints', exact: true }).click();
+	await expect(page.getByRole('heading', { name: 'Warframes', exact: true })).toBeVisible();
+	await page.getByRole('button', { name: 'Rhino Blueprint: 0. Add one' }).click();
+	await page.getByRole('button', { name: 'Rhino Chassis: 0. Add one' }).click();
+	await page.getByRole('button', { name: 'Fang Blueprint: 0. Add one' }).click();
+	await saved(page);
+	await noSideScroll(page);
+	await page.getByRole('button', { name: 'Missing parts', exact: true }).click();
+	await expect(page.getByRole('button', { name: /^Rhino Systems/ })).toBeVisible();
+	await expect(page.getByRole('button', { name: /^Fang Blueprint/ })).toHaveCount(0);
+	await page.goto(`${BASE}/farm`);
+	await page.getByRole('button', { name: 'Mastery', exact: true }).click();
+	const group = (title: string) => page.locator('section', { has: page.getByRole('heading', { name: title, exact: true }) });
+	await expect(group('Craft now')).toContainText('Fang');
+	const rhino = group('Within reach').getByRole('button', { name: /^Rhino/ });
+	await expect(rhino).toContainText('2 parts missing');
+	await rhino.click();
+	await expect(group('Within reach').getByRole('listitem').filter({ hasText: /^Systems/ })).toContainText('Fossa, Venus (Assassination), 23%');
+	await group('Within reach').getByRole('button', { name: 'Make Rhino a goal' }).click();
+	await page.getByRole('button', { name: 'Goals', exact: true }).click();
+	await expect(page.getByText('2 of 4 parts')).toBeVisible();
+	await expect(group('Missing parts')).toContainText('Rhino Systems');
+	await page.getByRole('button', { name: 'Rhino is crafted' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Take out' }).click();
+	await page.goto(`${BASE}/import`);
+	await page.getByRole('button', { name: 'Blueprints', exact: true }).click();
+	await page.getByRole('button', { name: 'All', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Rhino Chassis: 0. Add one' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Fang Blueprint: 1. Add one' })).toBeVisible();
 });
 
 test('the Helminth list has warframes only, without primes', async ({ page }, info) => {
@@ -136,7 +169,11 @@ test('warframes are suggested with their places, and resources can be entered wi
 	await page.goto(`${BASE}/farm`);
 	await page.getByRole('button', { name: 'Mastery', exact: true }).click();
 	const frames = page.locator('section', { has: page.getByRole('heading', { name: 'Warframes', exact: true }) });
-	await expect(frames).toContainText('Chassis, Neuroptics, Systems: Fossa, Venus (Assassination), 23%');
+	const rhino = frames.getByRole('button', { name: /^Rhino/ });
+	await expect(rhino).toContainText('Fossa, Venus (Assassination)');
+	await expect(frames.getByText('Chassis, Neuroptics, Systems')).toHaveCount(0);
+	await rhino.click();
+	await expect(frames.getByRole('listitem').filter({ hasText: /^Chassis, Neuroptics, Systems/ })).toContainText('23%');
 	await noSideScroll(page);
 	await page.getByRole('button', { name: 'Resources', exact: true }).click();
 	const credits = page.getByRole('spinbutton', { name: 'Credits' });
@@ -200,6 +237,28 @@ test('a relic is opened in three taps, with the best reward marked', async ({ pa
 	await expect(page.getByText('29 left')).toBeVisible();
 	const data = await page.evaluate(async () => (await fetch('/voidstock/account/export')).json());
 	expect([data.parts, data.relics[0].quantity]).toEqual([[], 29]);
+});
+
+test('suggests which of the owned relics to open, goals first', async ({ page }, info) => {
+	await logIn(page, me(info));
+	await page.goto(`${BASE}/import`);
+	await page.getByRole('button', { name: 'Relics', exact: true }).click();
+	for (const name of ['Axi B1', 'Axi B2', 'Axi G14']) await count(page, `${name} relic`).fill('2');
+	await count(page, 'Axi G14 relic').blur();
+	await saved(page);
+	await page.goto(`${BASE}/open`);
+	const next = page.getByRole('region', { name: 'Best to open next' });
+	await expect(next.getByRole('listitem')).toHaveCount(3);
+	await expect(next).toContainText('on average');
+	await expect(next).not.toContainText('Some prices are still missing', { timeout: 20_000 });
+	await page.goto(`${BASE}/parts?set=fang_prime_set`);
+	await Promise.all([page.waitForResponse('**/api/save'), page.getByRole('button', { name: 'Goal', exact: true }).click()]);
+	await page.goto(`${BASE}/open`);
+	await expect(next.getByRole('listitem').first()).toContainText('your goal Fang Prime');
+	await noSideScroll(page);
+	const name = await next.getByRole('listitem').first().locator('strong').innerText();
+	await next.getByRole('button').first().click();
+	await expect(page.getByRole('heading', { name })).toContainText('2 left');
 });
 
 test('crafting takes out what it used, after a yes', async ({ page }, info) => {
@@ -359,7 +418,8 @@ test('easy mastery points come from the inventory', async ({ page }, info) => {
 	const group = (title: string) => page.locator('section', { has: page.getByRole('heading', { name: title, exact: true }) });
 	await expect(group('Craft now')).toContainText('Soma Prime');
 	await expect(group('Within reach')).toContainText('Fang Prime');
-	await expect(group('Within reach')).toContainText('or 20 p'); // one more blade
+	await group('Within reach').getByRole('button', { name: /^Fang Prime/ }).click();
+	await expect(group('Within reach')).toContainText('or 20\u00a0p'); // one more blade
 	await expect(group('Simple blueprints')).toContainText('credits');
 	await noSideScroll(page);
 	await group('Level up').getByRole('button', { name: 'Lex Prime is mastered' }).click();

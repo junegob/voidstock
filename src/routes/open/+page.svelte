@@ -5,7 +5,7 @@
 	import IconButton from '#lib/components/IconButton.svelte';
 	import NoData from '#lib/components/NoData.svelte';
 	import Picture from '#lib/components/Picture.svelte';
-	import { rankRewards } from '#lib/rewards.ts';
+	import { rankRewards, suggestRelics } from '#lib/rewards.ts';
 	import type { Price } from '#lib/types.ts';
 	let { data } = $props();
 
@@ -14,22 +14,28 @@
 	let offered = $state<string[]>([]);
 	let search = $state('');
 	let other = $state('');
-	let prices = $state<Record<string, Price>>({});
+	let fetched = $state<Record<string, Price>>({});
 	let problem = $state('');
 	let busy = $state(false);
 	let last = $state<{ relic: string; item: string | null; name: string; used: boolean } | null>(null);
 
+	const prices = $derived({ ...data.prices, ...fetched });
 	const parts = $derived(new Map(data.parts.map((p) => [p.id, p])));
 	const relic = $derived(data.relics.find((r) => r.name === chosen) ?? null);
 	const matches = (name: string, text: string) => { const n = name.toLowerCase(); return text.toLowerCase().split(/\s+/).filter(Boolean).every((w) => n.includes(w)); };
-	const relics = $derived(search.trim() ? data.relics.filter((r) => matches(r.name, search)).slice(0, 40) : data.relics.filter((r) => r.owned));
+	const pool = $derived(data.relics.filter((r) => r.owned));
+	const relics = $derived(search.trim() ? data.relics.filter((r) => matches(r.name, search)).slice(0, 40) : pool);
 	const found = $derived(other.trim().length > 1 ? data.parts.filter((p) => !offered.includes(p.id) && matches(p.name, other)).slice(0, 6) : []);
 	const ranked = $derived(rankRewards(offered.map((id) => parts.get(id)!), data.needed, prices, data.threshold));
-	const extra = $derived(offered.filter((id) => !relic?.rewards.includes(id)));
+	const extra = $derived(offered.filter((id) => !relic?.rewards.some((x) => x.id === id)));
+
+	const suggested = $derived(suggestRelics(pool, parts, data.needed, prices, data.threshold));
 
 	// Prices are asked for as soon as the relic is chosen, because there are only seconds to pick.
-	const wanted = $derived([...new Set([...(relic?.rewards ?? []), ...offered])].join(' '));
-	$effect(() => followPrices(wanted.split(' ').filter(Boolean), (p) => (prices = { ...prices, ...p }), true, true));
+	// Before that, those of all owned relics are, without hurry, to suggest one.
+	const wanted = $derived([...new Set([...(relic ? [relic] : pool).flatMap((r) => r.rewards.map((x) => x.id)), ...offered])].join(' '));
+	const hurry = $derived(!!relic);
+	$effect(() => followPrices(wanted.split(' ').filter(Boolean), (p) => (fetched = { ...fetched, ...p }), hurry, hurry));
 
 	function choose(name: string | null) {
 		chosen = name;
@@ -83,6 +89,16 @@
 {:else if !relic}
 	<div class="stack">
 		<input class="search" type="search" placeholder="Search all relics" aria-label="Search all relics" autocomplete="off" bind:value={search} />
+		{#if pool.length > 1 && !search.trim()}
+			<section class="card" aria-labelledby="next">
+				<h2 id="next">Best to open next</h2>
+				<ul class="rows">
+					{#each suggested.list as s (s.name)}<li><button type="button" class="line" onclick={() => choose(s.name)}><Icon name="relic" /><span class="grow"><strong>{s.name}</strong><span class="small block">{s.reason}</span></span></button></li>{/each}
+				</ul>
+				{#if suggested.unsure}<p class="small">Some prices are still missing, so this may change.</p>{/if}
+			</section>
+			<h2>Your relics</h2>
+		{/if}
 		<div class="many">
 			{#each relics as r (r.name)}<button type="button" class="pick" onclick={() => choose(r.name)}><span>{r.name}</span><b>{r.owned || ''}</b></button>
 			{:else}<p class="empty">{search.trim() ? `Nothing matches “${search}”.` : 'No relics entered yet. Search for the one you opened.'}</p>{/each}
@@ -94,7 +110,7 @@
 			<div class="between"><h2>{relic.name} <span class="small">{relic.owned ? `${relic.owned} left` : 'none in your list'}</span></h2><IconButton type="button" class="quiet" icon="cross" label="Choose another relic" onclick={() => choose(null)} /></div>
 			<p class="small">{relic.rewards.length ? 'Tap what is on offer. The best one is marked.' : 'Nothing this relic gives is tracked here.'}</p>
 			<div class="many">
-				{#each [...relic.rewards, ...extra] as id (id)}
+				{#each [...relic.rewards.map((x) => x.id), ...extra] as id (id)}
 					{const on = $derived(offered.includes(id))}
 					<button type="button" class={['pick', { on }]} aria-pressed={on} disabled={!on && offered.length >= PLACES} onclick={() => offer(id)}><span>{parts.get(id)!.name}</span>{#if on}<Icon name="check" />{/if}</button>
 				{/each}

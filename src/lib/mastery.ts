@@ -22,7 +22,7 @@ export function resourceList(craftables: Craftable[]): { ref: string; name: stri
 }
 const isPart = (ref: string) => /\/(Recipes|Weapons|WeaponParts)\//.test(ref);
 
-export interface MissingPart { id: string; name: string; n: number; mine: { name: string; owned: number; chance: number }[]; farm: { relic: string; where: string } | null }
+export interface MissingPart { id: string; name: string; n: number; mine: { name: string; owned: number; chance: number }[]; farm: { relic: string; where: string } | null; /** Only for what is not a prime: its place, or null if nobody knows. */ where?: string | null }
 export interface MissingNeed { name: string; n: number; /** Whether it takes more than ordinary missions. */ rare: boolean; where: string | null }
 export interface Suggestion { ref: string; name: string; points: number; slug: string | null; image: string | null; have: number; need: number; missing: MissingPart[]; needs: MissingNeed[]; /** Whether the game data lists any resources at all. */ knowsNeeds: boolean; from: Source[]; /** Everything it is crafted from is there. */ ready: boolean; credits: number; blueprint: number; hours: number; tooHigh: number | null }
 export interface Suggestions { level: Suggestion[]; craft: Suggestion[]; finish: Suggestion[]; buy: Suggestion[]; frames: Suggestion[]; more: Suggestion[] }
@@ -34,8 +34,14 @@ export function rankAtLeast(craftables: Craftable[], progress: ProgressMap): num
 	return Math.max(Math.min(30, Math.floor(Math.sqrt(points / 2500))), ...done.map((c) => c.mr));
 }
 
-/** `free` is what is owned and not marked for sale. */
-export function easyMastery(game: GameData, free: Counts, relics: Counts, resources: Counts, progress: ProgressMap): Suggestions {
+/** Where one blueprint or part comes from. */
+export function placeOf(c: Craftable, piece: string): string | null {
+	const f = c.from?.find((s) => s.what.split(', ').includes(piece));
+	return f ? f.where + (f.chance && f.chance < 100 ? `, ${f.chance < 1 ? 'under 1' : Math.round(f.chance)}%` : '') : null;
+}
+
+/** `free` is what is owned and not marked for sale, `gear` the blueprints and parts of what is not a prime. */
+export function easyMastery(game: GameData, free: Counts, relics: Counts, resources: Counts, progress: ProgressMap, gear: Counts = {}): Suggestions {
 	const result: Suggestions = { level: [], craft: [], finish: [], buy: [], frames: [], more: [] };
 	const where = game.where;
 	if (!where) return result; // game data from an older version, replaced shortly
@@ -48,11 +54,13 @@ export function easyMastery(game: GameData, free: Counts, relics: Counts, resour
 	for (const c of game.craftables) {
 		if (progress[c.ref]?.mastered) continue;
 		const prime = primes.get(c.ref);
-		const done = prime ? completion(prime, free) : null;
+		const mine = prime ? null : c.pieces?.length ? completion({ parts: c.pieces }, gear) : null;
+		const wanted = prime ? completion(prime, free) : null;
+		const done = wanted ?? mine;
 		const needs = c.needs.filter((n) => (resources[n.ref] ?? 0) < n.n);
 		const suggestion: Suggestion = {
 			ref: c.ref, name: c.name, points: c.points ?? 0, slug: prime?.slug ?? null, image: prime?.image ?? null, have: done?.have ?? 0, need: done?.need ?? 0,
-			missing: (done?.missing ?? []).map((p) => {
+			missing: mine ? mine.missing.map((p) => ({ id: p.id, name: p.name, n: p.n, mine: [], farm: null, where: placeOf(c, p.name) })) : (wanted?.missing ?? []).map((p) => {
 				const from = sources.get(p.id) ?? [];
 				const farm = from.filter((s) => !s.relic.vaulted && s.relic.places.length).sort((a, b) => b.chance - a.chance)[0]?.relic;
 				return {
@@ -74,7 +82,7 @@ export function easyMastery(game: GameData, free: Counts, relics: Counts, resour
 	}
 	const reachable = (s: Suggestion) => Number(s.tooHigh !== null);
 	/** A part that only vaulted relics drop is as much trouble as three others. */
-	const effort = (s: Suggestion) => s.missing.reduce((sum, m) => sum + m.n * (m.mine.length || m.farm ? 1 : 3), 0);
+	const effort = (s: Suggestion) => s.missing.reduce((sum, m) => sum + m.n * (m.mine.length || m.farm || m.where ? 1 : 3), 0);
 	const byPoints = (a: Suggestion, b: Suggestion) => reachable(a) - reachable(b) || b.points - a.points || a.name.localeCompare(b.name);
 	const byReady = (a: Suggestion, b: Suggestion) => reachable(a) - reachable(b) || Number(b.ready) - Number(a.ready);
 	const byWork = (a: Suggestion, b: Suggestion) => byReady(a, b) || work(a) - work(b) || a.name.localeCompare(b.name);
@@ -95,3 +103,21 @@ function work(s: Suggestion): number {
 
 /** Whether relics somebody owns can drop everything that is missing. */
 export const inMyRelics = (s: Suggestion) => s.missing.length > 0 && s.missing.every((m) => m.mine.length);
+
+/** The one line that says whether something is worth a closer look. */
+export function gist(s: Suggestion, group: keyof Suggestions): string {
+	const many = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
+	const facts: string[] = [];
+	if (group === 'finish') facts.push(`${s.missing.length === 1 ? s.missing[0].name : many(s.missing.length, 'part')} missing`, ...(inMyRelics(s) ? ['in your relics'] : []));
+	else if (group === 'buy') facts.push(`${s.blueprint.toLocaleString('en')} credits`);
+	else if (group !== 'craft') {
+		// The market is no trip, so it only counts when there is nothing else.
+		const trips = s.from.filter((f) => !f.where.startsWith('market'));
+		const places = [...new Set((trips.length ? trips : s.from).map((f) => f.where.replace(/, Rotation \w+$/, '')))];
+		facts.push(!places.length ? 'Source unknown, see the wiki' : places.length === 1 ? places[0].replace(/^market/, 'Market') : `${places[0]} and ${many(places.length - 1, 'other place')}`);
+	}
+	if (s.knowsNeeds && group !== 'finish') facts.push(s.needs.length ? `${many(s.needs.length, 'resource')} missing` : 'you have the resources');
+	if (s.tooHigh) facts.push(`needs mastery rank ${s.tooHigh}`);
+	const text = facts.join(' · ');
+	return text.charAt(0).toUpperCase() + text.slice(1);
+}

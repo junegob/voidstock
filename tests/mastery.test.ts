@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bySection, easyMastery, inMyRelics, rankAtLeast, resourceList } from '../src/lib/mastery.ts';
+import { bySection, easyMastery, gist, inMyRelics, rankAtLeast, resourceList } from '../src/lib/mastery.ts';
 import { compileCraftables, compileOrigins, compileRelics, placeIn } from '../src/lib/server/compile.ts';
 import type { Craftable, GameData } from '../src/lib/types.ts';
 
@@ -105,6 +105,37 @@ describe('regular gear', () => {
 		expect(s.frames).toEqual(['frame']);
 		expect(names(easyMastery(all, {}, {}, { '/cell': 1, credits: 99 }, {})).more).toEqual(['near', 'far', 'ready', 'unknown']); // one credit short
 		expect(names(easyMastery(all, {}, {}, {}, { '/near': { crafted: true } })).level).toEqual(['near']);
+	});
+	it('knows the blueprint and parts, under the names players know', () => {
+		const item = (name: string) => ({ uniqueName: '/' + name, name, category: 'Melee', masterable: true });
+		const made = (resultType: string, ...refs: string[]) => ({ blueprint: resultType + 'Blueprint', resultType, ingredients: refs.map((r) => ({ ItemType: r[0] === '/' ? r : '/Lotus/Types/Recipes/Weapons/WeaponParts/' + r, ItemCount: 1 })) });
+		const { drops } = compileOrigins([{ place: 'Earth/Plains (<b>Ghoul</b>)', item: 'Ghoulsaw Grip', chance: 5 }, { place: 'x', item: 'Ghoulsaw Blade', chance: 5 }], {}, {});
+		const found = compileCraftables([item('Ghoulsaw'), item('Pride'), item('Chroma'), item('Bo'), item('Fang Prime')], [
+			made('/Ghoulsaw', 'GrnGhoulSawBlade', 'GrnGhoulSawHandle'), made('/Pride', 'SiriusScytheBlade', 'OrionScytheBlade'), made('/Chroma', 'ChromaHelmetComponent', 'VOLTHelmetComponent'),
+			made('/Bo', '/Lotus/Types/Items/MiscItems/Morphic'), made('/Fang Prime', 'FangPrimeBlade')
+		], new Map(), new Set(), { ...compileOrigins([], {}, {}), drops });
+		expect(Object.fromEntries(found.map((c) => [c.name, c.pieces?.map((p) => p.name).join(', ')]))).toEqual({
+			Bo: 'Blueprint', Chroma: 'Blueprint, Chroma Neuroptics, Volt Neuroptics', 'Fang Prime': undefined, Ghoulsaw: 'Blueprint, Blade, Grip', Pride: 'Blueprint, Sirius Blade, Orion Blade'
+		});
+		expect(found.find((c) => c.name === 'Ghoulsaw')!.needs).toEqual([]);
+	});
+	it('uses the parts somebody has', () => {
+		const pieces = [{ id: 'bp', name: 'Blueprint', n: 1 }, { id: 'ch', name: 'Chassis', n: 1 }];
+		const all = { ...game, craftables: [thing('/rhino', { kind: 'Warframes', pieces, from: [{ what: 'Chassis, Systems', where: 'Fossa', chance: 22.6 }] })] };
+		const s = (gear: Record<string, number>) => easyMastery(all, {}, {}, {}, {}, gear);
+		expect(names(s({})).frames).toEqual(['rhino']);
+		expect(s({ bp: 1 }).finish[0].missing).toEqual([{ id: 'ch', name: 'Chassis', n: 1, mine: [], farm: null, where: 'Fossa, 23%' }]);
+		expect(names(s({ bp: 1, ch: 1 })).craft).toEqual(['rhino']);
+	});
+	it('is summed up in one line', () => {
+		const first = (from: Craftable['from'], more: Partial<Craftable> = {}) => gist(easyMastery({ ...game, craftables: [thing('/a', { from, ...more })] }, {}, {}, {}, {}).more[0], 'more');
+		const at = (what: string, where: string) => ({ what, where, chance: 5 });
+		expect(first([{ what: 'Blueprint', where: 'market, 35,000 credits' }, at('Systems', 'Granum Void, Rotation C')], { needs: [{ ref: '/cell', name: 'Orokin Cell', n: 1 }] })).toBe('Granum Void · 1 resource missing');
+		expect(first([at('Systems', 'Everview Arc, Rotation C'), at('Chassis', 'Oro Works, Rotation C'), at('Blueprint', 'Tuvul')], { mr: 9 })).toBe('Everview Arc and 2 other places · needs mastery rank 9');
+		expect(first([{ what: 'Blueprint', where: 'market, 100 credits' }])).toBe('Market, 100 credits');
+		expect(first([])).toBe('Source unknown, see the wiki');
+		expect(gist(easyMastery(game, { bp: 1 }, { 'Axi A1': 3 }, {}, {}).finish[0], 'finish')).toBe('Blade missing · in your relics');
+		expect(gist(easyMastery(game, {}, {}, {}, {}).buy[0], 'buy')).toBe('15,000 credits · 1 resource missing');
 	});
 	it('needs resources, not parts and other weapons', () => {
 		const needs = [{ ref: '/bronco', name: 'Bronco', n: 2 }, { ref: '/x', name: 'Bronco Barrel', n: 1 }, { ref: '/cell', name: 'Orokin Cell', n: 1 }];

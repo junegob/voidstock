@@ -19,6 +19,7 @@ export const game: GameData = {
 		{ id: 'lex-set', slug: 'lex_prime_set', ref: '/lex', name: 'Lex Prime', image: null, kind: 'Secondary', parts: [part('barrel')] }
 	],
 	relics: [{ name: 'Axi A1', vaulted: true, rewards: [{ id: 'blade', chance: 11 }], places: [] }],
-	craftables: [{ ref: '/fang', name: 'Fang Prime', kind: 'Melee', mr: 2, credits: 15000, hours: 12, needs: [{ ref: '/cell', name: 'Orokin Cell', n: 2 }] }],
+	craftables: [{ ref: '/fang', name: 'Fang Prime', kind: 'Melee', mr: 2, credits: 15000, hours: 12, needs: [{ ref: '/cell', name: 'Orokin Cell', n: 2 }] },
+		{ ref: '/rhino', name: 'Rhino', kind: 'Warframes', mr: 0, credits: 0, hours: 72, needs: [], pieces: [{ id: '/rhino-bp', name: 'Blueprint', n: 1 }, { id: '/rhino-chassis', name: 'Chassis', n: 1 }] }],
 	weapons: [], stats: []
 };

@@ -43,7 +43,7 @@ export function availableCopies(owned: Counts, onSale: Counts, kept: Counts): Co
 	return result;
 }
 
-export function completion(prime: Prime, owned: Counts) {
+export function completion<P extends { id: string; n: number }>(prime: { parts: P[] }, owned: Counts) {
 	const need = prime.parts.reduce((sum, p) => sum + p.n, 0);
 	const have = prime.parts.reduce((sum, p) => sum + Math.min(p.n, owned[p.id] ?? 0), 0);
 	return {

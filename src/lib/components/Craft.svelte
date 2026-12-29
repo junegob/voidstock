@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { send } from '#lib/client.svelte.ts';
 	import IconButton from './IconButton.svelte';
-	type Values = { parts: Record<string, number>; resources: Record<string, number>; progress: Record<string, { crafted: boolean; mastered: boolean; goal: boolean; helminth?: boolean }> };
+	type Values = { parts: Record<string, number>; resources: Record<string, number>; gear: Record<string, number>; progress: Record<string, { crafted: boolean; mastered: boolean; goal: boolean; helminth?: boolean }> };
 	type Crafting = { takes: { name: string; n: number }[]; before: Values; after: Values };
 	/** Told the new numbers, after crafting and after undoing it. */
 	let { onchange }: { onchange: (now: Values) => void | Promise<void> } = $props();

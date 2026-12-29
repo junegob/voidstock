@@ -4,12 +4,11 @@
 	import { resolve } from '$app/paths';
 	import { ago, followPrices, Saver } from '#lib/client.svelte.ts';
 	import Craft from '#lib/components/Craft.svelte';
+	import EasyItem from '#lib/components/EasyItem.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
-	import Picture from '#lib/components/Picture.svelte';
 	import Stepper from '#lib/components/Stepper.svelte';
 	import { CREDITS } from '#lib/mastery.ts';
-	import type { MissingNeed, MissingPart, Suggestion } from '#lib/mastery.ts';
 	import type { Price } from '#lib/types.ts';
 	let { data } = $props();
 	const saver = new Saver();
@@ -47,9 +46,9 @@
 	const GROUPS = [
 		['level', 'Level up', 'You crafted these already.'],
 		['craft', 'Craft now', 'You have every part.'],
-		['finish', 'Within reach', 'What is missing, and where it comes from.'],
-		['buy', 'Simple blueprints', 'Sold for credits, most in the market, some in a clan dojo. They need common resources only.'],
-		['frames', 'Warframes', 'The quickest first, with where the parts come from.'],
+		['finish', 'Within reach', 'You have some of the parts.'],
+		['buy', 'Simple blueprints', 'Sold for credits, made of common resources only.'],
+		['frames', 'Warframes', 'The quickest first.'],
 		['more', 'Other weapons and companions', 'The quickest first.']
 	] as const;
 	const FEW = 5;
@@ -59,14 +58,6 @@
 	onMount(() => followPrices([...new Set(data.easy.finish.flatMap((s) => s.missing.map((m) => m.id)))], (p) => (prices = { ...prices, ...p })));
 
 	const amount = (n: number) => n.toLocaleString('en');
-	const needText = (n: MissingNeed) => `${n.name} ${amount(n.n)}`;
-	/** The few rare things decide where to go. Bulk resources come along on the way. */
-	const trips = (s: Suggestion) => s.needs.filter((n) => n.where && n.n <= 30).slice(0, 2);
-	function source(m: MissingPart) {
-		const price = prices[m.id]?.suggested;
-		const from = m.mine.length ? `in your ${m.mine.map((r) => `${r.name} (${r.owned})`).join(', ')}` : m.farm ? `${m.farm.relic}, from ${m.farm.where}` : 'only in vaulted relics';
-		return from + (price ? `, or ${price * m.n}\u00a0p` : '');
-	}
 	async function mastered(ref: string) {
 		saver.set('progress', ref, { goal: false, ...data.progress[ref], crafted: true, mastered: true });
 		await saver.flush();
@@ -92,25 +83,7 @@
 				<h2>{title}</h2><p class="small">{hint}</p>
 				<ul class="rows">
 					{#each open[id] ? list : list.slice(0, FEW) as s (s.ref)}
-						<li class="line easy">
-							{#if s.slug}<Picture file={s.image} size={32} />{/if}
-							<span class="grow"><strong>{s.name}</strong>
-								{#if id === 'finish'}{#each s.missing as m (m.id)}<span class="small block">{m.name}{m.n > 1 ? ` ×${m.n}` : ''}: {source(m)}</span>{/each}
-								{:else if id === 'craft'}{#if s.knowsNeeds}<span class="small block">{s.needs.length ? `Also needs ${s.needs.map(needText).join(', ')}` : 'You have the resources too'}</span>{/if}
-								{:else if id === 'buy'}<span class="small block">{amount(s.blueprint)} credits{s.needs.length ? `, ${s.needs.map(needText).join(', ')}` : '. You have the resources'}</span>
-									{#each trips(s) as n (n.name)}<span class="small block">{n.name}: {n.where}</span>{/each}
-								{:else if id !== 'level'}{#each s.from as f (f.what + f.where)}<span class="small block">{f.what}: {f.where}{f.chance && f.chance < 100 ? `, ${f.chance < 1 ? 'under 1' : Math.round(f.chance)}%` : ''}</span>{:else}<span class="small block">See the wiki for where to get it</span>{/each}
-									{#if s.knowsNeeds}<span class="small block">{s.needs.length ? `Needs ${s.needs.map(needText).join(', ')}` : 'You have the resources'}</span>{/if}{/if}
-								{#if s.tooHigh}<span class="small block">Needs mastery rank {s.tooHigh}</span>{/if}
-							</span>
-							<span class="number"><strong>+{amount(s.points)}</strong></span>
-							{#if id === 'level'}<IconButton type="button" class="quiet" icon="star" label="{s.name} is mastered" onclick={() => mastered(s.ref)} />
-							{:else}
-								{#if id === 'craft'}<IconButton type="button" class="quiet" icon="hammer" label="{s.name} is crafted" onclick={() => crafted(s.ref, s.name)} />{/if}
-								{#if id !== 'craft' && id !== 'finish'}<a class="button icon quiet" href="https://wiki.warframe.com/w/{encodeURIComponent(s.name.replaceAll(' ', '_'))}" target="_blank" rel="noreferrer" aria-label="{s.name} in the Warframe Wiki" title="Warframe Wiki"><Icon name="external" /></a>{/if}
-								{#if !data.progress[s.ref]?.goal}<IconButton type="button" class="quiet" icon="target" label="Make {s.name} a goal" onclick={() => goal(s.ref, true)} />{/if}
-							{/if}
-						</li>
+						<EasyItem {s} group={id} {prices} goal={!!data.progress[s.ref]?.goal} ongoal={() => goal(s.ref, true)} oncrafted={() => crafted(s.ref, s.name)} onmastered={() => mastered(s.ref)} />
 					{/each}
 				</ul>
 				{#if list.length > FEW}<button type="button" class="quiet" aria-expanded={!!open[id]} onclick={() => (open[id] = !open[id])}>{open[id] ? 'Show fewer' : `Show ${list.length - FEW} more`}</button>{/if}
@@ -133,16 +106,17 @@
 		</div>
 		<ul class="card rows list">
 			{#each data.goals as g (g.ref)}
-				<li class="line"><span class="grow"><strong>{g.name}</strong><span class="small">{g.done ? 'Crafted' : g.parts ? `${g.parts.have} of ${g.parts.need} parts` : 'Not a prime'}{g.mr ? `, mastery rank ${g.mr}` : ''}{g.hours && !g.done ? `, ${g.hours} h to craft` : ''}</span>
+				<li class="line"><span class="grow"><strong>{g.name}</strong><span class="small">{g.done ? 'Crafted' : g.parts ? `${g.parts.have} of ${g.parts.need} parts` : 'Not crafted'}{g.mr ? `, mastery rank ${g.mr}` : ''}{g.hours && !g.done ? `, ${g.hours} h to craft` : ''}</span>
 					{#if g.parts && !g.done}<span class="bar"><i style="width: {Math.round((g.parts.have / g.parts.need) * 100)}%"></i></span>{/if}</span>
 					{#if !g.done}<IconButton type="button" class="quiet" icon="hammer" label="{g.name} is crafted" onclick={() => crafted(g.ref, g.name)} />{/if}
 					{#if g.slug}<a class="button icon quiet" href="{resolve('/parts')}?set={g.slug}" aria-label="Parts of {g.name}" title="Parts"><Icon name="layers" /></a>{/if}
 					<IconButton type="button" class="quiet" icon="cross" label="Remove the goal {g.name}" onclick={() => goal(g.ref, false)} /></li>
 			{:else}<li class="empty">Search for something you want to craft.</li>{/each}
 		</ul>
-		{#if data.missing.length}
-			<section class="card"><h2>Missing prime parts</h2>
-				<ul class="rows">{#each data.missing as m (m.id)}<li class="line"><span class="grow"><strong>{m.name}</strong><span class="small">{drops.get(m.id)!.slice(0, 5).map((r) => r.name + (r.vaulted ? ' (vaulted)' : '')).join(', ') || 'No relic known'}</span></span><span class="number">{m.have} of {m.n}</span></li>{/each}</ul>
+		{#if data.missing.length || data.missingGear.length}
+			<section class="card"><h2>Missing parts</h2>
+				<ul class="rows">{#each data.missing as m (m.id)}<li class="line"><span class="grow"><strong>{m.name}</strong><span class="small">{drops.get(m.id)!.slice(0, 5).map((r) => r.name + (r.vaulted ? ' (vaulted)' : '')).join(', ') || 'No relic known'}</span></span><span class="number">{m.have} of {m.n}</span></li>{/each}
+					{#each data.missingGear as m (m.id)}<li class="line"><span class="grow"><strong>{m.name}</strong><span class="small">{m.where ?? 'See the wiki'}</span></span><span class="number">{m.have} of {m.n}</span></li>{/each}</ul>
 			</section>
 		{/if}
 	</div>
@@ -187,8 +161,6 @@
 	.bar-filters { display: flex; flex-wrap: wrap; gap: 10px; }
 	.bar-filters input { width: auto; flex: 1; min-width: 160px; max-width: 360px; }
 	.block { display: block; }
-	.easy { padding-block: 8px; }
-	@media (max-width: 500px) { .easy { gap: 6px; } }
 	.wide :global(input) { width: 92px !important; }
 	.relic { padding-block: 10px; }
 	@media (max-width: 500px) { .relic { flex-wrap: wrap; } .relic .grow { flex-basis: 100%; } }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { neededParts, rankRewards } from '../src/lib/rewards.ts';
+import { neededParts, rankRewards, suggestRelics } from '../src/lib/rewards.ts';
 import type { Price, Prime } from '../src/lib/types.ts';
 
 const part = (id: string, n = 1) => ({ id, slug: id, name: id, short: id, ducats: 45, n });
@@ -41,5 +41,31 @@ describe('which reward to take', () => {
 		expect(rankRewards([offer('a'), offer('b')], {}, { a: at(20), b: at(null) }, 5).unsure).toEqual(['b']);
 		expect(rankRewards([offer('a')], {}, {}, 5).list[0].reason).toBe('No price yet');
 		expect(rankRewards([offer('fang-blade'), offer('b')], goal, {}, 5).unsure).toEqual([]);
+	});
+});
+
+describe('which relic to open next', () => {
+	const parts = new Map([offer('g1'), offer('g2'), offer('gold', 100), offer('need', 15), offer('junk', 15)].map((o) => [o.id, o]));
+	const relic = (name: string, ...rewards: [string, number][]) => ({ name, rewards: rewards.map(([id, chance]) => ({ id, chance })) });
+	const goal = (last = false) => ({ set: 'Fang', goal: true, last });
+	const need = { need: { set: 'Lex', goal: false, last: false } };
+	const prices = { g1: at(3), g2: at(3), gold: at(100), need: at(2), junk: at(1) };
+	const pool = [relic('Junk', ['junk', 76]), relic('Need', ['need', 25]), relic('Gold', ['gold', 2], ['junk', 25]), relic('Goal', ['g1', 11])];
+	it('goals, then platinum, then missing parts, then ducats', () => {
+		expect(suggestRelics(pool, parts, { ...need, g1: goal(true) }, prices, 5, 4)).toEqual({ unsure: false, list: [
+			{ name: 'Goal', reason: '11% for g1, the last part for your goal Fang' }, { name: 'Gold', reason: 'About 2 p on average, up to 100 p for gold' },
+			{ name: 'Need', reason: '25% for need, which you still need' }, { name: 'Junk', reason: 'About 11 ducats on average' }] });
+	});
+	it('the better chance for a goal comes first, and chances add up', () => {
+		const { list } = suggestRelics([relic('A', ['g1', 25]), relic('B', ['g1', 11], ['g2', 25])], parts, { g1: goal(), g2: goal() }, prices, 5);
+		expect(list.map((r) => [r.name, r.reason])).toEqual([['B', '36% for one of 2 parts your goals need'], ['A', '25% for g1, missing for your goal Fang']]);
+	});
+	it('suggests three at most, and none without relics', () => {
+		expect(suggestRelics(pool, parts, need, prices, 5).list).toHaveLength(3);
+		expect(suggestRelics([], parts, need, prices, 5)).toEqual({ list: [], unsure: false });
+	});
+	it('says when prices are missing, but not when nobody sells it', () => {
+		expect(suggestRelics(pool, parts, need, { ...prices, gold: undefined }, 5).unsure).toBe(true);
+		expect(suggestRelics(pool, parts, need, { ...prices, gold: at(null) }, 5).unsure).toBe(false);
 	});
 });

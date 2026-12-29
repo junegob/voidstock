@@ -9,18 +9,20 @@
 	import Picture from '#lib/components/Picture.svelte';
 	import { bySection } from '#lib/mastery.ts';
 	import { completion, isCrafted, type Counts, type ProgressMap } from '#lib/stock.ts';
-	import type { Prime } from '#lib/types.ts';
+	interface Buildable { ref: string; name: string; kind: string; parts: { id: string; name: string; n: number }[] }
 	let { data } = $props();
 
 	// The page works on its own copy, so that every tap shows at once.
 	const parts = $state<Counts>(untrack(() => ({ ...data.parts })));
+	const gear = $state<Counts>(untrack(() => ({ ...data.gear })));
 	const relics = $state<Counts>(untrack(() => ({ ...data.relics })));
 	const progress = $state<ProgressMap>(untrack(() => structuredClone($state.snapshot(data.progress))));
 	const saver = new Saver();
-	const STEPS = [['parts', 'Parts'], ['mastery', 'Mastered'], ['helminth', 'Helminth'], ['relics', 'Relics']] as const;
+	const STEPS = [['parts', 'Primes'], ['gear', 'Blueprints'], ['mastery', 'Mastered'], ['helminth', 'Helminth'], ['relics', 'Relics']] as const;
 	let step = $state<(typeof STEPS)[number][0]>('parts');
 	const FILTERS = {
 		parts: [['all', 'All'], ['missing', 'Missing parts'], ['complete', 'Complete'], ['open', 'Not crafted']],
+		gear: [['open', 'Not crafted'], ['missing', 'Missing parts'], ['complete', 'Complete'], ['all', 'All']],
 		mastery: [['all', 'All'], ['open', 'To do'], ['crafted', 'Crafted'], ['done', 'Done']],
 		helminth: [['all', 'All'], ['open', 'To do'], ['done', 'Done']],
 		relics: [['all', 'All'], ['owned', 'Owned'], ['missing', 'Not owned'], ['current', 'Not vaulted']]
@@ -31,15 +33,17 @@
 	let field = $state<HTMLInputElement>();
 	let grid = $state<HTMLElement>();
 
-	type Kind = 'parts' | 'relics' | 'progress';
+	type Counted = 'parts' | 'relics' | 'gear';
+	type Kind = Counted | 'progress';
+	const counts = { parts, relics, gear };
 	type Change = { kind: Kind; key: string; to: unknown };
 	let history = $state.raw<{ what: string; back: Change[] }[]>([]);
 	let said = $state('');
-	const read = (c: { kind: Kind; key: string }) => (c.kind === 'progress' ? { crafted: false, mastered: false, goal: false, helminth: false, ...progress[c.key] } : ((c.kind === 'parts' ? parts : relics)[c.key] ?? 0));
+	const read = (c: { kind: Kind; key: string }) => (c.kind === 'progress' ? { crafted: false, mastered: false, goal: false, helminth: false, ...progress[c.key] } : (counts[c.kind][c.key] ?? 0));
 	function write(changes: Change[]) {
 		for (const c of changes) {
 			if (c.kind === 'progress') progress[c.key] = c.to as object;
-			else (c.kind === 'parts' ? parts : relics)[c.key] = c.to as number;
+			else counts[c.kind][c.key] = c.to as number;
 			saver.set(c.kind, c.key, c.to);
 		}
 	}
@@ -55,11 +59,11 @@
 		write(last.back);
 		said = `Undone: ${last.what}`;
 	}
-	const add = (kind: 'parts' | 'relics', key: string, name: string, by: number) => {
+	const add = (kind: Counted, key: string, name: string, by: number) => {
 		const n = (read({ kind, key }) as number) + by;
 		if (n >= 0 && n <= 99_999) change(`${name}: ${n}`, [{ kind, key, to: n }]);
 	};
-	function typed(kind: 'parts' | 'relics', key: string, name: string, e: Event & { currentTarget: HTMLInputElement }) {
+	function typed(kind: Counted, key: string, name: string, e: Event & { currentTarget: HTMLInputElement }) {
 		const old = read({ kind, key }) as number;
 		const n = Math.min(99_999, Math.max(0, Math.round(Number(e.currentTarget.value)) || 0));
 		e.currentTarget.value = n ? String(n) : '';
@@ -70,22 +74,22 @@
 		e.preventDefault(); // or the key would tap the button that gets the focus
 		e.currentTarget.parentElement?.querySelector<HTMLElement>('[data-tap]')?.focus();
 	}
-	const fullSet = (p: Prime) => change(`${p.name}: one full set`, p.parts.map((x) => ({ kind: 'parts', key: x.id, to: (parts[x.id] ?? 0) + x.n })));
+	const fullSet = (p: Buildable, kind: 'parts' | 'gear') => change(`${p.name}: one full set`, p.parts.map((x) => ({ kind, key: x.id, to: (counts[kind][x.id] ?? 0) + x.n })));
 	const flag = (ref: string, name: string, which: 'crafted' | 'mastered' | 'helminth') => {
 		const now = read({ kind: 'progress', key: ref }) as Record<string, boolean>;
 		change(`${name}: ${now[which] ? 'not ' : ''}${which === 'helminth' ? 'given to the Helminth' : which}`, [{ kind: 'progress', key: ref, to: { ...now, [which]: !now[which] } }]);
 	};
 
 	// Filters look at how things were when they were chosen. Otherwise whatever is tapped would vanish and the rest would move under the finger.
-	const copy = () => ({ parts: { ...parts }, relics: { ...relics }, progress: $state.snapshot(progress) as ProgressMap });
+	const copy = () => ({ parts: { ...parts }, gear: { ...gear }, relics: { ...relics }, progress: $state.snapshot(progress) as ProgressMap });
 	let before = $state.raw(copy());
 	function choose(to: string) {
 		filter = to;
 		before = copy();
 	}
-	const types = $derived(step === 'parts' ? [...new Set(data.primes.map((p) => p.kind))].sort() : step === 'mastery' ? [...new Set(data.items.map((i) => i.kind))].sort(bySection) : step === 'relics' ? [...new Set(data.relicNames.map((r) => r.name.split(' ')[0]))] : []);
-	function primeFits(p: Prime) {
-		const c = completion(p, before.parts);
+	const types = $derived(step === 'parts' ? [...new Set(data.primes.map((p) => p.kind))].sort() : step === 'gear' ? [...new Set(data.blueprints.map((i) => i.kind))].sort(bySection) : step === 'mastery' ? [...new Set(data.items.map((i) => i.kind))].sort(bySection) : step === 'relics' ? [...new Set(data.relicNames.map((r) => r.name.split(' ')[0]))] : []);
+	function setFits(p: Buildable, kind: 'parts' | 'gear') {
+		const c = completion(p, before[kind]);
 		return (!type || p.kind === type) && (filter === 'all' || (filter === 'missing' ? c.have > 0 && c.have < c.need : filter === 'complete' ? c.sets > 0 : !isCrafted(before.progress[p.ref])));
 	}
 	function itemFits(ref: string, which: 'mastered' | 'helminth') {
@@ -93,11 +97,13 @@
 		return filter === 'all' || (filter === 'crafted' ? !!p?.crafted && !p.mastered : (filter === 'done') === !!p?.[which]);
 	}
 	const relicFits = (r: { name: string; vaulted: boolean }) => (!type || r.name.startsWith(type + ' ')) && (filter === 'all' || (filter === 'current' ? !r.vaulted : (filter === 'owned') === !!before.relics[r.name]));
-	const nothing = $derived(search ? `Nothing matches “${search}”.` : 'Nothing here. Try another filter.');
+	const nothing = $derived(search ? `Nothing matches “${search}”${filter === 'all' ? '' : ' with this filter'}.` : 'Nothing here. Try another filter.');
 
 	const words = $derived(search.toLowerCase().split(/\s+/).filter(Boolean));
 	const fits = (name: string) => { const n = name.toLowerCase(); return words.every((w) => n.includes(w)); };
-	const shownPrimes = $derived(data.primes.filter((p) => primeFits(p) && (fits(p.name) || p.parts.some((x) => fits(x.name)))));
+	const shownPrimes = $derived(data.primes.filter((p) => setFits(p, 'parts') && (fits(p.name) || p.parts.some((x) => fits(x.name)))));
+	const shownGear = $derived(step === 'gear' ? data.blueprints.filter((p) => setFits(p, 'gear') && (fits(p.name) || p.parts.some((x) => fits(`${p.name} ${x.name}`)))) : []);
+	const gearKinds = $derived([...new Set(shownGear.map((i) => i.kind))].sort(bySection));
 	const shownItems = $derived(step === 'mastery' ? data.items.filter((i) => (!type || i.kind === type) && itemFits(i.ref, 'mastered') && fits(i.name)) : []);
 	const kinds = $derived([...new Set(shownItems.map((i) => i.kind))].sort(bySection));
 	const feedable = $derived(data.items.filter((i) => i.helminth));
@@ -140,7 +146,7 @@
 		step = to;
 		search = '';
 		type = '';
-		choose('all');
+		choose(FILTERS[to][0][0]);
 		await tick();
 		scrollTo({ top: 0 });
 	}
@@ -172,8 +178,8 @@
 	</span>
 {/snippet}
 
-{#snippet chip(kind: 'parts' | 'relics', key: string, name: string, short: string, need: number)}
-	{const n = $derived((kind === 'parts' ? parts : relics)[key] ?? 0)}
+{#snippet chip(kind: Counted, key: string, name: string, short: string, need: number)}
+	{const n = $derived(counts[kind][key] ?? 0)}
 	<span class={['chip', { has: n > 0 }]}>
 		<button type="button" data-tap="1" class="tap" aria-label="{name}: {n}. Add one" onclick={() => add(kind, key, name, 1)}>
 			<span>{short}{#if need > 1}<small>{` ×${need}`}</small>{/if}</span>
@@ -181,6 +187,20 @@
 		{#if n || kind === 'relics'}<input class="count" type="number" inputmode="numeric" min="0" max="99999" placeholder="0" value={n || ''} aria-label={name} title="Type how many you have" onfocus={(e) => e.currentTarget.select()} onchange={(e) => typed(kind, key, name, e)} onkeydown={entered} />{/if}
 		{#if n}<button type="button" class="less" data-less aria-label="One less: {name}" title="One less" onclick={() => add(kind, key, name, -1)}><Icon name="minus" /></button>{/if}
 	</span>
+{/snippet}
+
+{#snippet card(p: Buildable, kind: 'parts' | 'gear', image: string | null)}
+	{const c = $derived(completion(p, counts[kind]))}
+	{const crafted = $derived(!!progress[p.ref]?.crafted || !!progress[p.ref]?.mastered)}
+	<li class="card">
+		<div class="title">
+			{#if kind === 'parts'}<Picture file={image} size={36} />{/if}
+			<h2>{p.name}{#if c.sets}<small class="badge accent">{c.sets} {c.sets === 1 ? 'set' : 'sets'}</small>{/if}</h2>
+			<IconButton type="button" class="quiet" icon="layers" label="Add a full set of {p.name}" onclick={() => fullSet(p, kind)} />
+			<button type="button" class={['icon', crafted ? 'on' : 'quiet']} aria-pressed={crafted} disabled={progress[p.ref]?.mastered} aria-label="Already crafted: {p.name}" title={progress[p.ref]?.mastered ? 'Mastered, so it was crafted' : 'Already crafted'} onclick={() => flag(p.ref, p.name, 'crafted')}><Icon name="hammer" /></button>
+		</div>
+		<div class="chips">{#each p.parts as x (x.id)}{@render chip(kind, x.id, kind === 'gear' ? `${p.name} ${x.name}` : x.name, 'short' in x ? String(x.short) : x.name, x.n)}{/each}</div>
+	</li>
 {/snippet}
 
 <div class="bar-top">
@@ -212,19 +232,17 @@
 		<p class="hint">Tap a part for every copy you have, or type the number. Mark what you already crafted, so its spare parts can be sold.</p>
 		<ul class="primes">
 			{#each shownPrimes as p (p.id)}
-				{const c = $derived(completion(p, parts))}
-				{const crafted = $derived(!!progress[p.ref]?.crafted || !!progress[p.ref]?.mastered)}
-				<li class="card">
-					<div class="title">
-						<Picture file={p.image} size={36} />
-						<h2>{p.name}{#if c.sets}<small class="badge accent">{c.sets} {c.sets === 1 ? 'set' : 'sets'}</small>{/if}</h2>
-						<IconButton type="button" class="quiet" icon="layers" label="Add a full set of {p.name}" onclick={() => fullSet(p)} />
-						<button type="button" class={['icon', crafted ? 'on' : 'quiet']} aria-pressed={crafted} disabled={progress[p.ref]?.mastered} aria-label="Already crafted: {p.name}" title={progress[p.ref]?.mastered ? 'Mastered, so it was crafted' : 'Already crafted'} onclick={() => flag(p.ref, p.name, 'crafted')}><Icon name="hammer" /></button>
-					</div>
-					<div class="chips">{#each p.parts as x (x.id)}{@render chip('parts', x.id, x.name, x.short, x.n)}{/each}</div>
-				</li>
+				{@render card(p, 'parts', p.image)}
 			{:else}<li class="empty">{nothing}</li>{/each}
 		</ul>
+	{:else if step === 'gear'}
+		<p class="hint">Tap every blueprint and part you have of what isn’t prime. A finished part counts like its blueprint.</p>
+		{#each gearKinds as kind (kind)}
+			{const list = $derived(shownGear.filter((i) => i.kind === kind))}
+			<h2 class="kind">{kind}</h2>
+			{#if list.some((p) => p.parts.length > 1)}<ul class="primes">{#each list.filter((p) => p.parts.length > 1) as p (p.ref)}{@render card(p, 'gear', null)}{/each}</ul>{/if}
+			<div class={['many', { below: list.some((p) => p.parts.length > 1) }]}>{#each list.filter((p) => p.parts.length === 1) as p (p.ref)}{@render chip('gear', p.parts[0].id, `${p.name} Blueprint`, p.name, 1)}{/each}</div>
+		{:else}<p class="empty">{data.blueprints.length ? nothing : 'The list of blueprints is being updated. Try again in a few minutes.'}</p>{/each}
 	{:else if step === 'mastery'}
 		<p class="hint">Tap everything you levelled to the maximum. Use the hammer for what you crafted but did not level yet.</p>
 		{#each kinds as kind (kind)}
@@ -268,6 +286,7 @@
 	.less { flex: none; width: 34px; padding: 0; background: none; color: var(--muted); touch-action: manipulation; }
 	.kind { margin: 18px 0 8px; }
 	.many { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 6px; }
+	@media (max-width: 420px) { .controls .segments > button { font-size: 13px; } }
 	.below { margin-top: 12px; }
 	.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
 	.filters select { width: auto; flex: 1 1 140px; max-width: 360px; }
@@ -279,6 +298,7 @@
 		.controls { flex-wrap: wrap; }
 		.controls .segments { width: 100%; }
 		.controls .segments > button { flex: 1; }
+		.controls .segments > button { padding-inline: 4px; }
 		.controls input { max-width: none; }
 		.primes { grid-template-columns: minmax(0, 1fr); }
 	}
