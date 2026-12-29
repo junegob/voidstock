@@ -14,7 +14,7 @@
 	import TextBox from '#lib/components/TextBox.svelte';
 	import { HELMINTH_ABILITY } from '#lib/helminth.ts';
 	import { LISTS, listUrl, tabOf, tabsOf, type ListId } from '#lib/lists.ts';
-	import { bySection, highestRank, INTRINSICS, MASTERY, pieceName, rankName } from '#lib/mastery.ts';
+	import { bySection, HIGHEST_RANK, INTRINSICS, pieceName } from '#lib/mastery.ts';
 	import { completion, isCrafted, type Counts, type ProgressMap } from '#lib/stock.ts';
 	interface Buildable { ref: string; name: string; kind: string; parts: { id: string; name: string; n: number; other?: boolean }[] }
 	let { data } = $props();
@@ -47,7 +47,7 @@
 	type Counted = 'parts' | 'relics' | 'gear' | 'ranks';
 	type Kind = Counted | 'progress';
 	const counts = { parts, relics, gear, ranks };
-	const most = (kind: Counted, key: string) => (kind === 'ranks' ? highestRank(key) : 99_999);
+	const most = (kind: Counted, key: string) => (kind === 'ranks' ? HIGHEST_RANK : 99_999);
 	type Change = { kind: Kind; key: string; to: unknown };
 	let history = $state.raw<{ what: string; back: Change[] }[]>([]);
 	let said = $state('');
@@ -281,9 +281,6 @@
 			</div>
 		{:else}<p class="empty">{nothing}</p>{/each}
 	{:else if step === 'ranks'}
-		<h2 class="kind first">{MASTERY}</h2>
-		<div class="many rank">{@render chip('ranks', MASTERY, MASTERY, (ranks[MASTERY] ?? 0) > 30 ? rankName(ranks[MASTERY]) : 'Your rank', 1)}</div>
-		<p class="hint after">After 30, keep counting: Legendary 1 is 31, Legendary 2 is 32. Suggestions then know what you can use.</p>
 		<Estimate items={data.items} {progress} {ranks} />
 		{#each Object.entries(INTRINSICS) as [kind, names] (kind)}
 			<h2 class="kind">{kind}</h2>
@@ -339,17 +336,13 @@
 	.less { flex: none; width: 34px; padding: 0; background: none; color: var(--muted); touch-action: manipulation; }
 	.kind { margin: 18px 0 8px; }
 	.many { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 6px; }
-	/* Wide enough for "Legendary 10" on one line. */
-	.many.rank { grid-template-columns: minmax(0, 230px); white-space: nowrap; }
 	.relics { margin-top: 12px; }
 	/* A wall of zeros says nothing. */
 	.relics .chip:not(:hover, :focus-within) .count::placeholder { color: transparent; }
 	.below { margin-top: 12px; }
-	.first { margin-top: 0; }
 	.made { background: var(--tint); color: var(--accent); }
 	.forty { font-size: 13px; }
 	.reached, .reached:hover:not(:disabled) { background: var(--accent); color: var(--on-accent); }
-	.after { margin-top: 6px; }
 	/* Like the game's codex: a picture, the name below it, and a laurel on what is mastered. */
 	.codex { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; }
 	.flag { position: relative; content-visibility: auto; contain-intrinsic-size: auto 148px; border-bottom: 3px solid transparent; overflow: hidden; }

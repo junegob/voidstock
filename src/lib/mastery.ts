@@ -4,11 +4,10 @@ import type { Craftable, GameData, Piece, Source } from './types.ts';
 
 /** The sections of the checklist, in the order of the codex. */
 export const SECTIONS = ['Warframes', 'Archwings and Necramechs', 'Primary', 'Secondary', 'Kitguns', 'Melee', 'Zaws', 'Sentinels', 'Kubrows', 'Kavats', 'MOAs and Hounds', 'Predasites and Vulpaphylas', 'Companion weapons', 'Archguns', 'Archmelee', 'K-Drives', 'Amps', 'Railjack'];
-/** What somebody types in: the Mastery Rank, where Legendary 1 is 31, and the intrinsics. */
-export const MASTERY = 'Mastery Rank';
+/** Their ranks are typed in, from 0 to 10. The Mastery Rank is calculated. */
 export const INTRINSICS: Record<string, string[]> = { 'Railjack intrinsics': ['Tactical', 'Piloting', 'Gunnery', 'Engineering', 'Command'], 'Drifter intrinsics (Duviri)': ['Combat', 'Riding', 'Opportunity', 'Endurance'] };
-export const RANKS = [MASTERY, ...Object.values(INTRINSICS).flat()];
-export const highestRank = (name: string) => (name === MASTERY ? 40 : 10);
+export const RANKS = Object.values(INTRINSICS).flat();
+export const HIGHEST_RANK = 10;
 const place = (kind: string) => (SECTIONS.indexOf(kind) + 1 || SECTIONS.length + 1);
 export const bySection = (a: string, b: string) => place(a) - place(b) || a.localeCompare(b);
 
@@ -45,19 +44,15 @@ export const rankName = (rank: number) => (rank > 30 ? `Legendary ${rank - 30}` 
 
 /** Every mission and junction once, normal and Steel Path: the wiki's total of 3,244,138 without items and intrinsics, rounded up. */
 const MISSIONS = 54_000;
-export interface Estimate { points: number; rank: number; typed: number; /** How many points the typed rank takes at least on top. */ gap: number; missions: number; verdict: 'unknown' | 'fits' | 'missions' | 'missing' | 'more' }
-/** Compares that with the rank somebody typed, to show whether something was forgotten. */
-export function estimate(items: Scored[], progress: ProgressMap, ranks: Counts): Estimate {
+/** The rank the marks give, and the highest one it can be with missions, which nobody marks here. */
+export function estimate(items: Scored[], progress: ProgressMap, ranks: Counts): { points: number; rank: number; most: number; missions: number } {
 	const points = pointsOf(items, progress, ranks);
-	const rank = rankFor(points);
-	const typed = ranks[MASTERY] ?? 0;
-	const gap = Math.max(0, pointsAt(typed) - points);
-	return { points, rank, typed, gap, missions: MISSIONS, verdict: !typed ? 'unknown' : rank > typed ? 'more' : !gap ? 'fits' : gap <= MISSIONS ? 'missions' : 'missing' };
+	return { points, rank: rankFor(points), most: rankFor(points + MISSIONS), missions: MISSIONS };
 }
 
-/** The lowest rank somebody must have. An item cannot be levelled below its own rank, and what they typed counts, unless it is out of date. */
+/** The lowest rank somebody must have. An item cannot be levelled below its own rank. */
 export const rankAtLeast = (craftables: Craftable[], progress: ProgressMap, ranks: Counts = {}): number =>
-	Math.max(ranks[MASTERY] ?? 0, rankFor(pointsOf(craftables, progress, ranks)), ...craftables.filter((c) => progress[c.ref]?.mastered).map((c) => c.mr));
+	Math.max(rankFor(pointsOf(craftables, progress, ranks)), ...craftables.filter((c) => progress[c.ref]?.mastered).map((c) => c.mr));
 
 /** "Pride Handle", and "Wrath Blade" for the one Pride takes from Wrath. */
 export const pieceName = (item: string, p: { name: string; other?: boolean }) => p.other ? p.name : `${item} ${p.name}`;

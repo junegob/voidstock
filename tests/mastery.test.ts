@@ -52,7 +52,6 @@ it('knows the lowest possible rank', () => {
 	expect(rankAtLeast(ten, {})).toBe(0);
 	expect(rankAtLeast(ten, Object.fromEntries(ten.map((t) => [t.ref, { mastered: true }])))).toBe(3); // 30,000 points; rank 3 takes 22,500, rank 4 40,000
 	expect(rankAtLeast(ten, {}, { Piloting: 10, Combat: 5 })).toBe(3); // 22,500 points
-	expect(rankAtLeast(ten, {}, { 'Mastery Rank': 17 })).toBe(17);
 	const forty = [thing('/k', { points: 7500, forty: true })];
 	expect([rankAtLeast(forty, { '/k': { mastered: true } }), rankAtLeast(forty, { '/k': { mastered: true, maxed: true } })]).toEqual([1, 2]);
 	expect(rankAtLeast([thing('/a', { mr: 8 })], { '/a': { mastered: true } })).toBe(8);
@@ -145,13 +144,12 @@ describe('regular gear', () => {
 		expect(names(easyMastery(data, {}, {}, {}, {})).level).toEqual([]);
 		expect(names(easyMastery(data, {}, {}, {}, { '/Khora': { crafted: true } })).level).toEqual(['Khora', 'Venari']);
 	});
-	it('says whether the marks fit the rank somebody typed', () => {
+	it('calculates the rank, and how high it can be with missions', () => {
 		expect([0, 2499, 2500, 2_249_999, 2_250_000, 2_397_500, 3_135_000].map(rankFor)).toEqual([0, 0, 1, 29, 30, 31, 36]);
 		expect([rankName(30), rankName(32)]).toEqual(['Mastery Rank 30', 'Legendary 2']);
 		const items = Array.from({ length: 30 }, (_, i) => ({ ref: `/${i}`, points: 3000 }));
 		const all = Object.fromEntries(items.map((i) => [i.ref, { mastered: true }])); // 90,000 points, which is rank 6
-		const at = (rank: number) => { const e = estimate(items, all, { 'Mastery Rank': rank }); return [e.verdict, e.gap]; };
-		expect([at(0), at(5), at(6), at(7), at(8)]).toEqual([['unknown', 0], ['more', 0], ['fits', 0], ['missions', 32_500], ['missing', 70_000]]);
+		expect(estimate(items, all, {})).toEqual({ points: 90_000, rank: 6, most: 7, missions: 54_000 });
 	});
 	it('uses the parts somebody has', () => {
 		const pieces = [{ id: 'bp', name: 'Blueprint', n: 1 }, { id: 'ch', name: 'Chassis', n: 1 }];

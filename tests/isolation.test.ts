@@ -13,7 +13,7 @@ const everything = async (a: string) => { const { exported_at, ...rest } = await
 
 beforeEach(async () => {
 	[june, other] = [await t.account(), await t.account()];
-	await store.saveChanges(june, { parts: { blade: 9, bp: 4 }, relics: { 'Axi A1': 2 }, resources: { '/cell': 7 }, gear: { '/rhino-bp': 2 }, ranks: { 'Mastery Rank': 12, Piloting: 7 }, progress: { '/fang': { crafted: true, mastered: true, goal: true, helminth: true, maxed: true } } }, game);
+	await store.saveChanges(june, { parts: { blade: 9, bp: 4 }, relics: { 'Axi A1': 2 }, resources: { '/cell': 7 }, gear: { '/rhino-bp': 2 }, ranks: { Gunnery: 6, Piloting: 7 }, progress: { '/fang': { crafted: true, mastered: true, goal: true, helminth: true, maxed: true } } }, game);
 	const sold = await store.markForSale(june, { item: 'blade', quantity: 1, price: 10 }, game);
 	ids = {
 		trade: await store.markSold(june, sold, 1, '2026-12-01', game),
@@ -100,10 +100,10 @@ it('pages from before the Helminth leave it alone', async () => {
 
 it('keeps ranks within what the game has, and rank 40 only for what is mastered', async () => {
 	await store.saveChanges(june, { ranks: { Piloting: 10, Combat: 3 } }, game);
-	expect(await store.getRanks(june)).toEqual({ 'Mastery Rank': 12, Piloting: 10, Combat: 3 });
+	expect(await store.getRanks(june)).toEqual({ Gunnery: 6, Piloting: 10, Combat: 3 });
 	await store.saveChanges(june, { ranks: { Combat: 0 } }, game);
-	expect(await store.getRanks(june)).toEqual({ 'Mastery Rank': 12, Piloting: 10 });
-	for (const [name, rank] of [['Piloting', 11], ['Mastery Rank', 41], ['Fishing', 1]] as const) await expect(store.saveChanges(june, { ranks: { [name]: rank } }, game)).rejects.toThrow();
+	expect(await store.getRanks(june)).toEqual({ Gunnery: 6, Piloting: 10 });
+	for (const [name, rank] of [['Piloting', 11], ['Mastery Rank', 1], ['Fishing', 1]] as const) await expect(store.saveChanges(june, { ranks: { [name]: rank } }, game)).rejects.toThrow();
 	const fang = async (p: object) => { await store.saveChanges(june, { progress: { '/fang': { crafted: true, mastered: true, goal: false, ...p } } }, game); return (await store.getProgress(june))['/fang'].maxed; };
 	expect([await fang({}), await fang({ mastered: false }), await fang({}), await fang({ maxed: true })]).toEqual([true, false, false, true]); // the first is an old page
 });
@@ -135,7 +135,7 @@ describe('another account', () => {
 		expect(await everything(june)).toBe(before);
 	});
 	it('writes only to its own rows', async () => {
-		await store.saveChanges(other, { parts: { blade: 1, bp: 0 }, relics: { 'Axi A1': 0 }, resources: { '/cell': 0 }, ranks: { 'Mastery Rank': 3, Piloting: 0 }, progress: { '/fang': { crafted: false, mastered: false, goal: false } } }, game);
+		await store.saveChanges(other, { parts: { blade: 1, bp: 0 }, relics: { 'Axi A1': 0 }, resources: { '/cell': 0 }, ranks: { Gunnery: 3, Piloting: 0 }, progress: { '/fang': { crafted: false, mastered: false, goal: false } } }, game);
 		await store.saveSettings(other, 1, null);
 		expect(await everything(june)).toBe(before);
 	});

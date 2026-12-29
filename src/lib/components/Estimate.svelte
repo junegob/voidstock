@@ -1,5 +1,5 @@
 <script lang="ts">
-	// What the marks add up to, next to the rank somebody typed, to show whether something was forgotten.
+	// The Mastery Rank, calculated from the marks. Missions can add a little.
 	import { listUrl } from '#lib/lists.ts';
 	import { estimate, pointsAt, rankName } from '#lib/mastery.ts';
 	import type { Counts, ProgressMap } from '#lib/stock.ts';
@@ -8,23 +8,18 @@
 	const e = $derived(estimate(items, progress, ranks));
 	const next = $derived(pointsAt(e.rank + 1));
 	const part = $derived(Math.round(((e.points - pointsAt(e.rank)) / (next - pointsAt(e.rank))) * 1000) / 10);
+	const name = $derived(rankName(e.rank) + (e.most > e.rank ? ` to ${e.most > 30 ? rankName(e.most) : e.most}` : ''));
 	const amount = (n: number) => n.toLocaleString('en');
 </script>
 
 {#if short}
-	<p class="line-only small"><strong>Estimated: {rankName(e.rank)}</strong>{e.verdict === 'missing' ? `, but you entered ${rankName(e.typed)}. Something is probably not marked yet.` : e.verdict === 'more' ? `, but you entered ${rankName(e.typed)}.` : '.'} <a href={listUrl('ranks')}>{e.verdict === 'unknown' ? 'Enter your rank' : 'Details'}</a></p>
+	<p class="line-only small"><strong>Estimated: {name}</strong>. <a href={listUrl('ranks')}>Details</a></p>
 {:else}
 <div class="card estimate">
-	<p><strong>Estimated: {rankName(e.rank)}</strong> <span class="small">{amount(e.points)} points from what you marked</span></p>
+	<p><strong>Estimated: {name}</strong> <span class="small">{amount(e.points)} points from what you marked</span></p>
 	<div class="bar"><i style="width: {part}%"></i></div>
 	<p class="small next">{amount(next - e.points)} points to {rankName(e.rank + 1)}</p>
-	<p class="small">
-		{#if e.verdict === 'unknown'}<a href={listUrl('ranks')}>Enter your rank</a> to see if something is missing.
-		{:else if e.verdict === 'fits'}That fits your rank. Nothing seems to be missing.
-		{:else if e.verdict === 'missions'}You entered {rankName(e.typed)}. The {amount(e.gap)} points in between can come from missions, which are not counted here.
-		{:else if e.verdict === 'missing'}You entered {rankName(e.typed)}. At least {amount(e.gap)} points are missing, and missions give {amount(e.missions)} at most. Some items or intrinsics are probably not marked yet.
-		{:else}You entered {rankName(e.typed)}. Your marks give more, so your rank is out of date, a rank-up test is open, or something is marked by mistake.{/if}
-	</p>
+	<p class="small">Missions and junctions are not counted. All of them give up to {amount(e.missions)} more.</p>
 </div>
 {/if}
 

@@ -1,6 +1,6 @@
 // Everything that belongs to one account. Every function takes the account first, and every
 // statement here names it, so nobody can reach another account's rows, even with a known id.
-import { CREDITS, highestRank, pieceName, RANKS } from '#lib/mastery.ts';
+import { CREDITS, HIGHEST_RANK, pieceName, RANKS } from '#lib/mastery.ts';
 import { availableCopies, contents, copiesOnSale, protectedCopies, type Counts, type ProgressMap } from '#lib/stock.ts';
 import type { EnteredStat } from '#lib/riven.ts';
 import type { GameData } from '#lib/types.ts';
@@ -84,7 +84,7 @@ async function changing<T>(account: string, work: (q: Query) => Promise<T>): Pro
 }
 
 export interface Changes { parts?: Record<string, number>; relics?: Record<string, number>; resources?: Record<string, number>; gear?: Record<string, number>; ranks?: Record<string, number>; progress?: Record<string, { crafted: boolean; mastered: boolean; goal: boolean; helminth?: boolean; maxed?: boolean }> }
-const TABLES = { parts: ['item_id', 99_999], relics: ['name', 99_999], resources: ['ref', 9_999_999_999], gear: ['ref', 99_999], ranks: ['name', 40] } as const;
+const TABLES = { parts: ['item_id', 99_999], relics: ['name', 99_999], resources: ['ref', 9_999_999_999], gear: ['ref', 99_999], ranks: ['name', HIGHEST_RANK] } as const;
 /** Sets quantities, as the checklists send them. Sending the same twice changes nothing. */
 export async function saveChanges(account: string, changes: Changes, game: GameData) {
 	const allowed = {
@@ -105,7 +105,7 @@ export async function saveChanges(account: string, changes: Changes, game: GameD
 			const ok = allowed[kind]();
 			for (const [key, n] of entries) {
 				if (!ok.has(key)) throw new Refused('Unknown item. Reload the page.');
-				whole(n, 0, kind === 'ranks' ? highestRank(key) : max, kind === 'ranks' ? 'The rank' : 'The quantity');
+				whole(n, 0, max, kind === 'ranks' ? 'The rank' : 'The quantity');
 			}
 			const gone = entries.filter(([, n]) => n === 0).map(([k]) => k);
 			const kept = entries.filter(([, n]) => n > 0);

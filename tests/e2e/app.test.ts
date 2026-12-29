@@ -149,20 +149,17 @@ test('blueprints and parts of what is not a prime are counted and used', async (
 	await expect(page.getByRole('button', { name: 'Fang Blueprint: 1. Add one' })).toBeVisible();
 });
 
-test('ranks are typed, and count after a reload', async ({ page }, info) => {
+test('intrinsics are typed, and count after a reload', async ({ page }, info) => {
 	await logIn(page, me(info));
 	await show(page, 'Rank and intrinsics');
-	await count(page, 'Mastery Rank').fill('31');
-	await count(page, 'Mastery Rank').press('Enter');
-	await expect(tap(page, 'Mastery Rank')).toContainText('Legendary 1');
-	await expect(page.getByText('Some items or intrinsics are probably not marked yet')).toBeVisible();
+	await expect(count(page, 'Mastery Rank')).toHaveCount(0); // calculated
 	await count(page, 'Piloting intrinsic').fill('99');
 	await count(page, 'Piloting intrinsic').press('Enter');
 	await expect(count(page, 'Piloting intrinsic')).toHaveValue('10');
+	await expect(page.getByText('15,000 points from what you marked')).toBeVisible();
 	await noSideScroll(page);
 	await saved(page);
 	await page.reload(); // each list has its own address
-	await expect(count(page, 'Mastery Rank')).toHaveValue('31');
 	await expect(count(page, 'Piloting intrinsic')).toHaveValue('10');
 	await show(page, 'Mastered');
 	await tab(page, 'Other');
@@ -175,7 +172,7 @@ test('ranks are typed, and count after a reload', async ({ page }, info) => {
 	await tab(page, 'Primary');
 	await expect(page.getByRole('button', { name: 'Rank 40: Kuva Bramma' })).toHaveAttribute('aria-pressed', 'true');
 	await page.goBack();
-	await expect(count(page, 'Mastery Rank')).toHaveValue('31');
+	await expect(count(page, 'Piloting intrinsic')).toHaveValue('10');
 	expect((await page.goto(`${BASE}/import/nonsense`))!.status()).toBe(404);
 });
 
