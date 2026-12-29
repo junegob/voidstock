@@ -1,6 +1,6 @@
 // Which mastery points are easiest to get with what somebody already has. Pure, like stock.ts.
 import { completion, isCrafted, type Counts, type ProgressMap } from './stock.ts';
-import type { Craftable, GameData, Source } from './types.ts';
+import type { Craftable, GameData, Piece, Source } from './types.ts';
 
 /** The sections of the checklist, in the order of the codex. */
 export const SECTIONS = ['Warframes', 'Archwings and Necramechs', 'Primary', 'Secondary', 'Kitguns', 'Melee', 'Zaws', 'Sentinels', 'Kubrows', 'Kavats', 'MOAs and Hounds', 'Predasites and Vulpaphylas', 'Companion weapons', 'Archguns', 'Archmelee', 'K-Drives', 'Amps'];
@@ -34,9 +34,11 @@ export function rankAtLeast(craftables: Craftable[], progress: ProgressMap): num
 	return Math.max(Math.min(30, Math.floor(Math.sqrt(points / 2500))), ...done.map((c) => c.mr));
 }
 
+/** "Pride Handle", and "Wrath Blade" for the one Pride takes from Wrath. */
+export const pieceName = (item: string, p: { name: string; other?: boolean }) => p.other ? p.name : `${item} ${p.name}`;
 /** Where one blueprint or part comes from. */
-export function placeOf(c: Craftable, piece: string): string | null {
-	const f = c.from?.find((s) => s.what.split(', ').includes(piece));
+export function placeOf(c: Craftable, piece: Piece): string | null {
+	const f = piece.from ?? c.from?.find((s) => s.what.split(', ').includes(piece.name));
 	return f ? f.where + (f.chance && f.chance < 100 ? `, ${f.chance < 1 ? 'under 1' : Math.round(f.chance)}%` : '') : null;
 }
 
@@ -60,7 +62,7 @@ export function easyMastery(game: GameData, free: Counts, relics: Counts, resour
 		const needs = c.needs.filter((n) => (resources[n.ref] ?? 0) < n.n);
 		const suggestion: Suggestion = {
 			ref: c.ref, name: c.name, points: c.points ?? 0, slug: prime?.slug ?? null, image: prime?.image ?? null, have: done?.have ?? 0, need: done?.need ?? 0,
-			missing: mine ? mine.missing.map((p) => ({ id: p.id, name: p.name, n: p.n, mine: [], farm: null, where: placeOf(c, p.name) })) : (wanted?.missing ?? []).map((p) => {
+			missing: mine ? mine.missing.map((p) => ({ id: p.id, name: p.name, n: p.n, mine: [], farm: null, where: placeOf(c, p) })) : (wanted?.missing ?? []).map((p) => {
 				const from = sources.get(p.id) ?? [];
 				const farm = from.filter((s) => !s.relic.vaulted && s.relic.places.length).sort((a, b) => b.chance - a.chance)[0]?.relic;
 				return {

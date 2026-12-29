@@ -1,6 +1,6 @@
 // Everything that belongs to one account. Every function takes the account first, and every
 // statement here names it, so nobody can reach another account's rows, even with a known id.
-import { CREDITS } from '#lib/mastery.ts';
+import { CREDITS, pieceName } from '#lib/mastery.ts';
 import { availableCopies, contents, copiesOnSale, protectedCopies, type Counts, type ProgressMap } from '#lib/stock.ts';
 import type { EnteredStat } from '#lib/riven.ts';
 import type { GameData } from '#lib/types.ts';
@@ -194,7 +194,7 @@ export async function craft(account: string, ref: string, { take, preview }: { t
 			const onSale = copiesOnSale(await getSales(account, q), game.primes);
 			for (const p of prime?.parts ?? []) note('parts', p.id, p.name, owned[p.id] ?? 0, Math.min(p.n, (owned[p.id] ?? 0) - (onSale[p.id] ?? 0)));
 			const gear = await getGear(account, q);
-			for (const p of recipe?.pieces ?? []) note('gear', p.id, `${recipe!.name} ${p.name}`, gear[p.id] ?? 0, Math.min(p.n, gear[p.id] ?? 0));
+			for (const p of recipe?.pieces ?? []) note('gear', p.id, pieceName(recipe!.name, p), gear[p.id] ?? 0, Math.min(p.n, gear[p.id] ?? 0));
 			const rows = await q<{ k: string; v: number }>('SELECT ref AS k, quantity::float8 AS v FROM resources WHERE account_id = $1', [account]);
 			const resources = toMap(rows);
 			for (const n of [...(recipe?.needs ?? []), { ref: CREDITS, name: 'Credits', n: recipe?.credits ?? 0 }]) note('resources', n.ref, n.name, resources[n.ref] ?? 0, Math.min(n.n, resources[n.ref] ?? 0));

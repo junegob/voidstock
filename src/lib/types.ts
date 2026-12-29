@@ -4,7 +4,7 @@ export interface Prime { id: string; slug: string; ref: string; name: string; im
 export interface Relic { name: string; vaulted: boolean; rewards: { id: string; chance: number }[]; places: { where: string; chance: number }[] }
 export interface Need { ref: string; name: string; n: number }
 /** A blueprint or part of something that is not a prime. `id` is the game's own name for it. */
-export interface Piece { id: string; name: string; n: number }
+export interface Piece { id: string; name: string; n: number; /** A part of another item, whose name is in `name` already. */ other?: boolean; /** Its place, only if `other`. */ from?: Source }
 export interface Source { what: string; where: string; chance?: number }
 export interface Craftable { ref: string; name: string; kind: string; mr: number; credits: number; hours: number; needs: Need[];
 	/** Mastery points for reaching rank 30. */ points?: number;

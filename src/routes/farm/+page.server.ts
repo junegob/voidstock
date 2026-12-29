@@ -1,4 +1,4 @@
-import { bySection, easyMastery, placeOf, resourceList } from '#lib/mastery.ts';
+import { bySection, easyMastery, pieceName, placeOf, resourceList } from '#lib/mastery.ts';
 import { completion, copiesOnSale } from '#lib/stock.ts';
 import { getGame } from '#lib/server/catalog.ts';
 import { needAccount } from '#lib/server/guard.ts';
@@ -24,7 +24,7 @@ export const load = (async ({ locals, url }) => {
 	const missing = [...wanted.values()].map((w) => ({ ...w, have: owned[w.id] ?? 0 })).filter((w) => w.have < w.n);
 	const missingGear = new Map<string, { id: string; name: string; where: string | null; have: number; n: number }>();
 	for (const g of goals) if (!progress[g.ref]?.crafted && !progress[g.ref]?.mastered) for (const p of g.pieces ?? []) {
-		missingGear.set(p.id, { id: p.id, name: `${g.name} ${p.name}`, where: placeOf(g, p.name), have: gear[p.id] ?? 0, n: (missingGear.get(p.id)?.n ?? 0) + p.n });
+		missingGear.set(p.id, { id: p.id, name: pieceName(g.name, p), where: placeOf(g, p), have: gear[p.id] ?? 0, n: (missingGear.get(p.id)?.n ?? 0) + p.n });
 	}
 	const missingIds = new Set(missing.map((m) => m.id));
 	const needs = new Map<string, { ref: string; name: string; n: number }>();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bySection, easyMastery, gist, inMyRelics, rankAtLeast, resourceList } from '../src/lib/mastery.ts';
+import { bySection, easyMastery, gist, inMyRelics, pieceName, placeOf, rankAtLeast, resourceList } from '../src/lib/mastery.ts';
 import { compileCraftables, compileOrigins, compileRelics, placeIn } from '../src/lib/server/compile.ts';
 import type { Craftable, GameData } from '../src/lib/types.ts';
 
@@ -109,14 +109,17 @@ describe('regular gear', () => {
 	it('knows the blueprint and parts, under the names players know', () => {
 		const item = (name: string) => ({ uniqueName: '/' + name, name, category: 'Melee', masterable: true });
 		const made = (resultType: string, ...refs: string[]) => ({ blueprint: resultType + 'Blueprint', resultType, ingredients: refs.map((r) => ({ ItemType: r[0] === '/' ? r : '/Lotus/Types/Recipes/Weapons/WeaponParts/' + r, ItemCount: 1 })) });
-		const { drops } = compileOrigins([{ place: 'Earth/Plains (<b>Ghoul</b>)', item: 'Ghoulsaw Grip', chance: 5 }, { place: 'x', item: 'Ghoulsaw Blade', chance: 5 }], {}, {});
-		const found = compileCraftables([item('Ghoulsaw'), item('Pride'), item('Chroma'), item('Bo'), item('Fang Prime')], [
-			made('/Ghoulsaw', 'GrnGhoulSawBlade', 'GrnGhoulSawHandle'), made('/Pride', 'SiriusScytheBlade', 'OrionScytheBlade'), made('/Chroma', 'ChromaHelmetComponent', 'VOLTHelmetComponent'),
+		const { drops } = compileOrigins([{ place: 'Earth/Plains (<b>Ghoul</b>)', item: 'Ghoulsaw Grip', chance: 5 }, { place: 'x', item: 'Ghoulsaw Blade', chance: 5 }, { place: 'Uranus/Angel (Skirmish)', item: 'Wrath Blade Blueprint', chance: 14 }], {}, {});
+		const found = compileCraftables([item('Ghoulsaw'), item('Pride'), item('Wrath'), item('Volt'), item('Chroma'), item('Bo'), item('Fang Prime')], [
+			made('/Ghoulsaw', 'GrnGhoulSawBlade', 'GrnGhoulSawHandle'), { ...made('/Pride', 'SiriusScytheBlade', 'OrionScytheBlade'), blueprint: '/SiriusScytheBlueprint' }, { ...made('/Wrath', 'OrionScytheBlade', 'SiriusScytheBlade'), blueprint: '/OrionScytheBlueprint' }, made('/Volt', 'VOLTHelmetComponent'), made('/Chroma', 'ChromaHelmetComponent', 'VOLTHelmetComponent'),
 			made('/Bo', '/Lotus/Types/Items/MiscItems/Morphic'), made('/Fang Prime', 'FangPrimeBlade')
 		], new Map(), new Set(), { ...compileOrigins([], {}, {}), drops });
 		expect(Object.fromEntries(found.map((c) => [c.name, c.pieces?.map((p) => p.name).join(', ')]))).toEqual({
-			Bo: 'Blueprint', Chroma: 'Blueprint, Chroma Neuroptics, Volt Neuroptics', 'Fang Prime': undefined, Ghoulsaw: 'Blueprint, Blade, Grip', Pride: 'Blueprint, Sirius Blade, Orion Blade'
+			Bo: 'Blueprint', Chroma: 'Blueprint, Neuroptics, Volt Neuroptics', 'Fang Prime': undefined, Ghoulsaw: 'Blueprint, Blade, Grip', Pride: 'Blueprint, Blade, Wrath Blade', Volt: 'Blueprint, Neuroptics', Wrath: 'Blueprint, Blade, Pride Blade'
 		});
+		const pride = found.find((c) => c.name === 'Pride')!;
+		expect(pride.pieces!.map((p) => pieceName('Pride', p))).toEqual(['Pride Blueprint', 'Pride Blade', 'Wrath Blade']);
+		expect(placeOf(pride, pride.pieces![2])).toBe('Angel, Uranus (Skirmish), 14%');
 		expect(found.find((c) => c.name === 'Ghoulsaw')!.needs).toEqual([]);
 	});
 	it('uses the parts somebody has', () => {

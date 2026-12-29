@@ -107,24 +107,23 @@ const PART = / (Blueprint|Chassis|Neuroptics|Systems|Barrels?|Receivers?|Stock|B
 /** Parts have no names in the data, but the game's own name ends with what it is: ".../RhinoHelmetComponent". */
 const ENDING = /(?:(Upper|Lower)(Limb)|(Left|Right)(Gauntlet)|(WeaponPod|Helmet|[A-Z][a-z]+))(?:Component|Item)?$/;
 const isPiece = (ref: string) => ref.startsWith('/Lotus/Types/Recipes/') || /\/Mechs\/\w+(Chassis|Engine|Systems|WeaponPod|Barrel|Receiver|Stock)Item$/.test(ref);
+/** ".../SiriusScytheBlade" and ".../SiriusScytheBlueprint" both give "siriusscythe": the game's own name of the item they belong to. */
+const stem = (ref: string) => ref.split('/').pop()!.replace(ENDING, '').toLowerCase();
 /** What somebody collects before crafting it: the blueprint and the parts, each built or as a blueprint. */
-export function piecesOf(name: string, recipe: Recipe, names: Map<string, string>, inTables: string[]): Piece[] {
-	const list = recipe.ingredients.filter((i) => isPiece(i.ItemType)).map((i) => {
+export function piecesOf(name: string, recipe: Recipe, names: Map<string, string>, inTables: string[], owners = new Map<string, string>()): Piece[] {
+	const list: Piece[] = recipe.ingredients.filter((i) => isPiece(i.ItemType)).map((i) => {
 		const known = names.get(i.ItemType);
 		const last = i.ItemType.split('/').pop()!;
 		const found = ENDING.exec(last)?.slice(1).filter(Boolean).join(' ').replace('WeaponPod', 'Weapon Pod').replace('Helmet', 'Neuroptics');
+		// Pride takes the blade of Wrath as well, and Chroma the neuroptics of Volt.
+		const owner = owners.get(stem(i.ItemType));
+		if (!known && found && owner && owner !== name) return { id: i.ItemType, name: `${owner} ${found}`, n: i.ItemCount, other: true };
 		return { id: i.ItemType, name: known ? (known.startsWith(name + ' ') ? known.slice(name.length + 1) : known) : (found ?? readable(i.ItemType)), n: i.ItemCount };
 	});
-	// Two blades of two different weapons: "SiriusScytheBlade" and "OrionScytheBlade".
-	const doubles = list.filter((p) => list.some((o) => o !== p && o.name === p.name));
-	for (const p of doubles) {
-		const owner = readable(p.id.replace(ENDING, '')).split(' ')[0];
-		p.name = `${owner[0]}${owner.slice(1).toLowerCase()} ${p.name}`;
-	}
 	// Players know a few under another name, which the drop tables have: Ghoulsaw's "Handle" is its Grip.
-	const wrong = list.filter((p) => !inTables.includes(p.name));
+	const wrong = list.filter((p) => !p.other && !inTables.includes(p.name));
 	const missing = inTables.filter((n) => n !== 'Blueprint' && !list.some((p) => p.name === n));
-	if (!doubles.length && wrong.length === 1 && missing.length === 1) wrong[0].name = missing[0];
+	if (wrong.length === 1 && missing.length === 1) wrong[0].name = missing[0];
 	return [...(recipe.blueprint ? [{ id: recipe.blueprint, name: 'Blueprint', n: 1 }] : []), ...list];
 }
 function sourcesOf(item: WfcdItem, recipe: Recipe | undefined, origins: Origins, clan: Set<string>, parts: Map<string, [string, { where: string; chance: number }][]>): Source[] {
@@ -164,6 +163,7 @@ export function compileCraftables(items: WfcdItem[], recipes: Recipe[], names: M
 		if (known.has(owner)) parts.set(owner, [...(parts.get(owner) ?? []), [part || 'Blueprint', drop]]);
 	}
 	const byResult = new Map(recipes.map((r) => [r.resultType, r]));
+	const owners = new Map(items.flatMap((i) => { const blueprint = byResult.get(i.uniqueName)?.blueprint; return i.name && blueprint ? [[stem(blueprint), i.name] as const] : []; }));
 	const result = new Map<string, Craftable>();
 	for (const item of items) {
 		if (!item.name || (!item.masterable && !primeRefs.has(item.uniqueName))) continue;
@@ -185,7 +185,7 @@ export function compileCraftables(items: WfcdItem[], recipes: Recipe[], names: M
 		};
 		add(item.uniqueName, 1, 0);
 		const recipe = byResult.get(item.uniqueName);
-		const pieces = recipe && !primeRefs.has(item.uniqueName) && !/ Prime$/.test(item.name) ? piecesOf(item.name, recipe, names, (parts.get(item.name) ?? []).map(([part]) => part)) : [];
+		const pieces = recipe && !primeRefs.has(item.uniqueName) && !/ Prime$/.test(item.name) ? piecesOf(item.name, recipe, names, (parts.get(item.name) ?? []).map(([part]) => part), owners) : [];
 		for (const p of pieces) needs.delete(p.id);
 		const list: Need[] = [...needs].flatMap(([ref, n]) =>
 			// The parts of a prime are listed with its set already.
@@ -201,6 +201,13 @@ export function compileCraftables(items: WfcdItem[], recipes: Recipe[], names: M
 			// The main blueprint of a warframe costs credits too, but its parts come from bosses.
 			...(item.bpCost && item.category !== 'Warframes' && list.length && pieces.length < 2 && !primeRefs.has(item.uniqueName) && list.every((n) => COMMON.has(n.ref)) && { blueprint: item.bpCost })
 		});
+	}
+	for (const c of result.values()) for (const p of c.pieces ?? []) {
+		if (!p.other) continue;
+		const owner = [...result.values()].find((o) => o.pieces?.some((x) => x.id === p.id && !x.other));
+		const part = owner?.pieces?.find((x) => x.id === p.id)?.name ?? '';
+		const from = owner?.from?.find((s) => s.what.split(', ').includes(part));
+		if (from) p.from = from;
 	}
 	return [...result.values()].sort((a, b) => a.name.localeCompare(b.name));
 }

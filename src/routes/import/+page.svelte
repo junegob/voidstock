@@ -7,9 +7,9 @@
 	import IconButton from '#lib/components/IconButton.svelte';
 	import NoData from '#lib/components/NoData.svelte';
 	import Picture from '#lib/components/Picture.svelte';
-	import { bySection } from '#lib/mastery.ts';
+	import { bySection, pieceName } from '#lib/mastery.ts';
 	import { completion, isCrafted, type Counts, type ProgressMap } from '#lib/stock.ts';
-	interface Buildable { ref: string; name: string; kind: string; parts: { id: string; name: string; n: number }[] }
+	interface Buildable { ref: string; name: string; kind: string; parts: { id: string; name: string; n: number; other?: boolean }[] }
 	let { data } = $props();
 
 	// The page works on its own copy, so that every tap shows at once.
@@ -102,7 +102,7 @@
 	const words = $derived(search.toLowerCase().split(/\s+/).filter(Boolean));
 	const fits = (name: string) => { const n = name.toLowerCase(); return words.every((w) => n.includes(w)); };
 	const shownPrimes = $derived(data.primes.filter((p) => setFits(p, 'parts') && (fits(p.name) || p.parts.some((x) => fits(x.name)))));
-	const shownGear = $derived(step === 'gear' ? data.blueprints.filter((p) => setFits(p, 'gear') && (fits(p.name) || p.parts.some((x) => fits(`${p.name} ${x.name}`)))) : []);
+	const shownGear = $derived(step === 'gear' ? data.blueprints.filter((p) => setFits(p, 'gear') && (fits(p.name) || p.parts.some((x) => fits(pieceName(p.name, x))))) : []);
 	const gearKinds = $derived([...new Set(shownGear.map((i) => i.kind))].sort(bySection));
 	const shownItems = $derived(step === 'mastery' ? data.items.filter((i) => (!type || i.kind === type) && itemFits(i.ref, 'mastered') && fits(i.name)) : []);
 	const kinds = $derived([...new Set(shownItems.map((i) => i.kind))].sort(bySection));
@@ -199,7 +199,7 @@
 			<IconButton type="button" class="quiet" icon="layers" label="Add a full set of {p.name}" onclick={() => fullSet(p, kind)} />
 			<button type="button" class={['icon', crafted ? 'on' : 'quiet']} aria-pressed={crafted} disabled={progress[p.ref]?.mastered} aria-label="Already crafted: {p.name}" title={progress[p.ref]?.mastered ? 'Mastered, so it was crafted' : 'Already crafted'} onclick={() => flag(p.ref, p.name, 'crafted')}><Icon name="hammer" /></button>
 		</div>
-		<div class="chips">{#each p.parts as x (x.id)}{@render chip(kind, x.id, kind === 'gear' ? `${p.name} ${x.name}` : x.name, 'short' in x ? String(x.short) : x.name, x.n)}{/each}</div>
+		<div class="chips">{#each p.parts as x (x.id)}{@render chip(kind, x.id, kind === 'gear' ? pieceName(p.name, x) : x.name, 'short' in x ? String(x.short) : x.name, x.n)}{/each}</div>
 	</li>
 {/snippet}
 
