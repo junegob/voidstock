@@ -1,9 +1,18 @@
-import { advise, availableCopies, beatenBy, copiesOnSale, protectedCopies } from '#lib/stock.ts';
-import type { Price } from '#lib/types.ts';
+import { advise, availableCopies, beatenBy, completion, copiesOnSale, isCrafted, protectedCopies, type Counts, type ProgressMap } from '#lib/stock.ts';
+import type { GameData, Price } from '#lib/types.ts';
 import { getGame, pricesOf } from './catalog.ts';
 import { getParts, getProgress, getSales, getSettings, nameIn } from './store.ts';
 
 export interface StockRow { id: string; slug: string; name: string; image: string | null; ducats: number; owned: number; onSale: number; kept: number; free: number; price: Price | null; advice: 'sell' | 'ducats' | 'unknown' }
+
+/** What somebody wants to craft, and how much of it is there. */
+export function goalsOf({ craftables, primes }: GameData, owned: Counts, gear: Counts, progress: ProgressMap) {
+	const byRef = new Map(primes.map((p) => [p.ref, p]));
+	return craftables.filter((c) => progress[c.ref]?.goal).map((g) => {
+		const p = byRef.get(g.ref);
+		return { ref: g.ref, name: g.name, mr: g.mr, hours: g.hours, slug: p?.slug ?? null, image: p?.image ?? null, parts: p ? completion(p, owned) : g.pieces ? completion({ parts: g.pieces }, gear) : null, done: isCrafted(progress[g.ref]) };
+	});
+}
 
 /** What someone has, what of it is free, and what to do with that. */
 export async function getStock(account: string) {

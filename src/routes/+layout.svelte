@@ -1,7 +1,7 @@
 <script lang="ts">
 	import '#lib/formal/formal.css';
 	import '../app.css';
-	import { onMount, untrack } from 'svelte';
+	import { onMount, untrack, type Snippet } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
@@ -24,12 +24,14 @@
 		narrow.addEventListener('change', read);
 		return () => narrow.removeEventListener('change', read);
 	});
-	// The lists of the checklist fold out in place. Going to one of them unfolds them too.
-	const inLists = $derived(page.route.id === '/import/[[list]]');
-	let unfolded = $state(untrack(() => inLists));
+	// Trades and the checklist fold out in place. Going to one of their pages unfolds them too.
+	const inside = $derived({ trades: page.route.id === '/sell' || page.route.id === '/trades', lists: page.route.id === '/import/[[list]]' });
+	const unfolded = $state(untrack(() => ({ ...inside })));
 	afterNavigate(({ from }) => {
 		open = false;
-		if (inLists && from?.route.id !== page.route.id) unfolded = true;
+		if (from?.route.id === page.route.id) return;
+		if (inside.trades) unfolded.trades = true;
+		if (inside.lists) unfolded.lists = true;
 	});
 	function toggle() {
 		if (phone) return void (open = !open);
@@ -46,6 +48,11 @@
 
 {#snippet item(href: string, icon: IconName, text: string, current: boolean)}
 	<a {href} title={small ? text : undefined} aria-current={current ? 'page' : undefined}><Icon name={icon} /><span class="text">{text}</span></a>
+{/snippet}
+
+{#snippet fold(id: keyof typeof unfolded, icon: IconName, text: string, items: Snippet)}
+	<button type="button" class={['fold', { within: inside[id] && !unfolded[id] }]} title={small ? text : undefined} aria-expanded={unfolded[id]} aria-controls="menu-{id}" onclick={() => (unfolded[id] = !unfolded[id])}><Icon name={icon} /><span class="text">{text}</span><span class={['turn', { unfolded: unfolded[id] }]}><Icon name="chevron" /></span></button>
+	<div class="sub" id="menu-{id}" role="group" aria-label={text} hidden={!unfolded[id]}>{@render items()}</div>
 {/snippet}
 
 <!-- At the end of the menu, as in most apps. On phones it is in the top bar, because the menu is closed there. -->
@@ -68,12 +75,12 @@
 				{#if data.signedIn}
 					{@render item(resolve('/open'), 'relic', 'Open a relic', page.route.id === '/open')}
 					{@render item(resolve('/parts'), 'layers', 'Prime sets', page.route.id === '/parts')}
-					{@render item(resolve('/sell'), 'tag', 'Sell', page.route.id === '/sell')}
-					{@render item(resolve('/trades'), 'swap', 'Trades', page.route.id === '/trades')}
+					{#snippet trades()}{@render item(resolve('/sell'), 'tag', 'Sell', page.route.id === '/sell')}{@render item(resolve('/trades'), 'clock', 'History', page.route.id === '/trades')}{/snippet}
+					{@render fold('trades', 'swap', 'Trades', trades)}
 					{@render item(resolve('/rivens'), 'wave', 'Rivens', page.route.id === '/rivens')}
 					{@render item(resolve('/farm'), 'target', 'Farming', page.route.id === '/farm')}
-					<button type="button" class={['fold', { within: inLists && !unfolded }]} title={small ? 'Checklist' : undefined} aria-expanded={unfolded} aria-controls="lists" onclick={() => (unfolded = !unfolded)}><Icon name="list" /><span class="text">Checklist</span><span class={['turn', { unfolded }]}><Icon name="chevron" /></span></button>
-					<div class="sub" id="lists" role="group" aria-label="Checklist" hidden={!unfolded}>{#each LISTS as l (l.id)}{@render item(listUrl(l.id), l.icon, l.name, inLists && (page.params.list ?? 'primes') === l.id)}{/each}</div>
+					{#snippet lists()}{#each LISTS as l (l.id)}{@render item(listUrl(l.id), l.icon, l.name, inside.lists && (page.params.list ?? 'primes') === l.id)}{/each}{/snippet}
+					{@render fold('lists', 'list', 'Checklist', lists)}
 				{/if}
 			</nav>
 			<div class="foot"><div class="on-desktop">{@render account()}</div><ThemeButton /></div>

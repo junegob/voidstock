@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { beforeNavigate, invalidateAll } from '$app/navigation';
+	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { ago, followPrices, Saver } from '#lib/client.svelte.ts';
 	import Craft from '#lib/components/Craft.svelte';
@@ -16,7 +17,7 @@
 	let { data } = $props();
 	const saver = new Saver();
 	const VIEWS = [['goals', 'Goals'], ['relics', 'Relics'], ['resources', 'Resources'], ['mastery', 'Mastery']] as const;
-	let view = $state<(typeof VIEWS)[number][0]>('goals');
+	let view = $state<(typeof VIEWS)[number][0]>(untrack(() => VIEWS.find(([id]) => id === page.url.searchParams.get('view'))?.[0] ?? 'goals'));
 	let search = $state('');
 	const have = $state<Record<string, number>>(untrack(() => ({ ...data.resources })));
 	const mine = $state<Record<string, number>>(untrack(() => Object.fromEntries(data.relics.map((r) => [r.name, r.owned]))));

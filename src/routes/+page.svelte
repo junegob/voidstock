@@ -84,16 +84,35 @@
 			</section>
 		{/if}
 		<section class="card">
-			<h2>Worth selling</h2>
+			<div class="between"><h2>Worth selling</h2><a class="small" href={resolve('/sell')}>Sell</a></div>
 			<ul class="rows">
 				{#each m.best as r (r.id)}
 					<li><a class="line" href="{resolve('/sell')}?item={r.id}"><Picture file={r.image} size={44} /><span class="grow"><strong>{r.name}</strong><span class="small">{r.free} free</span></span><span class="number"><strong>{r.price!.suggested} p</strong><span class="small">{ago(r.price!.at)}</span></span></a></li>
 				{:else}<li class="empty">{m.unknown ? `No price yet for ${m.unknown} spare ${m.unknown === 1 ? 'part' : 'parts'}.` : `Nothing worth ${m.threshold} p or more right now.`}</li>{/each}
 			</ul>
 		</section>
+		<section class="card">
+			<div class="between"><h2>Farming goals</h2><a class="small" href={resolve('/farm')}>{m.moreGoals ? `${m.moreGoals} more` : 'Farming'}</a></div>
+			<ul class="rows">
+				{#each m.goals as g (g.ref)}
+					<li><a class="line" href={g.slug ? `${resolve('/parts')}?set=${g.slug}` : resolve('/farm')}>{#if g.image}<Picture file={g.image} size={44} />{:else}<span class="emblem"><Icon name="target" /></span>{/if}<span class="grow"><strong>{g.name}</strong>
+						{#if g.parts}<span class="bar meter"><i style="width: {Math.round((g.parts.have / g.parts.need) * 100)}%"></i></span>{/if}</span><span class="small">{g.parts ? `${g.parts.have} of ${g.parts.need} parts` : 'Not crafted'}</span></a></li>
+				{:else}<li class="empty">Choose something you want to craft, and see what it still needs. <a href={resolve('/farm')}>Add a goal</a></li>{/each}
+			</ul>
+		</section>
+		{#if m.easy.length}
+			<section class="card">
+				<div class="between"><h2>Easy mastery</h2><a class="small" href="{resolve('/farm')}?view=mastery">All</a></div>
+				<ul class="rows">
+					{#each m.easy as e (e.ref)}
+						<li><a class="line" href="{resolve('/farm')}?view=mastery">{#if e.image}<Picture file={e.image} size={44} />{:else}<span class="emblem"><Icon name="star" /></span>{/if}<span class="grow"><strong>{e.name}</strong><span class="small">{e.text}</span></span><span class="number"><strong>+{e.points.toLocaleString('en')}</strong></span></a></li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
 		{#if m.ready.length}
 			<section class="card">
-				<h2>Ready to craft</h2>
+				<div class="between"><h2>Ready to craft</h2><a class="small" href={resolve('/parts')}>Prime sets</a></div>
 				<ul class="rows">{#each m.ready as p (p.slug)}<li><a class="line" href="{resolve('/parts')}?set={p.slug}"><Picture file={p.image} size={44} /><span class="grow"><strong>{p.name}</strong></span></a></li>{/each}</ul>
 			</section>
 		{/if}
@@ -103,6 +122,9 @@
 <style>
 	h1 { margin-bottom: 16px; }
 	h2 { margin-bottom: 8px; }
+	.between { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+	.bar.meter { display: block; height: 6px; max-width: 200px; margin-top: 6px; background: var(--raised); }
+	.bar.meter > i { background: var(--accent); }
 	.start { max-width: 980px; }
 	.start h1 { font-size: 30px; margin-bottom: 10px; }
 	.why { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 12px; }
@@ -120,7 +142,9 @@
 	.tiles li { display: flex; align-items: center; gap: 14px; }
 	.tiles p span { color: var(--muted); font-size: 14px; }
 	.tiles strong { display: block; font-size: 24px; font-weight: 650; }
-	.columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 16px; align-items: start; }
+	/* Cards of different heights, without holes between them. */
+	.columns { columns: 2 330px; column-gap: 16px; }
+	.columns > section { break-inside: avoid; margin-bottom: 16px; }
 	@media (max-width: 640px) {
 		.start h1 { font-size: 26px; }
 		.tiles { gap: 8px; }

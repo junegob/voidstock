@@ -131,6 +131,10 @@ function work(s: Suggestion): number {
 /** Whether relics somebody owns can drop everything that is missing. */
 export const inMyRelics = (s: Suggestion) => s.missing.length > 0 && s.missing.every((m) => m.mine.length);
 
+/** The easiest ones of all groups, for a short list: levelling before crafting, crafting before farming. Nothing somebody's rank is too low for. */
+export const easiest = (all: Suggestions, count: number, without: Set<string> = new Set()): { s: Suggestion; group: keyof Suggestions }[] =>
+	(['level', 'craft', 'finish', 'buy', 'frames', 'more'] as const).flatMap((group) => all[group].filter((s) => s.tooHigh === null && !without.has(s.ref)).map((s) => ({ s, group }))).slice(0, count);
+
 /** The one line that says whether something is worth a closer look. */
 export function gist(s: Suggestion, group: keyof Suggestions): string {
 	const many = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;

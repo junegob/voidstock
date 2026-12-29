@@ -1,6 +1,7 @@
 import { bySection, easyMastery, pieceName, placeOf, resourceList } from '#lib/mastery.ts';
-import { completion, copiesOnSale } from '#lib/stock.ts';
+import { copiesOnSale } from '#lib/stock.ts';
 import { getGame } from '#lib/server/catalog.ts';
+import { goalsOf } from '#lib/server/overview.ts';
 import { needAccount } from '#lib/server/guard.ts';
 import { getGear, getParts, getProgress, getRanks, getRelics, getResourceDates, getResources, getSales } from '#lib/server/store.ts';
 import type { PageServerLoad } from './$types';
@@ -45,7 +46,7 @@ export const load = (async ({ locals, url }) => {
 	return {
 		items: craftables.map(({ ref, name, kind }) => ({ ref, name, kind, prime: primeOnly.has(ref) })),
 		progress,
-		goals: goals.map((g) => { const p = byRef.get(g.ref); return { ref: g.ref, name: g.name, mr: g.mr, hours: g.hours, slug: p?.slug ?? null, parts: p ? completion(p, owned) : g.pieces ? completion({ parts: g.pieces }, gear) : null, done: !!(progress[g.ref]?.crafted || progress[g.ref]?.mastered) }; }),
+		goals: goalsOf(game, owned, gear, progress),
 		missing, missingGear: [...missingGear.values()].filter((p) => p.have < p.n),
 		relics: relics.map((r) => ({ name: r.name, vaulted: r.vaulted, places: r.places, owned: mine[r.name] ?? 0, gives: r.rewards.filter((x) => missingIds.has(x.id)).map((x) => ({ id: x.id, name: wanted.get(x.id)!.name, chance: x.chance })) })).filter((r) => r.gives.length)
 			.sort((a, b) => b.owned - a.owned || Number(a.vaulted) - Number(b.vaulted) || b.gives.length - a.gives.length),

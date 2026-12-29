@@ -61,9 +61,9 @@
 	let notes = $state('');
 </script>
 
-<svelte:head><title>Trades – Voidstock</title></svelte:head>
+<svelte:head><title>Trade history – Voidstock</title></svelte:head>
 
-<div class="head"><h1>Trades</h1><IconButton type="button" class={adding ? 'quiet' : 'primary'} icon={adding ? 'cross' : 'plus'} label={adding ? 'Close' : 'Log a trade'} onclick={() => (adding = !adding)} /></div>
+<div class="head"><h1>Trade history</h1><IconButton type="button" class={adding ? 'quiet' : 'primary'} icon={adding ? 'cross' : 'plus'} label={adding ? 'Close' : 'Log a trade'} onclick={() => (adding = !adding)} /></div>
 <div class="stack">
 	<div aria-live="polite">{#if problem}<p class="notice error">{problem}</p>{/if}</div>
 	{#if adding}

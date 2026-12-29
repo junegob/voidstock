@@ -1,15 +1,26 @@
-import { completion, isCrafted } from '#lib/stock.ts';
+import { completion, copiesOnSale, isCrafted } from '#lib/stock.ts';
 import { getGame } from '#lib/server/catalog.ts';
 import { providers } from '#lib/server/oauth.ts';
-import { getStock } from '#lib/server/overview.ts';
+import { easiest, easyMastery, gist } from '#lib/mastery.ts';
+import { getGear, getRanks, getRelics, getResources } from '#lib/server/store.ts';
+import { getStock, goalsOf } from '#lib/server/overview.ts';
 import type { PageServerLoad } from './$types';
+
+/** Each list of the overview is short. The pages behind them have the rest. */
+const FEW = 4;
 
 export const load = (async ({ locals: { account } }) => {
 	if (!account) return { logins: providers(), mine: null, art: getGame().primes.filter((p) => p.kind === 'Warframe' && p.image).slice(-4).map((p) => p.image!) };
-	const { rows, sales, owned, progress, settings } = await getStock(account);
+	const [{ rows, sales, owned, progress, settings }, gear, ranks, relics, resources] = await Promise.all([getStock(account), getGear(account), getRanks(account), getRelics(account), getResources(account)]);
 	const free = rows.filter((r) => r.free > 0);
 	const sell = free.filter((r) => r.advice === 'sell');
-	const { primes, craftables } = getGame();
+	const game = getGame();
+	const { primes, craftables } = game;
+	const onSale = copiesOnSale(sales, primes);
+	const unsold = Object.fromEntries(Object.entries(owned).map(([id, n]) => [id, Math.max(0, n - (onSale[id] ?? 0))]));
+	const ready = primes.filter((p) => completion(p, owned).sets > 0 && !isCrafted(progress[p.ref])).slice(0, FEW);
+	const goals = goalsOf(game, owned, gear, progress).filter((g) => !g.done);
+	const left = (g: (typeof goals)[number]) => (g.parts ? 1 - g.parts.have / g.parts.need : 1);
 	const best = sell.sort((a, b) => b.price!.suggested! - a.price!.suggested!);
 	const levelled = craftables.filter((c) => c.points);
 	return {
@@ -27,10 +38,13 @@ export const load = (async ({ locals: { account } }) => {
 			beaten: sales.filter((s) => s.better !== null),
 			open: sales.length,
 			complete: primes.filter((p) => completion(p, owned).sets > 0).length,
-			best: best.slice(0, 6),
+			best: best.slice(0, FEW),
+			goals: goals.sort((a, b) => left(a) - left(b)).slice(0, FEW), moreGoals: Math.max(0, goals.length - FEW),
+			easy: easiest(easyMastery(game, unsold, relics, resources, progress, gear, ranks), FEW, new Set(ready.map((p) => p.ref)))
+				.map(({ s, group }) => ({ ref: s.ref, name: s.name, image: s.image, points: s.points, text: group === 'level' ? 'Crafted, only needs levelling' : gist(s, group) })),
 			crafted: { n: primes.filter((p) => isCrafted(progress[p.ref])).length, of: primes.length },
 			mastered: { n: levelled.filter((c) => progress[c.ref]?.mastered).length, of: levelled.length },
-			ready: primes.filter((p) => { const c = progress[p.ref]; return completion(p, owned).sets > 0 && !c?.crafted && !c?.mastered; }).slice(0, 6).map((p) => ({ slug: p.slug, name: p.name, image: p.image }))
+			ready: ready.map((p) => ({ slug: p.slug, name: p.name, image: p.image }))
 		}
 	};
 }) satisfies PageServerLoad;

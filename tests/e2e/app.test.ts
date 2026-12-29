@@ -193,6 +193,10 @@ test('the menu unfolds the lists without leaving the page', async ({ page }, inf
 	await expect(menu.getByRole('link', { name: 'Relics', exact: true })).toHaveAttribute('aria-current', 'page');
 	await fold.click();
 	await expect(menu.getByRole('link', { name: 'Relics', exact: true })).toHaveCount(0);
+	await menu.getByRole('button', { name: 'Trades', exact: true }).click();
+	await expect(menu.getByRole('link', { name: 'Sell', exact: true })).toBeVisible();
+	await menu.getByRole('link', { name: 'History', exact: true }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Trade history');
 });
 
 test('the Helminth list has warframes only, without primes', async ({ page }, info) => {
@@ -364,6 +368,24 @@ test('suggests which of the owned relics to open, goals first', async ({ page },
 	const name = await next.getByRole('listitem').first().locator('strong').innerText();
 	await next.getByRole('button').first().click();
 	await expect(page.getByRole('heading', { name })).toContainText('2 left');
+});
+
+test('the overview has goals and easy mastery', async ({ page }, info) => {
+	await logIn(page, me(info));
+	await page.getByRole('button', { name: 'Already crafted: Rhino Prime' }).click();
+	await tap(page, 'Fang Prime Blade').click();
+	await saved(page);
+	await page.goto(`${BASE}/parts?set=fang_prime_set`);
+	await Promise.all([page.waitForResponse('**/api/save'), page.getByRole('button', { name: 'Goal', exact: true }).click()]);
+	await page.goto(`${BASE}/`);
+	const part = (name: string) => page.locator('section', { has: page.getByRole('heading', { name, exact: true }) });
+	await expect(part('Farming goals').getByRole('listitem')).toHaveText([/Fang Prime.*1 of 5 parts/s]);
+	const easy = part('Easy mastery').getByRole('listitem');
+	await expect(easy.first()).toContainText('Crafted, only needs levelling');
+	expect(await easy.count()).toBeLessThanOrEqual(4);
+	await noSideScroll(page);
+	await easy.first().getByRole('link').click();
+	await expect(page.getByRole('button', { name: 'Mastery', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('prime sets show what can be crafted and which relics have the rest', async ({ page }, info) => {
