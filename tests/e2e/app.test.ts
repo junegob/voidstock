@@ -230,7 +230,7 @@ test('filters show what is left, and nothing vanishes under the finger', async (
 	await expect(page.locator('[data-tap]')).toHaveText(['Volt']);
 	await show(page, 'Relics');
 	await tab(page, 'Axi');
-	await expect(page.locator('[data-tap]').first()).toHaveText(/^Axi/);
+	await expect(page.locator('[data-tap]').first()).toHaveAccessibleName(/^Axi/);
 	await noSideScroll(page);
 	await saved(page);
 	await page.goto(`${BASE}/farm`);
@@ -271,8 +271,23 @@ test('thirty relics are typed, not tapped', async ({ page }, info) => {
 	await saved(page);
 	await noSideScroll(page);
 	await page.reload();
-	await show(page, 'Relics');
 	await expect(field).toHaveValue('31');
+	// Only the owned ones are shown, and searching finds the rest
+	await expect(page.locator('[data-tap]')).toHaveCount(1);
+	await expect(async () => { // typing before the page's script has started does nothing
+		await page.getByLabel('Search', { exact: true }).fill('');
+		await page.getByLabel('Search', { exact: true }).fill('axi b1');
+		await expect(count(page, 'Axi B1 relic')).toBeVisible({ timeout: 300 });
+	}).toPass();
+	await count(page, 'Axi B1 relic').fill('4');
+	await count(page, 'Axi B1 relic').press('Enter');
+	await page.getByLabel('Search', { exact: true }).fill('');
+	await tab(page, 'Axi');
+	await expect(count(page, 'Axi B1 relic')).toHaveValue('4');
+	await noSideScroll(page);
+	await count(page, 'Axi B1 relic').fill('');
+	await count(page, 'Axi B1 relic').press('Enter');
+	await page.getByRole('group', { name: 'Era' }).getByRole('button').first().click();
 	await field.fill('');
 	await field.press('Enter');
 	await expect(page.getByRole('button', { name: /relic: 0\. Add one$/ }).first()).toBeVisible();

@@ -31,10 +31,10 @@
 		mastered: [['all', 'Everything'], ['open', 'To do'], ['crafted', 'Crafted'], ['done', 'Done']],
 		ranks: [['all', 'Everything']],
 		helminth: [['all', 'Everything'], ['open', 'To do'], ['done', 'Done']],
-		relics: [['all', 'Everything'], ['owned', 'Owned'], ['missing', 'Not owned'], ['current', 'Not vaulted']]
+		relics: [['owned', 'Owned'], ['all', 'Everything'], ['missing', 'Not owned'], ['current', 'Not vaulted']]
 	} as const;
 	// Every list keeps its own tab and filter.
-	const filters = $state<Record<ListId, string>>({ primes: 'all', blueprints: 'open', mastered: 'all', ranks: 'all', helminth: 'all', relics: 'all' });
+	const filters = $state<Record<ListId, string>>(untrack(() => ({ primes: 'all', blueprints: 'open', mastered: 'all', ranks: 'all', helminth: 'all', relics: Object.values(data.relics).some((n) => n > 0) ? 'owned' : 'all' })));
 	const filter = $derived(filters[step]);
 	const chosen = $state<Partial<Record<ListId, string>>>({});
 	let search = $state('');
@@ -120,8 +120,10 @@
 		const p = before.progress[ref];
 		return filter === 'all' || (filter === 'crafted' ? !!p?.crafted && !p.mastered : (filter === 'done') === !!p?.[which]);
 	}
-	const relicFits = (r: { name: string; vaulted: boolean }) => (tab === ALL || r.name.startsWith(tab + ' ')) && (filter === 'all' || (filter === 'current' ? !r.vaulted : (filter === 'owned') === !!before.relics[r.name]));
-	const nothing = $derived(search ? `Nothing matches “${search}”${filter === 'all' ? '' : ' with this filter'}.` : 'Nothing here. Try another filter.');
+	const relicFits = (r: { name: string; vaulted: boolean }) => (tab === ALL || r.name.startsWith(tab + ' ')) && (filter === 'all' || (filter === 'current' ? !r.vaulted : filter === 'missing' ? !before.relics[r.name]
+		// Searching among the owned ones finds the others too, because that is how a new one is added.
+		: words.length > 0 || !!before.relics[r.name] || !!relics[r.name]));
+	const nothing = $derived(search ? `Nothing matches “${search}”${filter === 'all' || filter === 'owned' ? '' : ' with this filter'}.` : 'Nothing here. Try another filter.');
 
 	const fits = (name: string) => { const n = name.toLowerCase(); return words.every((w) => n.includes(w)); };
 	const shownPrimes = $derived(data.primes.filter((p) => setFits(p, 'parts') && (fits(p.name) || p.parts.some((x) => fits(x.name)))));
@@ -132,6 +134,17 @@
 	const feedable = $derived(data.items.filter((i) => i.helminth));
 	const fed = $derived(feedable.filter((i) => progress[i.ref]?.helminth).length);
 	const shownRelics = $derived(step === 'relics' ? data.relicNames.filter((r) => relicFits(r) && fits(r.name)) : []);
+	/** One era is grouped by letter, several by era. The heading then replaces that part of the name. */
+	const relicGroups = $derived.by(() => {
+		const groups = new Map<string, { name: string; short: string }[]>();
+		for (const { name } of shownRelics) {
+			const [era, ...rest] = name.split(' ');
+			const short = rest.join(' ');
+			const group = tab === ALL ? era : (/^[A-Z](?=\d)/.exec(short)?.[0] ?? '');
+			groups.set(group, [...(groups.get(group) ?? []), { name, short }]);
+		}
+		return [...groups];
+	});
 	const total = $derived(Object.values(parts).reduce((a, b) => a + b, 0));
 
 	const targets = () => [...(grid?.querySelectorAll<HTMLElement>('[data-tap]') ?? [])];
@@ -286,8 +299,15 @@
 		<p class="hint">Tap every warframe you gave to the Helminth. {fed} of {feedable.length} done.</p>
 		<div class="many below">{#each feedable.filter((i) => itemFits(i.ref, 'helminth') && fits(i.name)) as i (i.ref)}{@render flagButton(i.ref, i.name, 'helminth')}{:else}<p class="empty">{feedable.length ? nothing : 'The list of warframes is being updated. Try again in a few minutes.'}</p>{/each}</div>
 	{:else}
-		<p class="hint">Tap a relic for every copy you have, or type the number. All refinements count together.</p>
-		<div class="many below">{#each shownRelics as r (r.name)}{@render chip('relics', r.name, `${r.name} relic`, r.name, 1)}{:else}<p class="empty">{nothing}</p>{/each}</div>
+		<p class="hint">Tap a relic for every copy you have, or type the number. {filter === 'owned' ? 'Search to add another one, for example B5.' : 'All refinements count together.'}</p>
+		<div class={['relics', { eras: tab === ALL }]}>
+			{#each relicGroups as [group, list] (group)}
+				<section class={{ plain: !group }}>
+					{#if group}<h2>{group}</h2>{/if}
+					<div class="many">{#each list as r (r.name)}{@render chip('relics', r.name, `${r.name} relic`, r.short, 1)}{/each}</div>
+				</section>
+			{:else}<p class="empty">{filter === 'owned' && !search ? 'None of these yet. Search for a relic to add it, or choose Everything.' : nothing}</p>{/each}
+		</div>
 	{/if}
 </div>
 
@@ -326,6 +346,14 @@
 	.many { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 6px; }
 	/* Wide enough for "Legendary 10" on one line. */
 	.many.rank { grid-template-columns: minmax(0, 230px); white-space: nowrap; }
+	.relics { display: grid; gap: 14px; margin-top: 12px; }
+	.relics section { display: grid; grid-template-columns: 22px minmax(0, 1fr); }
+	.relics .plain, .eras section { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+	.relics h2 { line-height: 40px; color: var(--muted); }
+	.eras h2 { line-height: 1.3; color: var(--text); }
+	.relics .many { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
+	/* A wall of zeros says nothing. */
+	.relics .chip:not(:hover, :focus-within) .count::placeholder { color: transparent; }
 	.below { margin-top: 12px; }
 	.first { margin-top: 0; }
 	.made { background: var(--tint); color: var(--accent); }
