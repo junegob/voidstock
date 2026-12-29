@@ -30,12 +30,12 @@ export function modFacts({ name, type, rarity, imageName, compatName, fusionLimi
 }
 /** The game's name for a type, and the tab it goes to. The first that fits counts. */
 const TYPES: [RegExp, string][] = [
-	[/Riven/, 'Rivens'], [/^(Warframe|Peculiar)/, 'Warframe'], [/^(Primary|Shotgun|Bow)/, 'Primary'], [/^Secondary/, 'Secondary'], [/^(Melee|Stance)/, 'Melee'], [/^Posture/, 'Beast'], [/^K-Drive/, 'K-Drive'], [/^Transmutation/, 'Transmutation'],
-	[/^Arch/, 'Archwing'], [/^Necramech/, 'Necramech'], [/^Plexus/, 'Railjack'], [/^Parazon/, 'Parazon'], [/^Operator/, 'Operator'], [/^Amp/, 'Amp'], [/^Kitgun/, 'Kitgun'], [/^Zaw/, 'Zaw']
+	[/Riven/, 'Rivens'], [/^(Warframe|Peculiar)/, 'Warframe'], [/^(Primary|Shotgun|Bow)/, 'Primary'], [/^Secondary/, 'Secondary'], [/^(Melee|Stance)/, 'Melee'], [/^Posture/, 'Beast'], [/^Transmutation/, 'Transmutation'],
+	[/^Arch-Gun/, 'Archgun'], [/^Arch-Melee/, 'Archmelee'], [/^(Archwing|K-Drive|Necramech)/, 'Vehicles'], [/^Plexus/, 'Railjack'], [/^Parazon/, 'Parazon'], [/^Operator/, 'Operator'], [/^Amp/, 'Amp'], [/^Kitgun/, 'Kitgun'], [/^Zaw/, 'Zaw']
 ];
 /** For the few the game data doesn't have. Claws are a beast's, although they are also tagged melee. */
 const TAGS: [string, string][] = [
-	['riven_mod', 'Rivens'], ['necramech', 'Necramech'], ['archwing', 'Archwing'], ['railjack', 'Railjack'], ['k_drive', 'K-Drive'], ['parazon', 'Parazon'], ['claws', 'Beast'], ['beast', 'Beast'], ['kubrow', 'Beast'], ['kavat', 'Beast'],
+	['riven_mod', 'Rivens'], ['archgun', 'Archgun'], ['archmelee', 'Archmelee'], ['necramech', 'Vehicles'], ['archwing', 'Vehicles'], ['railjack', 'Railjack'], ['k_drive', 'Vehicles'], ['parazon', 'Parazon'], ['claws', 'Beast'], ['beast', 'Beast'], ['kubrow', 'Beast'], ['kavat', 'Beast'],
 	['companion', 'Companion'], ['sentinel', 'Robotic'], ['warframe', 'Warframe'], ['aura', 'Warframe'], ['primary', 'Primary'], ['secondary', 'Secondary'], ['melee', 'Melee'], ['stance', 'Melee'], ['operator', 'Operator']
 ];
 /** The data calls these common, but in the game they are a class of their own. */
@@ -56,13 +56,20 @@ function typeOf(i: MarketItem, facts?: ModFacts): string {
 	if (isVeiled(i)) return 'Rivens';
 	return knownType(facts) ?? TAGS.find(([tag]) => i.tags.includes(tag))?.[1] ?? ''; // something new, which is in All until it has a place
 }
-/** What WFCD leaves out and the market doesn't say either. From warframe-public-export-plus. */
-const GAPS: Record<string, ModFacts> = { '/Lotus/Types/Sentinels/SentinelPrecepts/LocateCreatures': { type: 'Companion Mod', pet: 'Oxylus', rarity: 'Common' } };
+/** What WFCD leaves out or gets wrong. */
+const FIXES: Record<string, ModFacts> = {
+	'/Lotus/Types/Sentinels/SentinelPrecepts/LocateCreatures': { type: 'Companion Mod', pet: 'Oxylus', rarity: 'Common' }, // Scan Aquatic Lifeforms
+	'/Lotus/Types/Sentinels/SentinelPrecepts/GhostAugmentCard': { type: 'Companion Mod', pet: 'Shade' }, // Ambush
+	'/Lotus/Upgrades/Mods/Warframe/AvatarTimeLimitIncreaseMod': { type: 'Parazon Mod' }, // Intruder
+	'/Lotus/Upgrades/Mods/Warframe/AvatarParryMeleeMod': { type: 'Melee Mod' } // Parry
+};
 /** Mods and arcanes, the rarest first. The market leaves some rarities out, so the game's own count more. */
 export function compileExtras(items: MarketItem[], known: Record<string, ModFacts> = {}): Extra[] {
-	const facts = { ...GAPS, ...known };
-	const rarity = (i: MarketItem) => isVeiled(i) ? 'Riven' : RARITIES.find((r) => r === facts[i.gameRef]?.rarity) ?? RARITIES.find((r) => i.tags.includes(r.toLowerCase())) ?? null;
-	const place = (x: Extra) => (x.rarity ? RARITIES.indexOf(x.rarity) : RARITIES.length);
+	const facts = { ...known };
+	for (const [ref, fix] of Object.entries(FIXES)) facts[ref] = { ...known[ref], ...fix };
+	const rarity = (i: MarketItem) => isVeiled(i) ? 'Riven' : i.gameRef.includes('/Peculiars/') ? 'Peculiar' : RARITIES.find((r) => r === facts[i.gameRef]?.rarity) ?? RARITIES.find((r) => i.tags.includes(r.toLowerCase())) ?? null;
+	// As in the game: these two come before the legendary mods, and the Peculiar ones are among them.
+	const place = (x: Extra) => (x.name.startsWith('Galvanized ') ? -2 : x.name.startsWith('Amalgam ') ? -1 : x.rarity === 'Peculiar' ? 0 : x.rarity ? RARITIES.indexOf(x.rarity) : RARITIES.length);
 	const fileOf = (i: MarketItem) => i.i18n.en.thumb?.split('/').pop() ?? null;
 	const files = new Set(items.map((i) => fileOf(i) ?? ''));
 	const refs = new Set(items.map((i) => i.gameRef)), names = new Set(items.map((i) => i.i18n.en.name.toLowerCase()));

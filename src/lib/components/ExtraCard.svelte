@@ -17,6 +17,7 @@
 	[data-rarity='Common'] { --rare: light-dark(#8f4f28, #d59a72); }
 	[data-rarity='Uncommon'] { --rare: light-dark(#566274, #a7b3c6); }
 	[data-rarity='Rare'] { --rare: light-dark(#7d5f05, #e6c254); }
+	[data-rarity='Peculiar'] { --rare: light-dark(#5c5963, #a5a1ab); }
 	[data-rarity='Riven'] { --rare: light-dark(#6b43b8, #b99bee); }
 	[data-rarity='Legendary'] { --rare: light-dark(#1f1c27, #ffffff); }
 	.owned { border-color: var(--accent); background: linear-gradient(var(--tint), var(--panel) 90px); }
