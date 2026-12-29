@@ -154,10 +154,10 @@ describe('regular gear', () => {
 		const chart = compileMissions({
 			M1: { name: '/a', systemName: '/m', missionName: '/t', masteryExp: 24 }, J: { name: '/j', systemName: '/e', missionType: 'MT_JUNCTION', masteryExp: 0 },
 			E1: { name: '/b', systemName: '/e', missionName: '/t', masteryExp: 16 }, E2: { name: '/s', systemName: '/e', masteryExp: 0 },
-			H: { name: '/a', systemName: '/e', missionType: 'MT_PVP', nodeType: 3 }, I: { name: '/a', systemName: '/e', nodeType: 1 }, X: { name: '/a', systemName: '/e', hidden: true },
+			H: { name: '/a', systemName: '/e', missionType: 'MT_PVP', nodeType: 3, nextNodes: ['B'] }, B: { name: '/a', systemName: '/v', missionName: '/t', hidden: true }, I: { name: '/a', systemName: '/e', nodeType: 1 }, X: { name: '/a', systemName: '/e', hidden: true },
 			P: { name: '/a', systemName: '/v', missionName: '/t' }, Z: { name: '/a', systemName: '/h', missionName: '/t' }
 		}, { ...word, '/v': 'Veil Proxima', '/h': 'Höllvania' });
-		expect(byPlanet(chart).slice(2).map(([p, list]) => [p, list.length, list[0].steel])).toEqual([['Duviri', 1, undefined], ['Höllvania, 1999', 1, undefined], ['Fornax, Tau', 6, undefined], ['Perita, Tau', 6, undefined], ['Veil Proxima', 1, false]]);
+		expect(byPlanet(chart).slice(2).map(([p, list]) => [p, list.length])).toEqual([['Duviri', 1], ['Höllvania, 1999', 1], ['Fornax, Tau', 6], ['Perita, Tau', 6], ['Veil Proxima', 2]]);
 		// The patch notes: 1,000 for each region, and again on the Steel Path.
 		expect(chartPoints(chart, Object.fromEntries(chart.filter((m) => m.planet.endsWith('Tau')).map((m) => [m.id, 2])))).toBe(4000);
 		expect(compileMissions({}, {})).toEqual([]);

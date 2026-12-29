@@ -142,7 +142,7 @@
 	const feedable = $derived(data.items.filter((i) => i.helminth).map((i) => ({ ...i, ability: HELMINTH_ABILITY[i.name] })).sort((a, b) => (a.ability ?? a.name).localeCompare(b.ability ?? b.name)));
 	const fed = $derived(feedable.filter((i) => progress[i.ref]?.helminth).length);
 	const shownRelics = $derived(step === 'relics' ? data.relicNames.filter((r) => relicFits(r) && fits(r.name)) : []);
-	const missionFits = (m: (typeof data.missions)[number]) => fits(`${m.name} ${m.planet} ${m.type}`) && (filter === 'all' || (before.missions[m.id] ?? 0) < (filter === 'open' || m.steel === false ? 1 : 2));
+	const missionFits = (m: (typeof data.missions)[number]) => fits(`${m.name} ${m.planet} ${m.type}`) && (filter === 'all' || (before.missions[m.id] ?? 0) < (filter === 'open' ? 1 : 2));
 	const total = $derived(Object.values(parts).reduce((a, b) => a + b, 0));
 
 	const targets = () => [...(grid?.querySelectorAll<HTMLElement>('[data-tap]') ?? [])];

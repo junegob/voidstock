@@ -292,7 +292,7 @@ export function parseWeekly(text: string): WeeklyRiven[] {
 	});
 }
 
-export interface Region { name: string; systemName: string; missionName?: string; missionType?: string; masteryExp?: number; /** 0 is a mission, 4 a dark sector, 7 a junction. The rest are hubs, arenas and duels. */ nodeType?: number; hidden?: boolean }
+export interface Region { name: string; systemName: string; missionName?: string; missionType?: string; masteryExp?: number; /** 0 is a mission, 4 a dark sector, 7 a junction. The rest are hubs, arenas and duels. */ nodeType?: number; hidden?: boolean; nextNodes?: string[] }
 /** The game's data has no points on junctions. Each gives 1,000. */
 const JUNCTION = 1000;
 /** "SPY" -> "Spy" */
@@ -301,8 +301,6 @@ const calm = (s: string) => (s === s.toUpperCase() ? s[0] + s.slice(1).toLowerCa
 const NO_MISSION = new Set(['CrewBattleNode556', 'SolNode254', 'SolNode255']);
 /** What people call these places. */
 const PLACES: Record<string, string> = { 'Höllvania': 'Höllvania, 1999', 'Dark Refractory, Deimos': 'Dark Refractory' };
-/** In Railjack, only Uranus Proxima has a Steel Path. */
-const noSteel = (planet: string) => planet.endsWith(' Proxima') && planet !== 'Uranus Proxima';
 /**
  * The Tau System is not in the game data we load yet. From https://www.warframe.com/en/patch-notes/pc/45-0-0: all missions of a region
  * give 1,000 points together, and 1,000 more on the Steel Path. How much a single one gives is not published, so they share it evenly.
@@ -320,15 +318,17 @@ const ISLEWEAVER: Mission = { id: 'Duviri/Isleweaver', name: 'Isleweaver', plane
 
 /** Every mission and junction, also those that give no mastery points. `words` turns the game's names into English. */
 export function compileMissions(regions: Record<string, Region>, words: Record<string, string>): Mission[] {
+	// Brutus on Uranus is called hidden until its quest is done, but a path leads to it. Nothing leads to the really hidden ones.
+	const reached = new Set(Object.values(regions).flatMap((r) => r.nextNodes ?? []));
 	const origin = Object.entries(regions).flatMap(([id, r]) => {
 		const junction = r.missionType === 'MT_JUNCTION';
 		const points = junction ? JUNCTION : (r.masteryExp ?? 0);
 		const [name, place] = [words[r.name], words[r.systemName]];
-		const mission = junction || points > 0 || ([0, 4].includes(r.nodeType ?? 0) && r.missionType !== 'MT_PVP' && !r.hidden && !NO_MISSION.has(id));
+		const mission = junction || points > 0 || ([0, 4].includes(r.nodeType ?? 0) && r.missionType !== 'MT_PVP' && (!r.hidden || reached.has(id)) && !NO_MISSION.has(id));
 		// Tau comes from the list above. Once the game data has it, the list can go.
 		if (!mission || !name || !place || place in TAU) return [];
 		const planet = PLACES[place] ?? place;
-		return [{ id, planet, points, type: junction ? 'Junction' : calm(words[r.missionName ?? ''] ?? 'Mission'), name: junction ? name.toLowerCase().replace(/\b\w/g, (x) => x.toUpperCase()) : name, ...(noSteel(planet) && { steel: false as const }) }];
+		return [{ id, planet, points, type: junction ? 'Junction' : calm(words[r.missionName ?? ''] ?? 'Mission'), name: junction ? name.toLowerCase().replace(/\b\w/g, (x) => x.toUpperCase()) : name }];
 	});
 	return origin.length ? [...origin, ...(origin.some((m) => m.name === ISLEWEAVER.name) ? [] : [ISLEWEAVER]), ...tau()] : [];
 }

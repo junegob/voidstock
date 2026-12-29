@@ -19,14 +19,13 @@
 	const one = (m: Mission, way: 1 | 2) => set(`${m.name}: ${level(m) >= way ? 'not ' : ''}done${way === 2 ? ' on the Steel Path' : ''}`, { [m.id]: level(m) >= way ? way - 1 : way });
 </script>
 
-{#snippet ways(where: string, every: Mission[])}
+{#snippet ways(where: string, list: Mission[])}
 	<div class="ways">
 		{#each WAYS as [way, name] (way)}
-			{const list = $derived(way === 2 ? every.filter((m) => m.steel !== false) : every)}
 			{const n = $derived(count(list, way))}
-			{#if list.length}<button type="button" class={['way', { full: n === list.length }]} aria-pressed={n === list.length} aria-label="{where}, {name}: {n} of {list.length} done. {n === list.length ? 'Clear all' : 'Mark all'}" title={n === list.length ? 'Clear all' : 'Mark all'} onclick={() => all(where, list, way, name)}>
+			<button type="button" class={['way', { full: n === list.length }]} aria-pressed={n === list.length} aria-label="{where}, {name}: {n} of {list.length} done. {n === list.length ? 'Clear all' : 'Mark all'}" title={n === list.length ? 'Clear all' : 'Mark all'} onclick={() => all(where, list, way, name)}>
 				<span>{name}</span><small>{n} of {list.length}</small><i style="width: {(n / list.length) * 100}%"></i>
-			</button>{:else}<span class="way none">No Steel Path</span>{/if}
+			</button>
 		{/each}
 	</div>
 {/snippet}
@@ -47,7 +46,7 @@
 						{#each shown as m (m.id)}
 							<span class={['node', { has: level(m) }]}>
 								<button type="button" data-tap="1" class="tap" aria-pressed={level(m) > 0} aria-label={m.name} onclick={() => one(m, 1)}><span>{m.name}<small>{m.type}{gives(m)}</small></span>{#if level(m)}<span class="pop"><Icon name="check" /></span>{/if}</button>
-								{#if m.steel !== false}<button type="button" class={['steel', { on: level(m) > 1 }]} aria-pressed={level(m) > 1} aria-label="Steel Path: {m.name}" title="Done on the Steel Path" onclick={() => one(m, 2)}>SP</button>{/if}
+								<button type="button" class={['steel', { on: level(m) > 1 }]} aria-pressed={level(m) > 1} aria-label="Steel Path: {m.name}" title="Done on the Steel Path" onclick={() => one(m, 2)}>SP</button>
 							</span>
 						{/each}
 					</div>
@@ -70,7 +69,6 @@
 	.turn.open { rotate: 0deg; }
 	.ways { display: flex; flex: 0 1 380px; gap: 8px; }
 	.way { position: relative; flex: 1; justify-content: space-between; padding: 6px 12px; overflow: hidden; white-space: nowrap; font-weight: 500; font-size: 14px; }
-	.none { align-self: center; color: var(--muted); }
 	.way small { color: var(--muted); }
 	.way i { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--accent); }
 	.way.full { background: var(--tint); }
