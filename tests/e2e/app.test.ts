@@ -176,6 +176,25 @@ test('ranks are typed, and count after a reload', async ({ page }, info) => {
 	expect((await page.goto(`${BASE}/import/nonsense`))!.status()).toBe(404);
 });
 
+test('the menu unfolds the lists without leaving the page', async ({ page }, info) => {
+	await logIn(page, me(info));
+	await page.goto(`${BASE}/farm`);
+	const menu = page.getByRole('navigation', { name: 'Pages' });
+	if (info.project.name === 'phone') await page.getByRole('button', { name: 'Open menu' }).click();
+	const fold = menu.getByRole('button', { name: 'Checklist', exact: true });
+	await expect(menu.getByRole('link', { name: 'Relics', exact: true })).toHaveCount(0);
+	await fold.click();
+	await expect(page).toHaveURL(/farm$/);
+	await expect(fold).toHaveAttribute('aria-expanded', 'true');
+	await noSideScroll(page);
+	await menu.getByRole('link', { name: 'Relics', exact: true }).click();
+	await expect(page).toHaveURL(/import\/relics$/);
+	if (info.project.name === 'phone') await page.getByRole('button', { name: 'Open menu' }).click();
+	await expect(menu.getByRole('link', { name: 'Relics', exact: true })).toHaveAttribute('aria-current', 'page');
+	await fold.click();
+	await expect(menu.getByRole('link', { name: 'Relics', exact: true })).toHaveCount(0);
+});
+
 test('the Helminth list has warframes only, without primes', async ({ page }, info) => {
 	await logIn(page, me(info));
 	await show(page, 'Helminth');

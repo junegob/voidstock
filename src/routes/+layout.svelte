@@ -1,7 +1,7 @@
 <script lang="ts">
 	import '#lib/formal/formal.css';
 	import '../app.css';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
@@ -24,7 +24,13 @@
 		narrow.addEventListener('change', read);
 		return () => narrow.removeEventListener('change', read);
 	});
-	afterNavigate(() => (open = false));
+	// The lists of the checklist fold out in place. Going to one of them unfolds them too.
+	const inLists = $derived(page.route.id === '/import/[[list]]');
+	let unfolded = $state(untrack(() => inLists));
+	afterNavigate(({ from }) => {
+		open = false;
+		if (inLists && from?.route.id !== page.route.id) unfolded = true;
+	});
 	function toggle() {
 		if (phone) return void (open = !open);
 		small = !small;
@@ -66,10 +72,8 @@
 					{@render item(resolve('/trades'), 'swap', 'Trades', page.route.id === '/trades')}
 					{@render item(resolve('/rivens'), 'wave', 'Rivens', page.route.id === '/rivens')}
 					{@render item(resolve('/farm'), 'target', 'Farming', page.route.id === '/farm')}
-					{@render item(listUrl(), 'list', 'Checklist', false)}
-					{#if page.route.id === '/import/[[list]]'}
-						<div class="sub" role="group" aria-label="Checklist">{#each LISTS as l (l.id)}{@render item(listUrl(l.id), l.icon, l.name, (page.params.list ?? 'primes') === l.id)}{/each}</div>
-					{/if}
+					<button type="button" class={['fold', { within: inLists && !unfolded }]} title={small ? 'Checklist' : undefined} aria-expanded={unfolded} aria-controls="lists" onclick={() => (unfolded = !unfolded)}><Icon name="list" /><span class="text">Checklist</span><span class={['turn', { unfolded }]}><Icon name="chevron" /></span></button>
+					<div class="sub" id="lists" role="group" aria-label="Checklist" hidden={!unfolded}>{#each LISTS as l (l.id)}{@render item(listUrl(l.id), l.icon, l.name, inLists && (page.params.list ?? 'primes') === l.id)}{/each}</div>
 				{/if}
 			</nav>
 			<div class="foot"><div class="on-desktop">{@render account()}</div><ThemeButton /></div>
@@ -91,14 +95,18 @@
 	.brand { display: flex; align-items: center; gap: 10px; padding-left: 8px; color: inherit; font-size: 17px; font-weight: 700; text-decoration: none; white-space: nowrap; }
 	.menu { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 	nav { flex: 1; display: grid; align-content: start; gap: 2px; overflow-y: auto; }
-	nav a { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 6px 10px; border-radius: 8px; color: var(--muted); font-weight: 600; text-decoration: none; }
-	nav a:hover { background: var(--raised); color: var(--text); }
-	nav a[aria-current] { background: var(--tint); color: var(--text); }
-	nav a[aria-current] > :global(svg) { color: var(--accent); }
-	nav a :global(svg) { width: 22px; }
-	.sub { display: grid; gap: 2px; padding-left: 22px; }
-	.sub a { min-height: 36px; font-size: 14px; }
-	.sub a :global(svg) { width: 18px; }
+	nav :is(a, .fold) { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 6px 10px; border-radius: 8px; color: var(--muted); font-weight: 600; text-decoration: none; }
+	.fold { justify-content: flex-start; width: 100%; background: none; border: 0; }
+	nav :is(a, .fold):hover { background: var(--raised); color: var(--text); }
+	nav :is(a[aria-current], .within) { background: var(--tint); color: var(--text); }
+	nav :is(a[aria-current], .within) > :global(svg) { color: var(--accent); }
+	nav :is(a, .fold) > :global(svg) { width: 22px; }
+	.turn { margin-left: auto; rotate: -90deg; }
+	.turn.unfolded { rotate: 0deg; }
+	.turn :global(svg) { width: 16px; }
+	.sub:not([hidden]) { display: grid; gap: 2px; padding-left: 22px; }
+	nav .sub a { min-height: 36px; font-size: 14px; }
+	nav .sub a > :global(svg) { width: 18px; }
 	nav .text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.foot { display: flex; align-items: center; gap: 4px; padding-top: 8px; }
 	.on-desktop { flex: 1; min-width: 0; }
@@ -119,6 +127,7 @@
 		:global([data-menu='small']) .text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 		:global([data-menu='small']) :is(.top, .foot) { flex-direction: column; }
 		:global([data-menu='small']) .sub { padding-left: 0; }
+		:global([data-menu='small']) .turn { display: none; }
 		:global([data-menu='small']) .on-desktop { flex: none; }
 		:global([data-menu='small']) .account { padding: 6px; }
 		:global([data-menu='small']) .brand { padding: 7px 0; }
@@ -132,7 +141,7 @@
 		.on-phone .account { min-height: 44px; max-width: 45vw; }
 		.menu { display: none; padding-top: 8px; }
 		.open .menu { display: flex; }
-		nav a { min-height: 44px; }
+		nav :is(a, .fold), nav .sub a { min-height: 44px; }
 		.page { min-height: calc(100dvh - 57px); padding: 18px 14px 0; }
 	}
 </style>

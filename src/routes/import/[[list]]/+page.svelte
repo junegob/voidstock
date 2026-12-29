@@ -275,7 +275,7 @@
 		{:else}<p class="empty">{nothing}</p>{/each}
 	{:else if step === 'ranks'}
 		<h2 class="kind first">{MASTERY}</h2>
-		<div class="many">{@render chip('ranks', MASTERY, MASTERY, (ranks[MASTERY] ?? 0) > 30 ? rankName(ranks[MASTERY]) : 'Your rank', 1)}</div>
+		<div class="many rank">{@render chip('ranks', MASTERY, MASTERY, (ranks[MASTERY] ?? 0) > 30 ? rankName(ranks[MASTERY]) : 'Your rank', 1)}</div>
 		<p class="hint after">After 30, keep counting: Legendary 1 is 31, Legendary 2 is 32. Suggestions then know what you can use.</p>
 		<Estimate items={data.items} {progress} {ranks} />
 		{#each Object.entries(INTRINSICS) as [kind, names] (kind)}
@@ -324,6 +324,8 @@
 	.less { flex: none; width: 34px; padding: 0; background: none; color: var(--muted); touch-action: manipulation; }
 	.kind { margin: 18px 0 8px; }
 	.many { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 6px; }
+	/* Wide enough for "Legendary 10" on one line. */
+	.many.rank { grid-template-columns: minmax(0, 230px); white-space: nowrap; }
 	.below { margin-top: 12px; }
 	.first { margin-top: 0; }
 	.made { background: var(--tint); color: var(--accent); }
