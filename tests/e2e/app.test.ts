@@ -113,6 +113,7 @@ test('blueprints and parts of what is not a prime are counted and used', async (
 	await expect(group('Missing parts')).toContainText('Rhino Systems');
 	await page.getByRole('button', { name: 'Rhino is crafted' }).click();
 	await page.getByRole('dialog').getByRole('button', { name: 'Take out' }).click();
+	await expect(page.getByRole('button', { name: 'Undo: Rhino is crafted' })).toBeVisible(); // it is saved now
 	await page.goto(`${BASE}/import`);
 	await page.getByRole('button', { name: 'Blueprints', exact: true }).click();
 	await page.getByRole('button', { name: 'All', exact: true }).click();
