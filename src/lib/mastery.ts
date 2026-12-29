@@ -2,7 +2,7 @@
 import { completion, isCrafted, type Counts, type ProgressMap } from './stock.ts';
 import type { Craftable, GameData, Mission, Piece, Source } from './types.ts';
 
-/** The sections of the checklist, in the order of the codex. */
+/** The sections of the mastery list, in the order of the codex. */
 export const SECTIONS = ['Warframes', 'Archwings and Necramechs', 'Primary', 'Secondary', 'Kitguns', 'Melee', 'Zaws', 'Sentinels', 'Kubrows', 'Kavats', 'MOAs and Hounds', 'Predasites and Vulpaphylas', 'Companion weapons', 'Archguns', 'Archmelee', 'K-Drives', 'Amps', 'Railjack'];
 /** Their ranks are typed in, from 0 to 10. The Mastery Rank is calculated. */
 export const INTRINSICS: Record<string, string[]> = { 'Railjack intrinsics': ['Tactical', 'Piloting', 'Gunnery', 'Engineering', 'Command'], 'Drifter intrinsics (Duviri)': ['Combat', 'Riding', 'Opportunity', 'Endurance'] };
@@ -43,8 +43,8 @@ export const rankFor = (points: number) => (points < pointsAt(30) ? Math.floor(M
 export const rankName = (rank: number) => (rank > 30 ? `Legendary ${rank - 30}` : `Mastery Rank ${rank}`);
 
 /** What the completed missions give. The Steel Path gives the same again. */
-export const chartPoints = (missions: Mission[], done: Counts) => missions.reduce((sum, m) => sum + m.points * (done[m.id] ?? 0), 0);
-const PLANETS = ['Earth', 'Venus', 'Mercury', 'Mars', 'Deimos', 'Phobos', 'Ceres', 'Jupiter', 'Europa', 'Saturn', 'Uranus', 'Neptune', 'Pluto', 'Eris', 'Sedna'];
+export const chartPoints = (missions: Mission[], done: Counts) => Math.round(missions.reduce((sum, m) => sum + m.points * (done[m.id] ?? 0), 0));
+const PLANETS = ['Earth', 'Venus', 'Mercury', 'Mars', 'Deimos', 'Phobos', 'Ceres', 'Jupiter', 'Europa', 'Saturn', 'Uranus', 'Neptune', 'Pluto', 'Eris', 'Sedna', 'Void', 'Lua', 'Kuva Fortress', 'Zariman', 'Duviri', 'Höllvania, 1999', 'Dark Refractory', 'Fornax, Tau', 'Perita, Tau', 'Earth Proxima', 'Venus Proxima', 'Saturn Proxima', 'Uranus Proxima', 'Neptune Proxima', 'Pluto Proxima', 'Veil Proxima'];
 /** In the order people travel. Junctions come last. */
 export function byPlanet(missions: Mission[]): [string, Mission[]][] {
 	const at = (p: string) => (PLANETS.indexOf(p) + 1 || PLANETS.length + 1);

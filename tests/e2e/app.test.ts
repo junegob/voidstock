@@ -14,8 +14,8 @@ async function logIn(page: Page, person: string) {
 	await page.context().addCookies([{ name: 'person', value: person, url: 'http://localhost:4198' }]);
 	await page.goto(`${BASE}/`);
 	await page.getByRole('link', { name: 'Continue with Discord' }).click();
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Checklist|Overview/);
-	if (/import$/.test(page.url())) await tab(page, 'All');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Inventory|Overview/);
+	if (/inventory$/.test(page.url())) await tab(page, 'All');
 }
 const me = (info: { testId: string }) => `p-${info.testId}`.slice(0, 60);
 const noSideScroll = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
@@ -23,7 +23,12 @@ const noSideScroll = async (page: Page) => expect(await page.evaluate(() => docu
 async function show(page: Page, list: string) {
 	const field = page.getByLabel('List', { exact: true });
 	if (await field.isVisible()) await field.selectOption(list);
-	else await page.getByRole('navigation').getByRole('link', { name: list, exact: true }).click();
+	else {
+		const link = page.getByRole('navigation').getByRole('link', { name: list, exact: true });
+		const section = page.getByRole('button', { name: /^(Primes|Blueprints|Relics)$/.test(list) ? 'Inventory' : 'Progress', exact: true });
+		if (!(await link.isVisible())) await section.click();
+		await link.click();
+	}
 	await expect(page).toHaveTitle(`${list} – Voidstock`);
 }
 /** Clicks before the page's script has started go nowhere. */
@@ -37,9 +42,9 @@ const saved = (page: Page) => expect(page.getByRole('status').filter({ hasText: 
 const tap = (page: Page, name: string) => page.getByRole('button', { name: new RegExp(`^${name}: \\d+\\. Add one$`) });
 const count = (page: Page, name: string) => page.getByRole('spinbutton', { name, exact: true });
 
-test('new people start with the checklist, which saves by itself', async ({ page }, info) => {
+test('new people start with the inventory, which saves by itself', async ({ page }, info) => {
 	await logIn(page, me(info));
-	await expect(page.getByRole('heading', { level: 1 })).toContainText('Checklist');
+	await expect(page.getByRole('heading', { level: 1 })).toContainText('Inventory');
 	await noSideScroll(page);
 	await tab(page, 'Melee');
 	await tap(page, 'Fang Prime Blade').click();
@@ -56,7 +61,7 @@ test('new people start with the checklist, which saves by itself', async ({ page
 	await expect(page.getByRole('button', { name: 'Already crafted: Fang Prime' })).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('the checklist works with the keyboard alone', async ({ page }, info) => {
+test('the inventory works with the keyboard alone', async ({ page }, info) => {
 	await logIn(page, me(info));
 	// Keys pressed before the page's script has started go nowhere.
 	await expect(async () => {
@@ -142,7 +147,7 @@ test('blueprints and parts of what is not a prime are counted and used', async (
 	await page.getByRole('button', { name: 'Rhino is crafted' }).click();
 	await page.getByRole('dialog').getByRole('button', { name: 'Take out' }).click();
 	await expect(page.getByRole('button', { name: 'Undo: Rhino is crafted' })).toBeVisible(); // it is saved now
-	await page.goto(`${BASE}/import/blueprints`);
+	await page.goto(`${BASE}/inventory/blueprints`);
 	await tab(page, 'All');
 	await only(page, 'Everything');
 	await expect(page.getByRole('button', { name: 'Rhino Chassis: 0. Add one' })).toBeVisible();
@@ -151,7 +156,7 @@ test('blueprints and parts of what is not a prime are counted and used', async (
 
 test('intrinsics are typed, and count after a reload', async ({ page }, info) => {
 	await logIn(page, me(info));
-	await show(page, 'Rank and intrinsics');
+	await show(page, 'Intrinsics');
 	await expect(count(page, 'Mastery Rank')).toHaveCount(0); // calculated
 	await count(page, 'Piloting intrinsic').fill('99');
 	await count(page, 'Piloting intrinsic').press('Enter');
@@ -173,7 +178,12 @@ test('intrinsics are typed, and count after a reload', async ({ page }, info) =>
 	await expect(page.getByRole('button', { name: 'Rank 40: Kuva Bramma' })).toHaveAttribute('aria-pressed', 'true');
 	await page.goBack();
 	await expect(count(page, 'Piloting intrinsic')).toHaveValue('10');
-	expect((await page.goto(`${BASE}/import/nonsense`))!.status()).toBe(404);
+	// The old addresses lead to the new ones, and a list is in one section only.
+	for (const [old, now] of [['import', 'inventory'], ['import/relics', 'inventory/relics'], ['import/mastered', 'progress'], ['import/ranks', 'progress/ranks']]) {
+		await page.goto(`${BASE}/${old}`);
+		await expect(page).toHaveURL(new RegExp(`${BASE}/${now}$`));
+	}
+	for (const wrong of ['import/nonsense', 'inventory/nonsense', 'inventory/helminth', 'nonsense']) expect((await page.goto(`${BASE}/${wrong}`))!.status(), wrong).toBe(404);
 });
 
 test('the star chart is marked by planet or by mission, and counts', async ({ page }, info) => {
@@ -181,21 +191,24 @@ test('the star chart is marked by planet or by mission, and counts', async ({ pa
 	await show(page, 'Star chart');
 	const way = (name: string) => page.getByRole('button', { name: new RegExp(`^${name}: `) });
 	await way('Earth, Normal').click();
-	await expect(way('Earth, Normal')).toContainText('3 of 3');
-	await expect(way('Whole star chart, Normal')).toContainText('3 of 4');
+	await expect(way('Earth, Normal')).toContainText('4 of 4');
+	await expect(way('Whole star chart, Normal')).toContainText('4 of 18'); // with Mars, Isleweaver and the 12 of Tau
 	await page.getByRole('button', { name: 'Earth', exact: true }).click();
-	await expect(page.getByRole('button', { name: "Saya's Visions" })).toHaveCount(0); // gives no points
+	await expect(page.getByRole('button', { name: "Saya's Visions", exact: true })).toHaveText(/^Saya's Visions\s*[A-Z][a-z ]+$/); // gives no points
 	await page.getByRole('button', { name: 'Steel Path: Mars Junction' }).click();
 	await page.getByRole('button', { name: 'Pacific', exact: true }).click(); // off again
-	await expect(way('Earth, Normal')).toContainText('2 of 3');
-	await expect(way('Earth, Steel Path')).toContainText('1 of 3');
+	await expect(way('Earth, Normal')).toContainText('3 of 4');
+	await expect(way('Earth, Steel Path')).toContainText('1 of 4');
 	await noSideScroll(page);
 	await saved(page);
 	await page.reload();
-	await expect(way('Earth, Normal')).toContainText('2 of 3');
+	await expect(way('Earth, Normal')).toContainText('3 of 4');
+	await page.getByLabel('Search').fill('tau');
+	await expect(page.locator('[data-tap]')).toHaveCount(12);
+	await noSideScroll(page);
 	await page.getByLabel('Search').fill('ara');
 	await expect(page.locator('[data-tap]')).toHaveCount(1);
-	await show(page, 'Rank and intrinsics');
+	await show(page, 'Intrinsics');
 	await expect(page.getByText('2,024 of them from missions and junctions')).toBeVisible();
 });
 
@@ -204,18 +217,20 @@ test('the menu unfolds the lists without leaving the page', async ({ page }, inf
 	await page.goto(`${BASE}/farm`);
 	const menu = page.getByRole('navigation', { name: 'Pages' });
 	if (info.project.name === 'phone') await page.getByRole('button', { name: 'Open menu' }).click();
-	const fold = menu.getByRole('button', { name: 'Checklist', exact: true });
+	const fold = menu.getByRole('button', { name: 'Inventory', exact: true });
 	await expect(menu.getByRole('link', { name: 'Relics', exact: true })).toHaveCount(0);
 	await fold.click();
 	await expect(page).toHaveURL(/farm$/);
 	await expect(fold).toHaveAttribute('aria-expanded', 'true');
 	await noSideScroll(page);
 	await menu.getByRole('link', { name: 'Relics', exact: true }).click();
-	await expect(page).toHaveURL(/import\/relics$/);
+	await expect(page).toHaveURL(/inventory\/relics$/);
 	if (info.project.name === 'phone') await page.getByRole('button', { name: 'Open menu' }).click();
 	await expect(menu.getByRole('link', { name: 'Relics', exact: true })).toHaveAttribute('aria-current', 'page');
 	await fold.click();
 	await expect(menu.getByRole('link', { name: 'Relics', exact: true })).toHaveCount(0);
+	await menu.getByRole('button', { name: 'Progress', exact: true }).click();
+	await expect(menu.getByRole('link', { name: 'Star chart', exact: true })).toBeVisible();
 	await menu.getByRole('button', { name: 'Trades', exact: true }).click();
 	await expect(menu.getByRole('link', { name: 'Sell', exact: true })).toBeVisible();
 	await expect(menu.getByRole('link', { name: 'Ducats', exact: true })).toBeVisible();
@@ -329,7 +344,7 @@ test('a relic is opened in three taps, with the best reward marked', async ({ pa
 	await logIn(page, me(info));
 	await page.goto(`${BASE}/open`);
 	await expect(page.getByText('No relics entered yet')).toBeVisible();
-	await page.goto(`${BASE}/import`);
+	await page.goto(`${BASE}/inventory`);
 	await show(page, 'Relics');
 	await tab(page, 'Axi');
 	await count(page, 'Axi B1 relic').fill('30');
@@ -361,7 +376,7 @@ test('a relic is opened in three taps, with the best reward marked', async ({ pa
 
 test('suggests which of the owned relics to open, goals first', async ({ page }, info) => {
 	await logIn(page, me(info));
-	await page.goto(`${BASE}/import`);
+	await page.goto(`${BASE}/inventory`);
 	await show(page, 'Relics');
 	await tab(page, 'Axi');
 	for (const name of ['Axi B1', 'Axi B2', 'Axi G14']) await count(page, `${name} relic`).fill('2');
@@ -561,23 +576,38 @@ test('trades by hand, with profit', async ({ page }, info) => {
 test('a riven gets grades, advice and an honest price', async ({ page }, info) => {
 	await logIn(page, me(info));
 	await page.goto(`${BASE}/rivens`);
-	await page.getByRole('button', { name: 'Rate a riven' }).click();
-	await page.getByLabel('Weapon').fill('Soma');
-	await page.getByLabel('Buff 1', { exact: true }).selectOption('multishot');
-	await page.getByLabel('Buff 1: value').fill('147');
-	await page.getByLabel('Buff 2', { exact: true }).selectOption('critical_chance');
-	await page.getByLabel('Buff 2: value').fill('500');
-	await page.getByLabel('Curse', { exact: true }).selectOption('zoom');
-	await page.getByLabel('Curse: value').fill('-32.1');
-	await page.getByRole('button', { name: 'Rate', exact: true }).click();
-	await expect(page.getByText('Keep it')).toBeVisible();
+	const field = (name: string) => page.getByRole('combobox', { name, exact: true });
+	await page.getByRole('button', { name: 'Add a riven' }).click();
+	await expect(field('Weapon')).toBeFocused();
+	await expect(field('Buff 1')).toBeDisabled();
+	await page.keyboard.type('som');
+	await page.keyboard.press('Enter'); // goes on to the first buff
+	await expect(field('Weapon')).toHaveValue('Soma');
+	await expect(field('Buff 1')).toBeFocused();
+	await page.keyboard.type('ms');
+	await expect(page.getByRole('option')).toHaveText([/^Multishot/]);
+	await page.keyboard.press('Enter');
+	await page.keyboard.type('147');
+	await page.keyboard.press('Enter');
+	await page.keyboard.type('crit ch');
+	await page.getByRole('option', { name: 'Critical Chance', exact: true }).click();
+	await page.keyboard.type('500');
 	await expect(page.getByText('Not possible here')).toBeVisible();
+	await field('Curse, if any').fill('zo');
+	await noSideScroll(page);
+	await field('Curse, if any').press('Tab');
+	await expect(field('Curse, if any')).toHaveValue('Zoom');
+	await page.getByLabel('Curse, if any: value').fill('-32.1');
+	await expect(page.getByText('Keep it')).toBeVisible();
+	await field('Third buff, if any').click();
+	await expect(page.getByRole('option', { name: 'Multishot' })).toHaveCount(0); // it is there already
 	await page.getByRole('button', { name: 'Estimate the price' }).click();
 	await expect(page.getByText('Based on asking prices')).toBeVisible();
 	// Reloading too early would cancel the request.
 	await Promise.all([page.waitForResponse('**/api/riven'), page.getByRole('button', { name: 'Save', exact: true }).click()]);
 	await page.reload();
-	await expect(page.getByRole('button', { name: /^Soma/ })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Soma', exact: true })).toBeVisible();
+	await expect(page.getByRole('listitem').filter({ hasText: 'Multishot' }).first()).toContainText('+147.0%');
 	await noSideScroll(page);
 });
 

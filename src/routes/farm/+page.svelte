@@ -95,9 +95,9 @@
 			</section>
 		{/if}
 	{/each}
-	{#if !anyEasy}<p class="card empty">Nothing easy found. Enter your parts and relics in the checklist first.</p>{/if}
+	{#if !anyEasy}<p class="card empty">Nothing easy found. Enter your parts and relics in the inventory first.</p>{/if}
 	<section class="card stack">
-		<div class="between"><h2>{done} of {all} mastered</h2><a href={listUrl('mastered')}>Open checklist</a></div>
+		<div class="between"><h2>{done} of {all} mastered</h2><a href={listUrl('mastered')}>Mark more</a></div>
 		<ul class="stack">{#each data.mastery as k (k.kind)}<li><div class="between"><span>{k.kind}</span><span class="small">{k.done} of {k.all}</span></div><div class="bar"><i style="width: {Math.round((k.done / k.all) * 100)}%"></i></div></li>{/each}</ul>
 	</section>
 	</div>

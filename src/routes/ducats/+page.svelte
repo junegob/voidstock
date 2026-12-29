@@ -75,7 +75,7 @@
 				{/each}
 			</ul>
 		</section>
-	{:else if !waiting}<p class="card empty">Nothing to trade for ducats. Copies for primes you haven't crafted yet are kept. <a href={listUrl()}>Open checklist</a></p>{/if}
+	{:else if !waiting}<p class="card empty">Nothing to trade for ducats. Copies for primes you haven't crafted yet are kept. <a href={listUrl()}>Open inventory</a></p>{/if}
 	{#if unknown && !waiting}<p class="small">{unknown} {unknown === 1 ? 'part has' : 'parts have'} no price. Check {unknown === 1 ? 'it' : 'them'} under <a href={resolve('/sell')}>Sell</a> before you trade {unknown === 1 ? 'it' : 'them'} in.</p>{/if}
 </div>
 

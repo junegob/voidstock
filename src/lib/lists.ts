@@ -1,20 +1,33 @@
-// The lists of the checklist. Each has its own address and its own place in the menu.
+// What somebody owns and what they have done, as lists. Each has its own address and its own place in the menu.
 import { resolve } from '$app/paths';
 import type { IconName } from './components/Icon.svelte';
 
-export const LISTS = [
-	{ id: 'primes', name: 'Primes', icon: 'star' },
-	{ id: 'blueprints', name: 'Blueprints', icon: 'hammer' },
-	{ id: 'mastered', name: 'Mastered', icon: 'check' },
-	{ id: 'ranks', name: 'Rank and intrinsics', icon: 'chart' },
-	{ id: 'missions', name: 'Star chart', icon: 'planet' },
-	{ id: 'helminth', name: 'Helminth', icon: 'jaws' },
-	{ id: 'relics', name: 'Relics', icon: 'relic' }
+export const SECTIONS = [
+	{ id: 'inventory', name: 'Inventory', icon: 'box' },
+	{ id: 'progress', name: 'Progress', icon: 'laurel' }
 ] as const satisfies { id: string; name: string; icon: IconName }[];
+export type SectionId = (typeof SECTIONS)[number]['id'];
+
+/** The first list of a section opens with the section. */
+export const LISTS = [
+	{ id: 'primes', section: 'inventory', name: 'Primes', icon: 'star' },
+	{ id: 'blueprints', section: 'inventory', name: 'Blueprints', icon: 'hammer' },
+	{ id: 'relics', section: 'inventory', name: 'Relics', icon: 'relic' },
+	{ id: 'mastered', section: 'progress', name: 'Mastered', icon: 'check' },
+	{ id: 'missions', section: 'progress', name: 'Star chart', icon: 'planet' },
+	{ id: 'ranks', section: 'progress', name: 'Intrinsics', icon: 'chart' },
+	{ id: 'helminth', section: 'progress', name: 'Helminth', icon: 'jaws' }
+] as const satisfies { id: string; section: SectionId; name: string; icon: IconName }[];
 export type ListId = (typeof LISTS)[number]['id'];
 export const isList = (id: string): id is ListId => LISTS.some((l) => l.id === id);
+export const listsOf = (section: string) => LISTS.filter((l) => l.section === section);
+/** The list at an address, or undefined if there is none. */
+export const listAt = (section = '', list?: string) => (list ? listsOf(section).find((l) => l.id === list) : listsOf(section)[0]);
 
-export const listUrl = (id: ListId = 'primes') => resolve('/import/[[list]]', { list: id === 'primes' ? undefined : id });
+export function listUrl(id: ListId = 'primes') {
+	const { section } = LISTS.find((l) => l.id === id)!;
+	return resolve('/[section]/[[list]]', { section, list: listsOf(section)[0].id === id ? undefined : id });
+}
 
 /** The tabs of a list. Whatever is named nowhere goes to Other. */
 const TABS: Record<string, string[]> = {

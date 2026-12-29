@@ -38,7 +38,7 @@ export const GET: RequestHandler = async (event) => {
 	}
 	const result = await logIn(event, identity);
 	if (result !== 'done') return back(result);
-	// New people start with the checklist.
+	// New people start with the inventory.
 	const { imported } = await getSettings((await accountFor(identity, event.locals.account)).account!);
 	redirect(303, safeReturn(started.to ?? '', origin) ?? (imported ? resolve('/') : listUrl()));
 };

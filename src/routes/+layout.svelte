@@ -9,7 +9,7 @@
 	import IconButton from '#lib/components/IconButton.svelte';
 	import Logo from '#lib/components/Logo.svelte';
 	import ThemeButton from '#lib/components/ThemeButton.svelte';
-	import { LISTS, listUrl } from '#lib/lists.ts';
+	import { listAt, listsOf, listUrl, SECTIONS } from '#lib/lists.ts';
 	let { data, children } = $props();
 
 	// On a wide screen the menu shrinks to icons and stays that way; on a phone it opens and closes.
@@ -24,14 +24,15 @@
 		narrow.addEventListener('change', read);
 		return () => narrow.removeEventListener('change', read);
 	});
-	// Trades and the checklist fold out in place. Going to one of their pages unfolds them too.
-	const inside = $derived({ trades: page.route.id === '/sell' || page.route.id === '/ducats' || page.route.id === '/trades', lists: page.route.id === '/import/[[list]]' });
+	// Trades, Inventory and Progress fold out in place. Going to one of their pages unfolds them too.
+	const list = $derived(page.route.id === '/[section]/[[list]]' ? listAt(page.params.section, page.params.list) : undefined);
+	const inside = $derived({ trades: page.route.id === '/sell' || page.route.id === '/ducats' || page.route.id === '/trades', inventory: list?.section === 'inventory', progress: list?.section === 'progress' });
 	const unfolded = $state(untrack(() => ({ ...inside })));
 	afterNavigate(({ from }) => {
 		open = false;
-		if (from?.route.id === page.route.id) return;
+		if (from?.route.id === page.route.id && from?.params?.section === page.params.section) return;
 		if (inside.trades) unfolded.trades = true;
-		if (inside.lists) unfolded.lists = true;
+		if (list) unfolded[list.section] = true;
 	});
 	function toggle() {
 		if (phone) return void (open = !open);
@@ -78,8 +79,10 @@
 					{@render fold('trades', 'swap', 'Trades', trades)}
 					{@render item(resolve('/rivens'), 'wave', 'Rivens', page.route.id === '/rivens')}
 					{@render item(resolve('/farm'), 'target', 'Farming', !!page.route.id?.startsWith('/farm'))}
-					{#snippet lists()}{#each LISTS as l (l.id)}{@render item(listUrl(l.id), l.icon, l.name, inside.lists && (page.params.list ?? 'primes') === l.id)}{/each}{/snippet}
-					{@render fold('lists', 'list', 'Checklist', lists)}
+					{#each SECTIONS as s (s.id)}
+						{#snippet lists()}{#each listsOf(s.id) as l (l.id)}{@render item(listUrl(l.id), l.icon, l.name, list?.id === l.id)}{/each}{/snippet}
+						{@render fold(s.id, s.icon, s.name, lists)}
+					{/each}
 				{/if}
 			</nav>
 			<div class="foot"><div class="on-desktop">{@render account()}</div><ThemeButton /></div>

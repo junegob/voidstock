@@ -1,5 +1,5 @@
 import { json } from '@sveltejs/kit';
-import { advise, fit, grade, problemWith, type EnteredStat } from '#lib/riven.ts';
+import { problemWith, type EnteredStat } from '#lib/riven.ts';
 import { estimateRiven, freshPrice, FRESH, FRESH_FOR_LISTS, getGame, isKnownItem, pricesOf, publicListings, wantPrices } from '#lib/server/catalog.ts';
 import { countAttempt, isBlocked } from '#lib/server/limits.ts';
 import * as store from '#lib/server/store.ts';
@@ -62,11 +62,6 @@ const actions: Record<string, Work> = {
 		limit(a, 'listings', 10, 60_000);
 		const { marketName } = await store.getSettings(a);
 		return { listings: marketName ? await publicListings(marketName) : null };
-	},
-	rate: async (_, b) => {
-		const { weapon, riven, rolls } = readRiven(b);
-		const names = (slug: string) => getGame().stats.find((s) => s.slug === slug)?.name ?? slug;
-		return { grades: grade(riven), fits: riven.stats.map((s) => fit(s.slug, riven.cls, weapon.best)), advice: advise(riven, rolls, weapon.best, names), best: weapon.best };
 	},
 	riven: async (a, b) => {
 		const { weapon, riven, rolls } = readRiven(b);

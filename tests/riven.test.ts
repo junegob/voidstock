@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { advise, baseValue, display, fit, grade, problemWith, range, type EnteredStat } from '../src/lib/riven.ts';
+import { advise, baseValue, display, fit, fitsWith, grade, problemWith, range, type EnteredStat } from '../src/lib/riven.ts';
+import { findOptions } from '../src/lib/search.ts';
 import type { RivenClass, RivenStat, WeaponStats } from '../src/lib/types.ts';
 
 const DAMAGE = 'base_damage_/_melee_damage';
@@ -115,4 +116,17 @@ describe('advice', () => {
 		expect(a.reasons.join(' ')).toContain('3,500 kuva');
 	});
 	it('does not guess without data', () => expect(ask([buff('multishot', 100), buff('critical_chance', 180)], 0, null).verdict).toBe('unsure'));
+});
+
+it('finds stats by parts of words and by what players call them', () => {
+	const all = [{ id: 'c', name: 'Combo Critical', also: '' }, { id: 'cc', name: 'Critical Chance', also: 'cc' }, { id: 'cd', name: 'Critical Damage', also: 'cd' }, { id: 'm', name: 'Multishot', also: 'ms' }];
+	const ids = (text: string) => findOptions(all, text).map((o) => o.id);
+	expect([ids('cd'), ids('crit d'), ids('dam crit'), ids('crit'), ids('shot'), ids('zz')]).toEqual([['cd'], ['cd'], ['cd'], ['cc', 'cd', 'c'], ['m'], []]);
+	expect(ids('')).toHaveLength(4);
+});
+
+it('knows which combinations a number fits', () => {
+	expect(fitsWith('multishot', 'rifle', 105, false, 8)).toEqual(['two buffs', 'three buffs and a curse']);
+	expect(fitsWith('multishot', 'rifle', 140, false, 8)).toEqual(['two buffs and a curse']);
+	expect(fitsWith('multishot', 'rifle', 500, false, 8)).toEqual([]);
 });

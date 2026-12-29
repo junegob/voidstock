@@ -77,6 +77,19 @@ export const unitOf = (slug: string) =>
 export const baseValue = (slug: string, cls: RivenClass): number | null =>
 	Object.hasOwn(BASE, slug) ? BASE[slug][CLASSES.indexOf(cls)] : null;
 
+/** Whether a stat can be on a weapon of this kind, as a buff or as a curse. */
+export function usableOn(stat: RivenStat, cls: RivenClass, curse: boolean): boolean {
+	if (!onClass(stat, cls)) return false;
+	return curse ? !(stat.positiveOnly || isSpliced(stat.slug) || NEVER_CURSE.has(stat.slug) || (cls === 'melee' && stat.slug === 'base_damage_/_melee_damage')) : !stat.negativeOnly;
+}
+const onClass = (stat: RivenStat, cls: RivenClass) => !stat.only || stat.only.some((t) => (cls === 'pistol' ? ['pistol', 'kitgun'] : cls === 'melee' ? ['melee', 'zaw'] : [cls]).includes(t));
+/** What players call these, for searching. */
+export const ALSO: Record<string, string> = {
+	critical_chance: 'cc', critical_damage: 'cd', multishot: 'ms', 'base_damage_/_melee_damage': 'dmg', 'fire_rate_/_attack_speed': 'fr as', status_chance: 'sc', status_duration: 'sd',
+	electric_damage: 'electricity', punch_through: 'pt', reload_speed: 'rs', magazine_capacity: 'mag', channeling_damage: 'ic', projectile_speed: 'pfs flight', weak_point_damage: 'headshot', weak_point_critical_chance: 'headshot',
+	damage_vs_corpus: 'faction', damage_vs_grineer: 'faction', damage_vs_infested: 'faction', damage_to_orokin: 'faction', damage_to_scaldra: 'faction', damage_to_techrot: 'faction'
+};
+
 export interface EnteredStat { slug: string; value: number; curse: boolean }
 export interface EnteredRiven { cls: RivenClass; rank: number; stats: EnteredStat[] }
 
@@ -117,9 +130,8 @@ export function problemWith({ cls, rank, stats }: EnteredRiven, known: RivenStat
 		const stat = known.find((k) => k.slug === s.slug);
 		if (!stat) return 'Choose a stat from the list.';
 		if (!Number.isFinite(s.value) || s.value === 0 || Math.abs(s.value) > 10_000) return `Enter the number for ${stat.name}.`;
-		const usable = !stat.only || stat.only.some((t) => (cls === 'pistol' ? ['pistol', 'kitgun'] : cls === 'melee' ? ['melee', 'zaw'] : [cls]).includes(t));
-		if (!usable) return `${stat.name} does not exist on this weapon.`;
-		if (s.curse && (stat.positiveOnly || isSpliced(s.slug) || NEVER_CURSE.has(s.slug) || (cls === 'melee' && s.slug === 'base_damage_/_melee_damage'))) return `${stat.name} is never a curse.`;
+		if (!onClass(stat, cls)) return `${stat.name} does not exist on this weapon.`;
+		if (s.curse && !usableOn(stat, cls, true)) return `${stat.name} is never a curse.`;
 		if (!s.curse && stat.negativeOnly) return `${stat.name} is always a curse.`;
 	}
 	return null;
@@ -152,6 +164,16 @@ export function grade({ cls, rank, stats }: EnteredRiven): Grade[] {
 		const quality = curse ? 1 - roll : roll;
 		return { slug, curse, status: 'ok', quality, margin: Math.min(0.5, step / (r.high - r.low)), letter: letterFor(quality), range: shown };
 	});
+}
+
+/** Which combinations a number is possible with. Ranges depend on them, so before everything is entered a right number can look wrong. */
+export function fitsWith(slug: string, cls: RivenClass, value: number, curse: boolean, rank: number): string[] {
+	const size = sizeOf(slug, value);
+	return Object.keys(LAYOUT).filter((k) => {
+		const [buffs, curses] = k.split('-').map(Number);
+		const r = range(slug, cls, buffs, curses, curse, rank);
+		return r && size >= r.low * 0.995 && size <= r.high * 1.005;
+	}).map((k) => ({ '2-0': 'two buffs', '2-1': 'two buffs and a curse', '3-0': 'three buffs', '3-1': 'three buffs and a curse' })[k]!);
 }
 
 export type Fit = 0 | 1 | 2 | 3;

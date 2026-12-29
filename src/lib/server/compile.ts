@@ -263,7 +263,8 @@ export function compileWeapons(weapons: MarketWeapon[], items: WfcdItem[], offic
 		const variants = w.group === 'kitgun' || w.group === 'zaw' ? [] : armed.filter((i) => i.uniqueName === w.gameRef || same.test(i.name!));
 		// The strongest variant decides: that is the one people put the riven on.
 		const top = variants.sort((a, b) => score(b) - score(a))[0];
-		return [{ slug: w.slug, name, cls, best: top ? toStats(top) : null }];
+		const image = (variants.find((i) => i.name === name) ?? top ?? items.find((i) => i.name === name))?.imageName;
+		return [{ slug: w.slug, name, cls, best: top ? toStats(top) : null, ...(image && { image }) }];
 	}).sort((a, b) => a.name.localeCompare(b.name));
 }
 const score = (i: WfcdItem) => (i.criticalChance ?? 0) * (i.criticalMultiplier ?? 1) + (i.procChance ?? 0);
@@ -291,18 +292,43 @@ export function parseWeekly(text: string): WeeklyRiven[] {
 	});
 }
 
-export interface Region { name: string; systemName: string; missionName?: string; missionType?: string; masteryExp?: number }
+export interface Region { name: string; systemName: string; missionName?: string; missionType?: string; masteryExp?: number; /** 0 is a mission, 4 a dark sector, 7 a junction. The rest are hubs, arenas and duels. */ nodeType?: number; hidden?: boolean }
 /** The game's data has no points on junctions. Each gives 1,000. */
 const JUNCTION = 1000;
 /** "SPY" -> "Spy" */
 const calm = (s: string) => (s === s.toUpperCase() ? s[0] + s.slice(1).toLowerCase() : s);
-/** Only what gives mastery points. `words` turns the game's names into English. */
+/** Free Flight is no mission, and the other two are checkpoints of the Descendia. */
+const NO_MISSION = new Set(['CrewBattleNode556', 'SolNode254', 'SolNode255']);
+/** What people call these places. */
+const PLACES: Record<string, string> = { 'Höllvania': 'Höllvania, 1999', 'Dark Refractory, Deimos': 'Dark Refractory' };
+/** In Railjack, only Uranus Proxima has a Steel Path. */
+const noSteel = (planet: string) => planet.endsWith(' Proxima') && planet !== 'Uranus Proxima';
+/**
+ * The Tau System is not in the game data we load yet. From https://www.warframe.com/en/patch-notes/pc/45-0-0: all missions of a region
+ * give 1,000 points together, and 1,000 more on the Steel Path. How much a single one gives is not published, so they share it evenly.
+ */
+const TAU: Record<string, [name: string, type: string][]> = {
+	Fornax: [['Racket', 'Racket'], ['Mayhem', 'Mayhem'], ['Zoff & Jeldrin', 'Assassination'], ['Void Cascade', 'Void cascade'], ['Spy', 'Spy'], ['Survival', 'Survival']],
+	Perita: [['Olivine', 'Exterminate'], ['Ooid', 'Sandstorm Survival'], ['Coral', 'Harvest'], ['Silica', 'Engineer Defense'], ['Basalt', 'Convoy'], ['Garnet', 'Assassination']]
+};
+const TAU_POINTS = 1000;
+const tau = (): Mission[] => Object.entries(TAU).flatMap(([region, list]) =>
+	list.map(([name, type]) => ({ id: `Tau/${region}/${name}`, name, type, planet: `${region}, Tau`, points: TAU_POINTS / list.length })));
+
+/** In Duviri, but missing in the game data. */
+const ISLEWEAVER: Mission = { id: 'Duviri/Isleweaver', name: 'Isleweaver', planet: 'Duviri', type: 'Free roam', points: 0 };
+
+/** Every mission and junction, also those that give no mastery points. `words` turns the game's names into English. */
 export function compileMissions(regions: Record<string, Region>, words: Record<string, string>): Mission[] {
-	return Object.entries(regions).flatMap(([id, r]) => {
+	const origin = Object.entries(regions).flatMap(([id, r]) => {
 		const junction = r.missionType === 'MT_JUNCTION';
 		const points = junction ? JUNCTION : (r.masteryExp ?? 0);
-		const [name, planet] = [words[r.name], words[r.systemName]];
-		if (!points || !name || !planet) return [];
-		return [{ id, planet, points, type: junction ? 'Junction' : calm(words[r.missionName ?? ''] ?? 'Mission'), name: junction ? name.toLowerCase().replace(/\b\w/g, (x) => x.toUpperCase()) : name }];
+		const [name, place] = [words[r.name], words[r.systemName]];
+		const mission = junction || points > 0 || ([0, 4].includes(r.nodeType ?? 0) && r.missionType !== 'MT_PVP' && !r.hidden && !NO_MISSION.has(id));
+		// Tau comes from the list above. Once the game data has it, the list can go.
+		if (!mission || !name || !place || place in TAU) return [];
+		const planet = PLACES[place] ?? place;
+		return [{ id, planet, points, type: junction ? 'Junction' : calm(words[r.missionName ?? ''] ?? 'Mission'), name: junction ? name.toLowerCase().replace(/\b\w/g, (x) => x.toUpperCase()) : name, ...(noSteel(planet) && { steel: false as const }) }];
 	});
+	return origin.length ? [...origin, ...(origin.some((m) => m.name === ISLEWEAVER.name) ? [] : [ISLEWEAVER]), ...tau()] : [];
 }

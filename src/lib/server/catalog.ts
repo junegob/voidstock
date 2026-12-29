@@ -22,7 +22,7 @@ export const USER_AGENT = `Voidstock/${version} (+https://junegob.eu/voidstock; 
 const MINUTE = 60_000;
 const DAY = 86_400_000;
 /** Raise this when compile.ts changes, so that stored game data is replaced right after an update. */
-const GAME_SHAPE = 8;
+const GAME_SHAPE = 9;
 export const FRESH = 10 * MINUTE;
 /** The long list of parts does not need prices to the minute, and asking for all of them that often would be rude. */
 export const FRESH_FOR_LISTS = 6 * 60 * MINUTE;
@@ -76,7 +76,7 @@ function use(data: GameData, items: c.MarketItem[], at: number) {
 	game = data;
 	gameAt = at;
 	images = new Map(items.filter(c.isPrimeSet).flatMap((i) => (i.i18n.en.thumb ? [[i.i18n.en.thumb.split('/').pop()!, ASSETS + i.i18n.en.thumb] as [string, string]] : [])));
-	for (const { image } of data.craftables) if (image && !images.has(image)) images.set(image, PICTURES + encodeURIComponent(image));
+	for (const { image } of [...data.craftables, ...data.weapons]) if (image && !images.has(image)) images.set(image, PICTURES + encodeURIComponent(image));
 	known = new Set(data.primes.flatMap((p) => [p.id, ...p.parts.map((x) => x.id)]));
 }
 export const isKnownItem = (id: string) => known.has(id);
@@ -131,7 +131,7 @@ const loadOrigins = () =>
 
 /** The star chart. Without it that list is empty, and everything else works. */
 const loadMissions = () =>
-	cached('missions', DAY, async () => {
+	cached('missions-2', DAY, async () => {
 		const missions = c.compileMissions(await (await outside(`${PLUS}/ExportRegions.json`)).json(), await (await outside(`${PLUS}/dict.en.json`)).json());
 		if (!missions.length) throw new Error('no missions in it');
 		return missions;

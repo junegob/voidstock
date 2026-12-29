@@ -62,7 +62,7 @@
 			<h2>Start with what you own</h2>
 			<p>One tap per part, and you can stop at any time.</p>
 		{/if}
-		{#if !m.imported}<a class="button go" href={listUrl()}>Open checklist</a>{/if}
+		{#if !m.imported}<a class="button go" href={listUrl()}>Open inventory</a>{/if}
 	</Hero>
 	<ul class="tiles">
 		<li class="card rise"><span class="emblem"><Icon name="swap" /></span><p><span><a href={resolve('/ducats')}>To trade for ducats</a></span><strong>{m.ducats.toLocaleString('en')}</strong></p></li>

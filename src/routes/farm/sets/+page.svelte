@@ -41,7 +41,7 @@
 		// Goals first, then what is closest, then what your own relics can give.
 		.sort((a, b) => Number(!!progress[b.p.ref]?.goal) - Number(!!progress[a.p.ref]?.goal) || (id === 'done' ? 0 : lacks(a) - lacks(b) || reachable(b) - reachable(a)) || a.p.name.localeCompare(b.p.name)) }))
 		.filter(({ id, rows }) => rows.length && (words || tab === 'all' || (tab === 'craft' ? id !== 'new' && id !== 'done' : tab === id))));
-	const EMPTY = { craft: 'Nothing started yet. Enter your parts in the checklist, or look at the sets you have not started.', new: 'You have started every set.', done: 'Nothing crafted yet.', all: 'No sets here.' };
+	const EMPTY = { craft: 'Nothing started yet. Enter your parts in the inventory, or look at the sets you have not started.', new: 'You have started every set.', done: 'Nothing crafted yet.', all: 'No sets here.' };
 	const open = $derived(list.find((x) => x.p.slug === data.open));
 
 	let prices = $state<Record<string, Price | null>>({});

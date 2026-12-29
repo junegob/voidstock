@@ -109,7 +109,7 @@
 <div class={['split', { open: item, single: !item }]}>
 	<div class="stack">
 		{#if view === 'advice'}
-			{#if !free.length}<p class="card empty">Nothing is free to sell. Copies for primes you haven't crafted yet are kept. <a href={listUrl()}>Open checklist</a></p>{/if}
+			{#if !free.length}<p class="card empty">Nothing is free to sell. Copies for primes you haven't crafted yet are kept. <a href={listUrl()}>Open inventory</a></p>{/if}
 			{#if waiting}<p class="small" role="status">Loading {waiting} {waiting === 1 ? 'price' : 'prices'}, two per second.</p>{/if}
 			{#if sell.length}<section class="card"><h2>Sell for platinum</h2><ul class="rows">{#each sell as r (r.id)}{@render row(r, 'sell')}{/each}</ul></section>{/if}
 			{#if unknown.length}<section class="card"><h2>No price</h2><p class="small">Nobody online sells these, or the price is still loading. Check before you trade them for ducats.</p><ul class="rows">{#each unknown as r (r.id)}{@render row(r, 'unknown')}{/each}</ul></section>{/if}

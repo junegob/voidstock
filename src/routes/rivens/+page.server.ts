@@ -5,5 +5,5 @@ import type { PageServerLoad } from './$types';
 
 export const load = (async ({ locals, url }) => {
 	const { weapons, stats } = getGame();
-	return { rivens: await getRivens(needAccount(locals, url)), weapons: weapons.map(({ slug, name, cls }) => ({ slug, name, cls })), stats };
+	return { rivens: await getRivens(needAccount(locals, url)), weapons, stats };
 }) satisfies PageServerLoad;

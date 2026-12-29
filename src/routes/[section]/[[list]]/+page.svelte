@@ -14,7 +14,7 @@
 	import StarChart from '#lib/components/StarChart.svelte';
 	import TextBox from '#lib/components/TextBox.svelte';
 	import { HELMINTH_ABILITY } from '#lib/helminth.ts';
-	import { LISTS, listUrl, tabOf, tabsOf, type ListId } from '#lib/lists.ts';
+	import { listAt, listsOf, listUrl, SECTIONS, tabOf, tabsOf, type ListId } from '#lib/lists.ts';
 	import { bySection, chartPoints, HIGHEST_RANK, INTRINSICS, pieceName } from '#lib/mastery.ts';
 	import { completion, isCrafted, type Counts, type ProgressMap } from '#lib/stock.ts';
 	interface Buildable { ref: string; name: string; kind: string; parts: { id: string; name: string; n: number; other?: boolean }[] }
@@ -29,8 +29,9 @@
 	const relics = $state<Counts>(untrack(() => ({ ...data.relics })));
 	const progress = $state<ProgressMap>(untrack(() => structuredClone($state.snapshot(data.progress))));
 	const saver = new Saver();
-	const step = $derived((page.params.list ?? 'primes') as ListId);
-	const list = $derived(LISTS.find((l) => l.id === step)!);
+	const list = $derived(listAt(page.params.section, page.params.list)!);
+	const step: ListId = $derived(list.id);
+	const section = $derived(SECTIONS.find((s) => s.id === list.section)!);
 	const FILTERS = {
 		primes: [['all', 'Everything'], ['missing', 'Missing parts'], ['complete', 'Complete'], ['open', 'Not crafted']],
 		blueprints: [['open', 'Not crafted'], ['missing', 'Missing parts'], ['complete', 'Complete'], ['all', 'Everything']],
@@ -141,7 +142,7 @@
 	const feedable = $derived(data.items.filter((i) => i.helminth).map((i) => ({ ...i, ability: HELMINTH_ABILITY[i.name] })).sort((a, b) => (a.ability ?? a.name).localeCompare(b.ability ?? b.name)));
 	const fed = $derived(feedable.filter((i) => progress[i.ref]?.helminth).length);
 	const shownRelics = $derived(step === 'relics' ? data.relicNames.filter((r) => relicFits(r) && fits(r.name)) : []);
-	const missionFits = (m: { id: string; name: string; planet: string; type: string }) => fits(`${m.name} ${m.planet} ${m.type}`) && (filter === 'all' || (before.missions[m.id] ?? 0) < (filter === 'open' ? 1 : 2));
+	const missionFits = (m: (typeof data.missions)[number]) => fits(`${m.name} ${m.planet} ${m.type}`) && (filter === 'all' || (before.missions[m.id] ?? 0) < (filter === 'open' || m.steel === false ? 1 : 2));
 	const total = $derived(Object.values(parts).reduce((a, b) => a + b, 0));
 
 	const targets = () => [...(grid?.querySelectorAll<HTMLElement>('[data-tap]') ?? [])];
@@ -237,8 +238,8 @@
 
 <div class="bar-top">
 	<div class="head">
-		<h1>Checklist <span class="where">{list.name}</span></h1>
-		<select class="lists" aria-label="List" value={step} onchange={(e) => goto(listUrl(e.currentTarget.value as ListId))}>{#each LISTS as l (l.id)}<option value={l.id}>{l.name}</option>{/each}</select>
+		<h1>{section.name} <span class="where">{list.name}</span></h1>
+		<select class="lists" aria-label="List" value={step} onchange={(e) => goto(listUrl(e.currentTarget.value as ListId))}>{#each SECTIONS as s (s.id)}<optgroup label={s.name}>{#each listsOf(s.id) as l (l.id)}<option value={l.id}>{l.name}</option>{/each}</optgroup>{/each}</select>
 		<div class="tools">
 			<span class="small" role="status">{saver.state === 'saved' ? 'Saved' : saver.state === 'saving' ? 'Saving' : `${saver.problem} Trying again`}</span>
 			<IconButton type="button" icon="undo" label={history.length ? `Undo: ${history.at(-1)!.what}` : 'Nothing to undo'} disabled={!history.length} onclick={undo} />
@@ -292,7 +293,7 @@
 			<div class="many">{#each names as name (name)}{@render chip('ranks', name, `${name} intrinsic`, name, 1)}{/each}</div>
 		{/each}
 	{:else if step === 'missions'}
-		<p class="hint">Tap Normal or Steel Path to mark a whole planet, or open it for single missions. Only what gives mastery points is listed.</p>
+		<p class="hint">Tap Normal or Steel Path to mark a whole planet, or open it for single missions. The Origin System's special regions and Railjack give no mastery points.</p>
 		{#if data.missions.length}
 			<StarChart missions={data.missions} done={missions} unfold={words.length > 0 || filter !== 'all'} set={(what, to) => change(what, Object.entries(to).map(([key, n]) => ({ kind: 'missions', key, to: n })))}
 				fits={missionFits} />
