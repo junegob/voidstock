@@ -56,6 +56,7 @@ export const load = (async ({ locals, untrack, url }) => {
 		credits, resources, dates, 
 		all: resourceList(craftables).map(({ ref, name }) => ({ ref, name, image: game.resources?.[ref]?.image ?? null, where: game.where?.[ref] ?? null, group: resourceGroup(ref, game.resources?.[ref]?.type) })),
 		easy: easyMastery(game, free, mine, resources, progress, gear, ranks, chart),
+		chartAll: chartPoints(game.missions ?? [], Object.fromEntries((game.missions ?? []).map((m) => [m.id, 2]))),
 		ranks, chart, scored: craftables.filter((c) => progress[c.ref]?.mastered).map(({ ref, points, forty }) => ({ ref, points, forty })),
 		mastery: [...kinds].map(([kind, k]) => ({ kind, ...k })).sort((a, b) => bySection(a.kind, b.kind))
 	};

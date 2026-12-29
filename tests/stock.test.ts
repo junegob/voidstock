@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { advise, availableCopies, beatenBy, bestSales, completion, copiesOnSale, dealOf, fitCopies, pickDucats, pickPlatinum, protectedCopies, roomFor, suggestPrice } from '../src/lib/stock.ts';
+import { advise, availableCopies, beatenBy, bestSales, completion, copiesOnSale, dealOf, fitCopies, pickDucats, protectedCopies, roomFor, suggestPrice } from '../src/lib/stock.ts';
 import type { Prime } from '../src/lib/types.ts';
 
 const part = (id: string, n = 1, ducats = 45) => ({ id, slug: id, name: id, short: id, ducats, n });
@@ -122,16 +122,6 @@ describe('choosing what to sell', () => {
 		expect(bestSales({ set: 50, bp: 5, blade: 20 }, free, sets)).toEqual({ set: 2, blade: 1 });
 		expect(bestSales({ set: 40, bp: 5, blade: 20 }, free, sets)).toEqual({ bp: 2, blade: 5 });
 		expect(bestSales({ blade: 20 }, free, sets)).toEqual({ blade: 5 });
-	});
-	it('picks the fewest sales, and the cheapest last one that is enough', () => {
-		const prices = { a: 50, b: 20, c: 10 };
-		const counts = { a: 2, b: 2, c: 3 };
-		expect(pickPlatinum(50, counts, prices)).toEqual({ a: 1 });
-		expect(pickPlatinum(58, counts, prices)).toEqual({ a: 1, c: 1 });
-		expect(pickPlatinum(15, counts, prices)).toEqual({ b: 1 });
-		expect(pickPlatinum(105, counts, prices)).toEqual({ a: 2, c: 1 });
-		expect(pickPlatinum(170, counts, prices)).toEqual(counts);
-		expect(pickPlatinum(171, counts, prices)).toBeNull();
 	});
 });
 

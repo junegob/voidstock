@@ -12,10 +12,10 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import PartCard from '#lib/components/PartCard.svelte';
-	import PickHero from '#lib/components/PickHero.svelte';
+	import HeroFigure from '#lib/components/HeroFigure.svelte';
 	import Picker from '#lib/components/Picker.svelte';
 	import Picture from '#lib/components/Picture.svelte';
-	import { advise, bestSales, fitCopies, pickPlatinum, roomFor, spareText, type Counts } from '#lib/stock.ts';
+	import { advise, bestSales, fitCopies, roomFor, spareText, type Counts } from '#lib/stock.ts';
 	import type { Price } from '#lib/types.ts';
 	let { data } = $props();
 
@@ -46,25 +46,13 @@
 	/** Never more than there is, also when a set and its parts are chosen. */
 	const fitting = $derived(fitCopies(chosen, copies, data.contents));
 	const picked = $derived(sum(fitting.counts));
-	let need = $state<number | null>(null);
-	let short = $state('');
 	let busy = $state(false);
-	function pick(n: number) {
-		const found = pickPlatinum(n, best, worth);
-		chosen = found ?? best;
-		short = found ? '' : `That is everything worth selling, ${(n - ready.platinum).toLocaleString('en')} p short.`;
-	}
-	function clear() {
-		chosen = {};
-		short = '';
-	}
 	async function markAll() {
 		problem = '';
 		busy = true;
 		try {
 			await send('sell-all', { sales: Object.entries(fitting.counts).map(([item, quantity]) => ({ item, quantity, price: worth[item] })) });
-			clear();
-			need = null;
+			chosen = {};
 			view = 'open';
 		} catch (e) {
 			problem = (e as Problem).message;
@@ -171,9 +159,9 @@
 {#snippet card(r: Row)}
 	{const n = $derived(fitting.counts[r.id] ?? 0)}
 	{#if r.platinum}
-		<PartCard name={r.name} image={r.image} about="{spareText(r)} · {ago(r.price!.at)}" {n} max={n + roomFor(r.id, fitting.left, data.contents)} sum="{(n * r.platinum).toLocaleString('en')} p" onchange={(to) => { chosen[r.id] = to; short = ''; }}>
-			{#snippet value()}{r.platinum} p{/snippet}
-			<a class="button icon quiet" href="?item={r.id}" data-sveltekit-noscroll aria-label="Sellers and price of {r.name}" title="Sellers and price"><Icon name="sliders" /></a>
+		<PartCard name={r.name} image={r.image} about={spareText(r)} {n} max={n + roomFor(r.id, fitting.left, data.contents)} onchange={(to) => (chosen[r.id] = to)}>
+			{#snippet action()}<a class="button icon quiet" href="?item={r.id}" data-sveltekit-noscroll aria-label="Sellers and price of {r.name}" title="Sellers and price"><Icon name="sliders" /></a>{/snippet}
+			<strong>{r.platinum} p</strong><span class="small">{ago(r.price!.at)}</span>
 		</PartCard>
 	{:else}
 		<li class="card other"><Picture file={r.image} size={56} /><span class="grow"><strong>{r.name}</strong><span class="small">{spareText(r)} · {r.price ? `no sellers, ${ago(r.price.at)}` : waiting ? 'loading' : 'no price'}</span></span><a class="button" href="?item={r.id}" data-sveltekit-noscroll aria-label="Set a price for {r.name}">Set a price</a></li>
@@ -189,19 +177,18 @@
 <div>
 		{#if view === 'advice'}
 			{#if rows.length}
-				<PickHero art={[...new Set([...sell, ...rows].flatMap((r) => r.image ?? []))].slice(0, 4)} title="Worth selling" amount={ready.platinum} unit="platinum" bind:need onpick={pick} disabled={!sell.length}
+				<HeroFigure art={[...new Set([...sell, ...rows].flatMap((r) => r.image ?? []))].slice(0, 4)} title="Worth selling" amount={ready.platinum} unit="platinum"
 					text={ready.n ? `${things(ready.n)}, at the lowest online prices` : `Nothing sells for your limit of ${data.threshold} p or more.`} />
 				<div class="tools"><div class="segments" role="group" aria-label="Order">{#each SORTS as [id, name] (id)}<button type="button" aria-pressed={sort === id} onclick={() => (sort = id)}>{name}</button>{/each}</div></div>
 			{:else}<p class="card empty">You have nothing to spare. Copies for primes you haven't crafted yet are kept. <a href={listUrl()}>Open inventory</a></p>{/if}
 			{#if waiting}<p class="small gap" role="status">Loading {waiting} {waiting === 1 ? 'price' : 'prices'}, two per second.</p>{/if}
-			{#if rows.length}<p class="small gap">Tap a card once for every copy you want to sell.</p>{/if}
 			{#if sell.length}<ul class="part-cards" aria-label="Sell for platinum">{#each sell as r (r.id)}{@render card(r)}{/each}</ul>{/if}
 			{#if unknown.length}<section><h2>No price</h2><p class="small">Nobody online sells these, or the price is still loading. Check before you trade them for ducats.</p><ul class="part-cards">{#each unknown as r (r.id)}{@render card(r)}{/each}</ul></section>{/if}
-			{#if low.length}<section><h2>Below your limit of {data.threshold} p</h2><p class="small">Better as <a href={resolve('/ducats')}>ducats</a>, but you can sell them too.</p><ul class="part-cards">{#each low as r (r.id)}{@render card(r)}{/each}</ul></section>{/if}
-			{#if picked.n}<Basket total="{picked.platinum.toLocaleString('en')} platinum" about={short || things(picked.n)} action="Mark for sale" {busy} ondo={markAll} onclear={clear} />{/if}
+			{#if low.length}<section><h2>Below your limit of {data.threshold} p</h2><ul class="part-cards">{#each low as r (r.id)}{@render card(r)}{/each}</ul></section>{/if}
+			{#if picked.n}<Basket total="{picked.platinum.toLocaleString('en')} platinum" about={things(picked.n)} action="Mark for sale" {busy} ondo={markAll} onclear={() => (chosen = {})} />{/if}
 		{:else if view === 'open'}
 			{#if data.sales.length}
-				<PickHero art={[...new Set(data.sales.flatMap((s) => s.image ?? []))].slice(0, 4)} title="Waiting for buyers" amount={asked} unit="platinum" text="{things(data.sales.reduce((n, s) => n + s.quantity, 0))} for sale. Post them at warframe.market yourself, and tick them off here when they are sold." />
+				<HeroFigure art={[...new Set(data.sales.flatMap((s) => s.image ?? []))].slice(0, 4)} title="Waiting for buyers" amount={asked} unit="platinum" text="{things(data.sales.reduce((n, s) => n + s.quantity, 0))} for sale. Post them at warframe.market yourself, and tick them off here when they are sold." />
 			{/if}
 			<ul class="part-cards">
 				{#each data.sales as s (s.id)}
@@ -270,7 +257,8 @@
 	.undo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 	@media (min-width: 801px) { .head > .segments { margin-left: auto; } }
 	section { margin-top: 24px; }
-	section .small { margin-bottom: 10px; }
+	section > .small { margin-bottom: 10px; }
+	section > h2 { margin-bottom: 6px; }
 	.other { display: flex; align-items: center; gap: 12px; padding: 12px; }
 	.other .small, .other strong { display: block; margin: 0; }
 	.sale { display: flex; flex-direction: column; gap: 10px; padding: 12px; }

@@ -2,8 +2,12 @@
 	import TradesTitle from '#lib/components/TradesTitle.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { Problem, send, today } from '#lib/client.svelte.ts';
+	import Drawer from '#lib/components/Drawer.svelte';
+	import Empty from '#lib/components/Empty.svelte';
+	import HeroFigure from '#lib/components/HeroFigure.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
+	import Picture from '#lib/components/Picture.svelte';
 	import TextBox from '#lib/components/TextBox.svelte';
 	let { data } = $props();
 
@@ -28,9 +32,9 @@
 	let hover = $state<number | null>(null);
 
 	const byItem = $derived.by(() => {
-		const items = new Map<string, { name: string; sum: number; sold: number; bought: number }>();
+		const items = new Map<string, { name: string; image: string | null; sum: number; sold: number; bought: number }>();
 		for (const t of data.trades) {
-			const i = items.get(t.name) ?? { name: t.name, sum: 0, sold: 0, bought: 0 };
+			const i = items.get(t.name) ?? { name: t.name, image: t.image, sum: 0, sold: 0, bought: 0 };
 			i.sum += signed(t);
 			i[t.kind === 'sell' ? 'sold' : 'bought'] += t.quantity;
 			items.set(t.name, i);
@@ -62,29 +66,14 @@
 	let notes = $state('');
 </script>
 
+{#snippet picture(file: string | null)}{#if file}<Picture {file} size={44} />{:else}<span class="emblem"><Icon name="swap" /></span>{/if}{/snippet}
 
-<div class="head"><TradesTitle current="trades" /><IconButton type="button" class={adding ? 'quiet' : 'primary'} icon={adding ? 'cross' : 'plus'} label={adding ? 'Close' : 'Log a trade'} onclick={() => (adding = !adding)} /></div>
+<div class="head"><TradesTitle current="trades" /><button type="button" class="primary" onclick={() => (adding = true)}><Icon name="plus" />Log a trade</button></div>
 <div class="stack">
-	<div aria-live="polite">{#if problem}<p class="notice error">{problem}</p>{/if}</div>
-	{#if adding}
-		<form class="card form" onsubmit={add}>
-			<div class="segments"><button type="button" aria-pressed={form.kind === 'sell'} onclick={() => (form.kind = 'sell')}>Sold</button><button type="button" aria-pressed={form.kind === 'buy'} onclick={() => (form.kind = 'buy')}>Bought</button></div>
-			<label>Item<TextBox label="Item" list="items" required maxlength={120} bind:value={form.name} autocomplete="off" /></label>
-			<datalist id="items">{#if form.name.trim().length > 1}{#each data.items.filter((i) => i.name.toLowerCase().includes(form.name.trim().toLowerCase())).slice(0, 12) as i (i.id)}<option value={i.name}></option>{/each}{/if}</datalist>
-			<div class="row">
-				<label>Quantity<input type="number" min="1" max="9999" required bind:value={form.quantity} /></label>
-				<label>Platinum in total<input type="number" min="0" required bind:value={form.platinum} /></label>
-				<label>Date<input type="date" required max={today()} bind:value={form.date} /></label>
-			</div>
-			<label>Notes<TextBox label="Notes" maxlength={500} bind:value={form.notes} /></label>
-			{#if item}<label class="check"><input type="checkbox" bind:checked={form.move} />{form.kind === 'sell' ? 'Take it out of my parts' : 'Add it to my parts'}</label>{/if}
-			<div class="actions"><button class="primary">Save trade</button></div>
-		</form>
-	{/if}
+	<div aria-live="polite">{#if problem && !adding}<p class="notice error">{problem}</p>{/if}</div>
 	{#if data.trades.length}
-		<section class="card">
-			<div class="sums"><p><span class="small">Profit</span><strong>{plus(total)}</strong></p><p><span class="small">Earned</span><strong>{earned.toLocaleString('en')} p</strong></p><p><span class="small">Spent</span><strong>{(earned - total).toLocaleString('en')} p</strong></p></div>
-			{#if months.length}
+		<HeroFigure title="Profit" amount="{total > 0 ? '+' : total < 0 ? '−' : ''}{Math.abs(total).toLocaleString('en')}" unit="platinum" text="{earned.toLocaleString('en')} p earned, {(earned - total).toLocaleString('en')} p spent" art={[...new Set(data.trades.flatMap((t) => t.image ?? []))].slice(0, 4)} />
+		{#if months.length}<section class="card">
 				<h2>Profit per month</h2>
 				<div class="chart" role="group" aria-label="Profit per month">
 					<div class="axis small" style="height: {HIGH}px"><span style="top: {y(top)}px">{top ? top.toLocaleString('en') : ''}</span><span style="top: {y(0)}px">0</span>{#if low}<span style="top: {y(low)}px">−{Math.abs(low).toLocaleString('en')}</span>{/if}</div>
@@ -100,15 +89,15 @@
 					<div class="months small">{#each months as m (m.key)}<span>{m.name}</span>{/each}</div>
 				</div>
 				<details><summary class="small">As a table</summary><table class="small"><thead><tr><th>Month</th><th>Profit</th></tr></thead><tbody>{#each months as m (m.key)}<tr><td>{m.long}</td><td>{plus(m.sum)}</td></tr>{/each}</tbody></table></details>
-			{/if}
-		</section>
+		</section>{/if}
 		<div class="segments"><button type="button" aria-pressed={view === 'log'} onclick={() => (view = 'log')}>Log</button><button type="button" aria-pressed={view === 'items'} onclick={() => (view = 'items')}>Per item</button></div>
 		<ul class="card rows list">
 			{#if view === 'items'}
-				{#each byItem as i (i.name)}<li class="line"><span class="grow"><strong>{i.name}</strong><span class="small">{[i.sold && `${i.sold} sold`, i.bought && `${i.bought} bought`].filter(Boolean).join(', ')}</span></span><span class="number"><strong>{plus(i.sum)}</strong></span></li>{/each}
+				{#each byItem as i (i.name)}<li class="line">{@render picture(i.image)}<span class="grow"><strong>{i.name}</strong><span class="small">{[i.sold && `${i.sold} sold`, i.bought && `${i.bought} bought`].filter(Boolean).join(', ')}</span></span><span class="number"><strong>{plus(i.sum)}</strong></span></li>{/each}
 			{:else}
 				{#each data.trades as t (t.id)}
 					<li class="line">
+						{@render picture(t.image)}
 						<span class="grow"><strong>{t.name}{#if t.quantity > 1} ×{t.quantity}{/if}</strong><span class="small">{t.kind === 'sell' ? 'Sold' : 'Bought'} {new Date(t.date + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}{#if t.notes && editing !== t.id} · {t.notes}{/if}</span>
 							{#if editing === t.id}<form class="inline" onsubmit={async (e) => { e.preventDefault(); if (await run('notes', { id: t.id, notes })) editing = null; }}><TextBox label="Notes" maxlength={500} bind:value={notes} /><button class="icon" aria-label="Save notes" title="Save"><Icon name="check" /></button></form>{/if}</span>
 						<span class="number"><strong>{plus(signed(t))}</strong></span>
@@ -118,13 +107,32 @@
 				{/each}
 			{/if}
 		</ul>
-	{:else if !adding}<p class="card empty">No trades yet. Sales you mark as sold show up here.</p>{/if}
+	{:else}<Empty icon="clock" title="No trades yet" text="Sales you mark as sold show up here, and you can log others yourself." />{/if}
 </div>
+{#if adding}
+	<Drawer title="Log a trade" label="Log a trade" unsaved={!!form.name} onclose={() => (adding = false)}>
+		<form class="form fill" onsubmit={add}>
+			{#if problem}<p class="notice error" role="alert">{problem}</p>{/if}
+			<div class="segments"><button type="button" aria-pressed={form.kind === 'sell'} onclick={() => (form.kind = 'sell')}>Sold</button><button type="button" aria-pressed={form.kind === 'buy'} onclick={() => (form.kind = 'buy')}>Bought</button></div>
+			<label>Item<TextBox label="Item" list="items" required maxlength={120} bind:value={form.name} autocomplete="off" /></label>
+			<datalist id="items">{#if form.name.trim().length > 1}{#each data.items.filter((i) => i.name.toLowerCase().includes(form.name.trim().toLowerCase())).slice(0, 12) as i (i.id)}<option value={i.name}></option>{/each}{/if}</datalist>
+			<div class="row">
+				<label>Quantity<input type="number" min="1" max="9999" required bind:value={form.quantity} /></label>
+				<label>Platinum in total<input type="number" min="0" required bind:value={form.platinum} /></label>
+				<label>Date<input type="date" required max={today()} bind:value={form.date} /></label>
+			</div>
+			<label>Notes<TextBox label="Notes" maxlength={500} bind:value={form.notes} /></label>
+			{#if item}<label class="check"><input type="checkbox" bind:checked={form.move} />{form.kind === 'sell' ? 'Take it out of my parts' : 'Add it to my parts'}</label>{/if}
+			<div class="actions"><button class="primary">Save trade</button></div>
+		</form>
+	</Drawer>
+{/if}
 
 <style>
-	.sums { display: flex; flex-wrap: wrap; gap: 8px 36px; margin-bottom: 18px; }
-	.sums strong { display: block; font-size: 22px; font-weight: 650; }
 	h2 { margin-bottom: 14px; }
+	.stack > :global(.hero) { margin: 0; }
+	.stack > [aria-live]:not(:has(*)) { position: absolute; }
+	.fill { flex: 1; align-content: start; min-height: 0; padding: 16px 20px 20px; overflow-y: auto; }
 	.list { padding: 6px 12px; }
 	.list .line { padding-inline: 4px; }
 	.chart { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px; }

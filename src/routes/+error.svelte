@@ -1,14 +1,9 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
+	import Empty from '#lib/components/Empty.svelte';
+	const title = $derived(page.status === 404 ? 'Not found' : 'That did not work');
 </script>
-<svelte:head><title>Something is missing – Voidstock</title></svelte:head>
-<div class="narrow card">
-<h1>{page.status === 404 ? 'Not found' : 'That did not work'}</h1>
-<p>{page.error?.message}</p>
-<p><a href={resolve('/')}>Back to the start</a></p>
-</div>
-
-<style>
-	.narrow { display: grid; gap: 10px; }
-</style>
+<svelte:head><title>{title} – Voidstock</title></svelte:head>
+<h1 class="visually-hidden">{title}</h1>
+<Empty icon={page.status === 404 ? 'search' : 'refresh'} {title} text={page.error?.message}><a class="button" href={resolve('/')}>Back to the start</a></Empty>

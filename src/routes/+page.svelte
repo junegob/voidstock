@@ -65,9 +65,9 @@
 		{#if !m.imported}<a class="button go" href={listUrl()}>Open inventory</a>{/if}
 	</Hero>
 	<ul class="tiles">
-		<li class="card rise"><span class="emblem"><Icon name="swap" /></span><p><span><a href={resolve('/ducats')}>To trade for ducats</a></span><strong>{m.ducats.toLocaleString('en')}</strong></p></li>
-		<li class="card rise"><span class="emblem"><Icon name="tag" /></span><p><span>For sale</span><strong>{m.open}</strong></p></li>
-		<li class="card rise"><span class="emblem"><Icon name="layers" /></span><p><span>Complete sets</span><strong>{m.complete}</strong></p></li>
+		<li class="card rise"><span class="emblem"><Icon name="coin" /></span><p><span><a href={resolve('/ducats')}>To trade for ducats</a></span><strong>{m.ducats.toLocaleString('en')}</strong></p></li>
+		<li class="card rise"><span class="emblem"><Icon name="tag" /></span><p><span><a href={resolve('/sell')}>For sale</a></span><strong>{m.open}</strong></p></li>
+		<li class="card rise"><span class="emblem"><Icon name="layers" /></span><p><span><a href={resolve('/farm/sets')}>Complete sets</a></span><strong>{m.complete}</strong></p></li>
 	</ul>
 	<div aria-live="polite">{#if problem}<p class="notice error">{problem}</p>{/if}</div>
 	<div class="columns">
@@ -87,7 +87,7 @@
 			<div class="between"><h2>Worth selling</h2><a class="small" href={resolve('/sell')}>Sell</a></div>
 			<ul class="rows">
 				{#each m.best as r (r.id)}
-					<li><a class="line" href="{resolve('/sell')}?item={r.id}"><Picture file={r.image} size={44} /><span class="grow"><strong>{r.name}</strong><span class="small">{r.free} free</span></span><span class="number"><strong>{r.price!.suggested} p</strong><span class="small">{ago(r.price!.at)}</span></span></a></li>
+					<li><a class="line" href="{resolve('/sell')}?item={r.id}"><Picture file={r.image} size={44} /><span class="grow"><strong>{r.name}</strong><span class="small">{r.free} spare</span></span><span class="number"><strong>{r.price!.suggested} p</strong><span class="small">{ago(r.price!.at)}</span></span></a></li>
 				{:else}<li class="empty">{m.unknown ? `No price yet for ${m.unknown} spare ${m.unknown === 1 ? 'part' : 'parts'}.` : `Nothing worth ${m.threshold} p or more right now.`}</li>{/each}
 			</ul>
 		</section>
@@ -139,7 +139,11 @@
 	.start strong { display: block; color: var(--text); }
 	.logins { display: flex; flex-wrap: wrap; gap: 10px; margin: 28px 0 12px; }
 	.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 16px; }
-	.tiles li { display: flex; align-items: center; gap: 14px; }
+	.tiles li { position: relative; display: flex; align-items: center; gap: 14px; }
+	.tiles li:hover { border-color: var(--accent); }
+	.tiles a { color: inherit; text-decoration: none; }
+	/* The whole card is the link. */
+	.tiles a::after { content: ''; position: absolute; inset: 0; }
 	.tiles p span { color: var(--muted); font-size: 14px; }
 	.tiles strong { display: block; font-size: 24px; font-weight: 650; }
 	/* Cards of different heights, without holes between them. */

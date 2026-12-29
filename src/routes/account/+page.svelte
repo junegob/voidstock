@@ -4,8 +4,9 @@
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { Problem, send } from '#lib/client.svelte.ts';
-	import Icon from '#lib/components/Icon.svelte';
+	import Icon, { type IconName } from '#lib/components/Icon.svelte';
 	import LoginButton from '#lib/components/LoginButton.svelte';
+	import Logo from '#lib/components/Logo.svelte';
 	import TextBox from '#lib/components/TextBox.svelte';
 	let { data, form } = $props();
 	const several = $derived(data.logins.filter((l) => l.connected).length > 1);
@@ -26,41 +27,64 @@
 </script>
 
 <svelte:head><title>{data.settings ? 'Account' : 'Log in'} – Voidstock</title></svelte:head>
-<h1>{data.settings ? 'Account' : 'Log in'}</h1>
-<div class="narrow form">
+{#snippet title(icon: IconName, text: string)}<div class="title"><span class="emblem"><Icon name={icon} /></span><h2>{text}</h2></div>{/snippet}
+
+{#if data.settings}
+	<div class="head"><h1>Account</h1><form method="POST" action="?/logout" use:enhance><button><Icon name="leave" />Log out</button></form></div>
 	<div aria-live="polite">{#if form?.problem ?? data.problem}<p class="notice error">{form?.problem ?? data.problem}</p>{/if}</div>
-	{#if data.settings}
+	<div class="columns">
 		<form class="card form" onsubmit={save}>
+			{@render title('tag', 'Selling')}
 			<label>Sell from this price in platinum<input type="number" min="0" max="100000" required bind:value={threshold} /><span>Parts that sell for less are suggested for ducats.</span></label>
 			<label>Your name at warframe.market<TextBox label="Your name at warframe.market" maxlength={200} autocomplete="off" spellcheck="false" bind:value={marketName} /><span>Optional. Shows your visible listings here. Never enter a password.</span></label>
 			<div class="actions"><button class="primary">Save</button><span role="status" class={{ bad: told && !told.ok }}>{told?.text ?? ''}</span></div>
 		</form>
-		<ul class="card">
-			{#each data.logins as l (l.id)}
-				<li>
-					<span class="who"><strong>{l.name}</strong>{#if l.connected}<small>{l.user ?? 'Connected'}</small>{/if}</span>
-					{#if !l.connected}<LoginButton provider={l.id} name={l.name} connect />
-					{:else if several}<form method="POST" action="?/disconnect" use:enhance><input type="hidden" name="provider" value={l.id} /><button class="quiet">Disconnect</button></form>{/if}
-				</li>
-			{/each}
-		</ul>
-		<div class="actions">
-			<a class="button" href={resolve('/account/export')} data-sveltekit-reload download><Icon name="download" />Export my data</a>
-			<form method="POST" action="?/logout" use:enhance><button>Log out</button></form>
-			<form method="POST" action="?/delete" use:enhance={({ cancel }) => { if (!confirm('Delete your account with all parts, trades and rivens? This cannot be undone.')) cancel(); }}><button class="quiet danger">Delete account</button></form>
+		<div class="stack">
+			<section class="card">
+				{@render title('key', 'Logins')}
+				<ul>
+					{#each data.logins as l (l.id)}
+						<li>
+							<span class="who"><strong>{l.name}</strong>{#if l.connected}<small>{l.user ?? 'Connected'}</small>{/if}</span>
+							{#if !l.connected}<LoginButton provider={l.id} name={l.name} connect />
+							{:else if several}<form method="POST" action="?/disconnect" use:enhance><input type="hidden" name="provider" value={l.id} /><button class="quiet">Disconnect</button></form>{/if}
+						</li>
+					{/each}
+				</ul>
+			</section>
+			<section class="card data">
+				{@render title('download', 'Your data')}
+				<p class="hint">There are no backups you can ask for. Export your data now and then.</p>
+				<div class="actions">
+					<a class="button" href={resolve('/account/export')} data-sveltekit-reload download><Icon name="download" />Export my data</a>
+					<form method="POST" action="?/delete" use:enhance={({ cancel }) => { if (!confirm('Delete your account with all parts, trades and rivens? This cannot be undone.')) cancel(); }}><button class="quiet danger">Delete account</button></form>
+				</div>
+			</section>
 		</div>
-		<p class="hint">There are no backups you can ask for. Export your data now and then.</p>
-	{:else}
-		<div class="card logins">{#each data.logins as l (l.id)}<LoginButton provider={l.id} name={l.name} to={data.to} />{/each}</div>
-		<p class="hint">We don't get your email address. <a href="/privacy.html#voidstock" data-sveltekit-reload>What is stored</a></p>
-		<p class="hint">By logging in you agree to the <a href="/terms.html" data-sveltekit-reload>terms of use</a>.</p>
-	{/if}
-</div>
+	</div>
+{:else}
+	<div class="login">
+		<div aria-live="polite">{#if form?.problem ?? data.problem}<p class="notice error">{form?.problem ?? data.problem}</p>{/if}</div>
+		<section class="card">
+			<span class="mark"><Logo /></span>
+			<h1>Log in</h1>
+			<div class="logins">{#each data.logins as l (l.id)}<LoginButton provider={l.id} name={l.name} to={data.to} />{/each}</div>
+			<p class="hint">We don't get your email address. <a href="/privacy.html#voidstock" data-sveltekit-reload>What is stored</a></p>
+			<p class="hint">By logging in you agree to the <a href="/terms.html" data-sveltekit-reload>terms of use</a>.</p>
+		</section>
+	</div>
+{/if}
 
 <style>
-	h1 { margin-bottom: 16px; }
-	.logins { display: grid; gap: 10px; }
-	ul { padding-block: 6px; }
+	.columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; align-items: start; }
+	.title { display: flex; align-items: center; gap: 12px; }
+	.data { display: grid; gap: 12px; }
+	.login { max-width: 420px; margin: 6vh auto 0; }
+	.login .card { display: grid; justify-items: center; gap: 12px; padding: 32px 28px; text-align: center; }
+	.login p { margin: 0; }
+	.mark { zoom: 1.7; }
+	.logins { display: grid; gap: 10px; width: 100%; margin: 8px 0; }
+	ul { margin-top: 6px; }
 	li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; }
 	li + li { border-top: 1px solid var(--line); }
 	.who { flex: 1; min-width: 0; }

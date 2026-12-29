@@ -35,6 +35,9 @@ export interface MissingNeed { name: string; n: number; /** Whether it takes mor
 export interface Suggestion { ref: string; name: string; points: number; slug: string | null; image: string | null; have: number; need: number; missing: MissingPart[]; needs: MissingNeed[]; /** Whether the game data lists any resources at all. */ knowsNeeds: boolean; from: Source[]; /** Everything it is crafted from is there. */ ready: boolean; credits: number; blueprint: number; hours: number; tooHigh: number | null }
 export interface Suggestions { level: Suggestion[]; craft: Suggestion[]; finish: Suggestion[]; buy: Suggestion[]; frames: Suggestion[]; more: Suggestion[] }
 
+/** Longer lists are cut off here. */
+export const LIMITS: Record<keyof Suggestions, number> = { level: 30, craft: 30, finish: 20, buy: 20, frames: 30, more: 60 };
+
 type Scored = Pick<Craftable, 'ref' | 'points' | 'forty'>;
 /** What everything marked as mastered, the intrinsics and `chart`, the points from missions, add up to. */
 export function pointsOf(items: Scored[], progress: ProgressMap, ranks: Counts, chart = 0): number {
@@ -102,7 +105,7 @@ export function easyMastery(game: GameData, free: Counts, relics: Counts, resour
 			knowsNeeds: c.needs.length > 0, from: c.from ?? [],
 			ready: c.needs.length > 0 && !needs.length && (resources[CREDITS] ?? 0) >= c.credits + (c.blueprint ?? 0), credits: c.credits, blueprint: c.blueprint ?? 0, hours: c.hours, tooHigh: c.mr > rank ? c.mr : null
 		};
-		if (isCrafted(progress[c.ref]) || (c.with && isCrafted(progress[c.with]))) result.level.push(suggestion);
+		if (isCrafted(progress[c.ref]) || (c.with && isCrafted(progress[c.with]))) result.level.push({ ...suggestion, tooHigh: null }); // nobody can craft what their rank is too low for
 		else if (done && !done.missing.length && done.need) result.craft.push(suggestion);
 		else if (done && (done.have || inMyRelics(suggestion))) result.finish.push(suggestion);
 		else if (prime || / Prime$/.test(c.name)) continue; // nothing of it is there, or it is not to be had any more
@@ -121,7 +124,8 @@ export function easyMastery(game: GameData, free: Counts, relics: Counts, resour
 	result.more.sort(byWork);
 	result.finish.sort((a, b) => reachable(a) - reachable(b) || Number(inMyRelics(b)) - Number(inMyRelics(a)) || effort(a) - effort(b) || b.points - a.points);
 	result.buy.sort((a, b) => byReady(a, b) || a.needs.length - b.needs.length || (a.tooHigh ?? 0) - (b.tooHigh ?? 0) || a.blueprint + a.credits - b.blueprint - b.credits || a.name.localeCompare(b.name));
-	return { level: result.level.slice(0, 30), craft: result.craft.slice(0, 30), finish: result.finish.slice(0, 20), buy: result.buy.slice(0, 20), frames: result.frames.slice(0, 30), more: result.more.slice(0, 60) };
+	for (const group of Object.keys(LIMITS) as (keyof Suggestions)[]) result[group] = result[group].slice(0, LIMITS[group]);
+	return result;
 }
 
 /** Roughly how many missions something takes. What nobody knows a source for goes last. */
@@ -136,6 +140,14 @@ export const inMyRelics = (s: Suggestion) => s.missing.length > 0 && s.missing.e
 /** The easiest ones of all groups, for a short list: levelling before crafting, crafting before farming. Nothing somebody's rank is too low for. */
 export const easiest = (all: Suggestions, count: number, without: Set<string> = new Set()): { s: Suggestion; group: keyof Suggestions }[] =>
 	(['level', 'craft', 'finish', 'buy', 'frames', 'more'] as const).flatMap((group) => all[group].filter((s) => s.tooHigh === null && !without.has(s.ref)).map((s) => ({ s, group }))).slice(0, count);
+
+/** How many of the easiest things bring at least `points`, and whether levelling is enough. Null if all of them together don't. */
+export function wayTo(all: Suggestions, points: number): { n: number; levelling: boolean } | null {
+	let left = points;
+	const list = easiest(all, Infinity);
+	const last = list.findIndex(({ s }) => (left -= s.points) <= 0);
+	return last < 0 ? null : { n: last + 1, levelling: list[last].group === 'level' };
+}
 
 /** The one line that says whether something is worth a closer look. */
 export function gist(s: Suggestion, group: keyof Suggestions): string {

@@ -143,20 +143,6 @@ export function bestSales(prices: Record<string, number>, free: Counts, sets: Se
 	return fitCopies(Object.fromEntries([...whole, ...parts].map((id) => [id, Infinity])), free, sets).counts;
 }
 
-/** The fewest sales that bring at least `target` platinum, and then as little more as possible. Null if it is not enough. */
-export function pickPlatinum(target: number, counts: Counts, prices: Record<string, number>): Counts | null {
-	const dearest = Object.keys(counts).sort((a, b) => prices[b] - prices[a]);
-	const result: Counts = {};
-	let missing = target;
-	for (const id of dearest) for (let n = counts[id]; n > 0 && missing > 0; n--) {
-		// The last one can be the cheapest that is enough.
-		const last = prices[id] >= missing ? (dearest.findLast((x) => prices[x] >= missing && (result[x] ?? 0) < counts[x]) ?? id) : id;
-		result[last] = (result[last] ?? 0) + 1;
-		missing -= prices[last];
-	}
-	return missing > 0 ? null : result;
-}
-
 /** How many ducats a part gives for each platinum it would sell for, and how good that is, from 1 to 4. */
 export function dealOf(ducats: number, platinum: number): { rate: number; level: 1 | 2 | 3 | 4 } {
 	const rate = ducats / Math.max(1, platinum);

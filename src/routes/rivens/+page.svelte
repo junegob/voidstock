@@ -2,6 +2,7 @@
 	import { tick } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { ago, Problem, send } from '#lib/client.svelte.ts';
+	import Empty from '#lib/components/Empty.svelte';
 	import Drawer from '#lib/components/Drawer.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
@@ -167,12 +168,7 @@
 {#if !data.weapons.length}<NoData />{:else}
 <div>
 		{#if !data.rivens.length}
-			<section class="card welcome">
-				<span class="emblem"><Icon name="riven" /></span>
-				<h2>Is your riven worth keeping?</h2>
-				<p>Enter it as the game shows it. Every number gets a grade, and you see whether the stats suit the weapon and what others ask for it.</p>
-				<button type="button" onclick={start}>Enter the first one</button>
-			</section>
+			<Empty icon="riven" title="Is your riven worth keeping?" text="Enter it as the game shows it. Every number gets a grade, and you see whether the stats suit the weapon and what others ask for it."><button type="button" onclick={start}>Enter the first one</button></Empty>
 		{/if}
 		<ul class="cards">
 			{#each listed as { r, w, judged } (r.id)}
@@ -223,9 +219,6 @@
 
 <style>
 	.head h1 { margin-right: auto; }
-	.welcome { display: grid; justify-items: center; gap: 10px; max-width: 520px; margin: 24px auto; padding: 28px 24px; text-align: center; }
-	.welcome p { color: var(--muted); }
-	.welcome button { margin-top: 6px; }
 	.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 12px; align-items: stretch; }
 	.cards > .empty { grid-column: 1 / -1; }
 	.riven { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 0 14px 14px; overflow: hidden; }

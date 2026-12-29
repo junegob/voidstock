@@ -1,6 +1,6 @@
 import { readAmount } from '../src/lib/amount.ts';
 import { describe, expect, it } from 'vitest';
-import { bySection, easyMastery, gist, inMyRelics, chartPoints, byPlanet, pieceName, placeOf, pointsOf, rankAtLeast, rankFor, rankName, resourceList } from '../src/lib/mastery.ts';
+import { bySection, easyMastery, gist, inMyRelics, chartPoints, byPlanet, pieceName, placeOf, pointsOf, rankAtLeast, rankFor, rankName, resourceList, wayTo } from '../src/lib/mastery.ts';
 import { compileMissions, compileCraftables, compileOrigins, compileRelics, placeIn, PLEXUS } from '../src/lib/server/compile.ts';
 import type { Craftable, GameData } from '../src/lib/types.ts';
 
@@ -21,6 +21,7 @@ const names = (s: ReturnType<typeof easyMastery>) => Object.fromEntries(Object.e
 describe('easy mastery', () => {
 	it('goes from levelling to crafting to missing parts', () => {
 		expect(names(easyMastery(game, {}, {}, {}, { '/fang': { crafted: true } })).level).toEqual(['fang']);
+		expect(easyMastery(game, {}, {}, {}, { '/hard': { crafted: true } }).level[0].tooHigh).toBeNull();
 		expect(names(easyMastery(game, { bp: 1, blade: 2 }, {}, {}, {})).craft).toEqual(['fang']);
 		expect(names(easyMastery(game, { bp: 1, blade: 1 }, {}, {}, {})).finish).toEqual(['fang']);
 		expect(names(easyMastery(game, {}, {}, {}, {})).finish).toEqual([]);
@@ -173,6 +174,13 @@ describe('regular gear', () => {
 		expect(names(s({})).frames).toEqual(['rhino']);
 		expect(s({ bp: 1 }).finish[0].missing).toEqual([{ id: 'ch', name: 'Chassis', n: 1, mine: [], farm: null, where: 'Fossa, 23%' }]);
 		expect(names(s({ bp: 1, ch: 1 })).craft).toEqual(['rhino']);
+	});
+	it('counts what the next rank takes', () => {
+		const all = easyMastery(game, { bp: 1, blade: 2 }, {}, {}, { '/bo': { crafted: true } }); // bo to level, fang to craft, dojo to find
+		expect(wayTo(all, 3000)).toEqual({ n: 1, levelling: true });
+		expect(wayTo(all, 3001)).toEqual({ n: 2, levelling: false });
+		expect(wayTo(all, 9000)).toEqual({ n: 3, levelling: false });
+		expect(wayTo(all, 9001)).toBeNull(); // the rank is too low for hard
 	});
 	it('is summed up in one line', () => {
 		const first = (from: Craftable['from'], more: Partial<Craftable> = {}) => gist(easyMastery({ ...game, craftables: [thing('/a', { from, ...more })] }, {}, {}, {}, {}).more[0], 'more');

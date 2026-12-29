@@ -5,17 +5,23 @@
 	import { resolve } from '$app/paths';
 	import { followPrices, Saver } from '#lib/client.svelte.ts';
 	import Craft from '#lib/components/Craft.svelte';
-	import EasyItem from '#lib/components/EasyItem.svelte';
-	import Estimate from '#lib/components/Estimate.svelte';
+	import EasyCard from '#lib/components/EasyCard.svelte';
+	import EasyDetails from '#lib/components/EasyDetails.svelte';
 	import FarmHead from '#lib/components/FarmHead.svelte';
+	import Empty from '#lib/components/Empty.svelte';
+	import Estimate from '#lib/components/Estimate.svelte';
+	import HeroFigure from '#lib/components/HeroFigure.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import ResourceCard from '#lib/components/ResourceCard.svelte';
+	import Picture from '#lib/components/Picture.svelte';
+	import RelicGem from '#lib/components/RelicGem.svelte';
 	import Stepper from '#lib/components/Stepper.svelte';
 	import TextBox from '#lib/components/TextBox.svelte';
 	import { farmAt, farmUrl } from '#lib/pages.ts';
 	import { listUrl } from '#lib/lists.ts';
-	import { CREDITS, RESOURCE_GROUPS } from '#lib/mastery.ts';
+	import { eraOf } from '#lib/relics.ts';
+	import { CREDITS, easiest, HIGHEST_RANK, LIMITS, RANKS, RESOURCE_GROUPS, type Suggestion, type Suggestions } from '#lib/mastery.ts';
 	import type { Price } from '#lib/types.ts';
 	let { data } = $props();
 	const saver = new Saver();
@@ -66,16 +72,41 @@
 		['frames', 'Warframes', 'The quickest first.'],
 		['more', 'Other weapons and companions', 'The quickest first.']
 	] as const;
-	const FEW = 5;
-	const open = $state<Record<string, boolean>>({});
+	const FEW = 12;
+	let everything = $state(false);
+	let picked = $state<keyof Suggestions>('level');
+	const filled = $derived(GROUPS.filter(([id]) => data.easy[id].length));
+	/** The chosen tab, or the first one with something in it. */
+	const group = $derived(filled.find(([id]) => id === picked) ?? filled[0]);
+	let detail = $state.raw<{ s: Suggestion; group: keyof Suggestions } | null>(null);
+
+	const art = $derived(easiest(data.easy, 12).flatMap(({ s }) => s.image ?? []).slice(0, 4));
+	const amount = (n: number) => n.toLocaleString('en');
+	const levels = $derived(RANKS.reduce((n, name) => n + (data.ranks[name] ?? 0), 0));
+	const covered = $derived([
+		...data.mastery.map((k) => ({ name: k.kind, done: k.done, all: k.all, url: listUrl('mastered') })),
+		{ name: 'Star chart points', done: data.chart, all: data.chartAll, url: listUrl('missions') },
+		{ name: 'Intrinsics', done: levels, all: RANKS.length * HIGHEST_RANK, url: listUrl('ranks') }
+	]);
 	let prices = $state<Record<string, Price>>({});
-	const anyEasy = $derived(GROUPS.some(([id]) => data.easy[id].length));
 	onMount(() => followPrices([...new Set(data.easy.finish.flatMap((s) => s.missing.map((m) => m.id)))], (p) => (prices = { ...prices, ...p })));
 
-	async function mastered(ref: string) {
-		saver.set('progress', ref, { goal: false, ...data.progress[ref], crafted: true, mastered: true });
+	let last = $state.raw<{ ref: string; name: string; before: { crafted: boolean; mastered: boolean; goal: boolean } } | null>(null);
+	async function mark(ref: string, to: { crafted: boolean; mastered: boolean; goal: boolean }) {
+		saver.set('progress', ref, to);
 		await saver.flush();
 		await invalidateAll();
+	}
+	async function mastered({ ref, name }: Suggestion) {
+		const before = { crafted: false, mastered: false, goal: false, ...data.progress[ref] };
+		await mark(ref, { ...before, crafted: true, mastered: true });
+		last = { ref, name, before };
+	}
+	async function unmark() {
+		if (!last) return;
+		const { ref, before } = last;
+		last = null;
+		await mark(ref, before);
 	}
 	beforeNavigate(({ willUnload }) => {
 		if (willUnload) void saver.flush(true);
@@ -93,58 +124,71 @@
 
 <Craft bind:this={craft} onchange={(now) => { Object.assign(have, now.resources); return invalidateAll(); }} />
 {#if view === 'mastery'}
-	<div class="stack">
-	<Estimate items={data.scored} progress={data.progress} ranks={data.ranks} chart={data.chart} />
-	{#each GROUPS as [id, title, hint] (id)}
+	<Estimate items={data.scored} progress={data.progress} ranks={data.ranks} chart={data.chart} {art} easy={data.easy} />
+	<div aria-live="polite">{#if last}<div class="notice undo"><span>{last.name} is mastered</span><IconButton type="button" class="quiet" icon="undo" label="Undo: {last.name} is mastered" onclick={unmark} /></div>{/if}</div>
+	{#if group}
+		{const [id, , hint] = $derived(group)}
 		{const list = $derived(data.easy[id])}
-		{#if list.length}
-			<section class="card">
-				<h2>{title}</h2><p class="small">{hint}</p>
-				<ul class="rows">
-					{#each open[id] ? list : list.slice(0, FEW) as s (s.ref)}
-						<EasyItem {s} group={id} {prices} goal={!!data.progress[s.ref]?.goal} ongoal={() => goal(s.ref, true)} oncrafted={() => crafted(s.ref, s.name)} onmastered={() => mastered(s.ref)} />
-					{/each}
-				</ul>
-				{#if list.length > FEW}<button type="button" class="quiet" aria-expanded={!!open[id]} onclick={() => (open[id] = !open[id])}>{open[id] ? 'Show fewer' : `Show ${list.length - FEW} more`}</button>{/if}
-			</section>
-		{/if}
-	{/each}
-	{#if !anyEasy}<p class="card empty">Nothing easy found. Enter your parts and relics in the inventory first.</p>{/if}
-	<section class="card stack">
-		<div class="between"><h2>{done} of {all} mastered</h2><a href={listUrl('mastered')}>Mark more</a></div>
-		<ul class="stack">{#each data.mastery as k (k.kind)}<li><div class="between"><span>{k.kind}</span><span class="small">{k.done} of {k.all}</span></div><div class="bar"><i style="width: {Math.round((k.done / k.all) * 100)}%"></i></div></li>{/each}</ul>
+		<div class="segments" role="group" aria-label="Easiest points">{#each filled as [g, title] (g)}<button type="button" aria-pressed={g === id} onclick={() => { picked = g; everything = false; }}>{title} <span class="count">{data.easy[g].length}{data.easy[g].length === LIMITS[g] ? '+' : ''}</span></button>{/each}</div>
+		<p class="small hint">{hint}</p>
+		<ul class="part-cards" aria-label={group[1]}>
+			{#each everything ? list : list.slice(0, FEW) as s (s.ref)}
+				<EasyCard {s} group={id} goal={!!data.progress[s.ref]?.goal} onopen={() => (detail = { s, group: id })} ongoal={() => goal(s.ref, !data.progress[s.ref]?.goal)} oncrafted={() => crafted(s.ref, s.name)} onmastered={() => mastered(s)} />
+			{/each}
+		</ul>
+		{#if list.length > FEW}<button type="button" class="quiet all" aria-expanded={everything} onclick={() => (everything = !everything)}>{everything ? 'Show fewer' : `Show ${list.length - FEW} more`}</button>{/if}
+	{:else}<p class="card empty">Nothing easy found. Enter your parts and relics in the <a href={listUrl()}>inventory</a> first.</p>{/if}
+	<section class="covered">
+		<h2>{done} of {all} mastered</h2>
+		<ul>{#each covered as k (k.name)}<li class="card"><a href={k.url}>{k.name}</a><span class="small">{amount(k.done)} of {amount(k.all)}</span><div class="bar"><i style="width: {k.all ? Math.round((k.done / k.all) * 100) : 0}%"></i></div></li>{/each}</ul>
 	</section>
-	</div>
-{:else if !data.goals.length && view === 'relics'}
-	<p class="card empty">Add a goal first. Then you see what it needs here.</p>
+	{#if detail}{const { s, group: from } = $derived(detail)}<EasyDetails {s} group={from} {prices} goal={!!data.progress[s.ref]?.goal} ongoal={() => goal(s.ref, !data.progress[s.ref]?.goal)} oncrafted={() => { detail = null; void crafted(s.ref, s.name); }} onclose={() => (detail = null)} />{/if}
+{:else if view === 'relics' && !data.relics.length}
+	<Empty icon="relic" title={data.goals.length ? 'No prime parts are missing' : 'No goals yet'} text={data.goals.length ? 'Your goals need nothing from relics.' : 'Add something you want to craft, and see which relics have its parts.'}><a class="button" href={farmUrl('goals')}>{data.goals.length ? 'Your goals' : 'Add a goal'}</a></Empty>
 {:else if view === 'goals'}
 	<div class="stack">
 		<div class="find">
 			<TextBox type="search" placeholder="Add a warframe, weapon or companion" label="Add a goal" bind:value={search} />
 			{#if found.length}<ul class="card rows found">{#each found as i (i.ref)}<li><button type="button" class="line" onclick={() => goal(i.ref, true)}><Icon name="plus" /><span class="grow"><strong>{i.name}</strong></span><span class="small">{i.kind}</span></button></li>{/each}</ul>{/if}
 		</div>
-		<ul class="card rows list">
-			{#each data.goals as g (g.ref)}
-				<li class="line"><span class="grow"><strong>{g.name}</strong><span class="small">{g.done ? 'Crafted' : g.parts ? `${g.parts.have} of ${g.parts.need} parts` : 'Not crafted'}{g.mr ? `, mastery rank ${g.mr}` : ''}{g.hours && !g.done ? `, ${g.hours} h to craft` : ''}</span>
-					{#if g.parts && !g.done}<span class="bar"><i style="width: {Math.round((g.parts.have / g.parts.need) * 100)}%"></i></span>{/if}</span>
-					{#if !g.done}<IconButton type="button" class="quiet" icon="hammer" label="{g.name} is crafted" onclick={() => crafted(g.ref, g.name)} />{/if}
-					{#if g.slug}<a class="button icon quiet" href="{resolve('/farm/sets')}?set={g.slug}" aria-label="Parts of {g.name}" title="Parts"><Icon name="layers" /></a>{/if}
-					<IconButton type="button" class="quiet" icon="cross" label="Remove the goal {g.name}" onclick={() => goal(g.ref, false)} /></li>
-			{:else}<li class="empty">Search for something you want to craft.</li>{/each}
-		</ul>
+		{#if data.goals.length}
+			<ul class="part-cards">
+				{#each data.goals as g (g.ref)}
+					<li class="card goal">
+						<div class="top">{#if g.image}<Picture file={g.image} size={72} />{:else}<span class="emblem"><Icon name="target" /></span>{/if}
+							<span class="grow"><strong>{g.name}</strong><span class="small">{g.done ? 'Crafted' : g.parts ? `${g.parts.have} of ${g.parts.need} parts` : 'Not crafted'}</span>
+								{#if g.parts && !g.done}<span class="bar"><i style="width: {Math.round((g.parts.have / g.parts.need) * 100)}%"></i></span>{/if}</span></div>
+						<div class="foot"><span class="small grow">{[g.mr && `Mastery rank ${g.mr}`, g.hours && !g.done && `${g.hours} h to craft`].filter(Boolean).join(', ')}</span>
+							{#if !g.done}<IconButton type="button" class="quiet" icon="hammer" label="{g.name} is crafted" onclick={() => crafted(g.ref, g.name)} />{/if}
+							{#if g.slug}<a class="button icon quiet" href="{resolve('/farm/sets')}?set={g.slug}" aria-label="Parts of {g.name}" title="Parts"><Icon name="layers" /></a>{/if}
+							<IconButton type="button" class="quiet" icon="cross" label="Remove the goal {g.name}" onclick={() => goal(g.ref, false)} /></div>
+					</li>
+				{/each}
+			</ul>
+		{:else}<Empty icon="target" title="What do you want to craft?" text="Search for it above. Then you see which parts, relics and resources it still needs." />{/if}
 		{#if data.missing.length || data.missingGear.length}
-			<section class="card"><h2>Missing parts</h2>
-				<ul class="rows">{#each data.missing as m (m.id)}<li class="line"><span class="grow"><strong>{m.name}</strong><span class="small">{drops.get(m.id)!.slice(0, 5).map((r) => r.name + (r.vaulted ? ' (vaulted)' : '')).join(', ') || 'No relic known'}</span></span><span class="number">{m.have} of {m.n}</span></li>{/each}
-					{#each data.missingGear as m (m.id)}<li class="line"><span class="grow"><strong>{m.name}</strong><span class="small">{m.where ?? 'See the wiki'}</span></span><span class="number">{m.have} of {m.n}</span></li>{/each}</ul>
+			<section><h2 class="kind">Missing parts</h2>
+				<ul class="part-cards">
+					{#each data.missing as m (m.id)}
+						{const from = $derived(drops.get(m.id)!)}
+						<li class="card part"><div class="between"><strong>{m.name}</strong><span class="badge">{m.have} of {m.n}</span></div>
+							<p class="gems small">{#each from.slice(0, 5) as r (r.name)}<span class={{ gone: r.vaulted }} title={r.vaulted ? 'Vaulted' : r.owned ? `You have ${r.owned}` : 'Can be farmed'}><RelicGem name={r.name} size={15} />{r.name}{r.vaulted ? ' (vaulted)' : ''}</span>{:else}No relic known{/each}{#if from.length > 5}<a href={farmUrl('relics')}>{from.length - 5} more</a>{/if}</p></li>
+					{/each}
+					{#each data.missingGear as m (m.id)}<li class="card part"><div class="between"><strong>{m.name}</strong><span class="badge">{m.have} of {m.n}</span></div><p class="small">{m.where ?? 'See the wiki'}</p></li>{/each}
+				</ul>
 			</section>
 		{/if}
 	</div>
 {:else if view === 'relics'}
-	<ul class="card rows list">
+	<ul class="part-cards">
 		{#each data.relics as r (r.name)}
-			<li class="line relic"><span class="grow"><strong>{r.name}{#if r.vaulted} <span class="badge">vaulted</span>{/if}</strong><span class="small">{r.gives.map((g) => `${g.name} ${Math.round(g.chance)}%`).join(', ')}</span>{#if r.places.length}<span class="small block">{r.places.slice(0, 2).map((p) => `${p.where} (${p.chance}%)`).join(' · ')}</span>{/if}</span>
-				<Stepper value={mine[r.name] ?? r.owned} label={r.name} onchange={(n) => { mine[r.name] = n; saver.set('relics', r.name, n); }} /></li>
-		{:else}<li class="empty">No prime parts are missing for your goals.</li>{/each}
+			<li class="card relic" data-era={eraOf(r.name)}>
+				<div class="top"><RelicGem name={r.name} size={40} /><span class="grow"><strong>{r.name}</strong>{#if r.vaulted}<span class="badge">vaulted</span>{/if}</span>
+					<Stepper value={mine[r.name] ?? r.owned} label={r.name} onchange={(n) => { mine[r.name] = n; saver.set('relics', r.name, n); }} /></div>
+				<ul class="gives">{#each r.gives as g (g.id)}<li><span>{g.name}</span>{' '}<strong>{Math.round(g.chance)}%</strong></li>{/each}</ul>
+				{#if r.places.length}<p class="small">{r.places.slice(0, 2).map((p) => `${p.where} (${p.chance}%)`).join(' · ')}</p>{/if}
+			</li>
+		{/each}
 	</ul>
 {:else}
 	<div class="stack">
@@ -158,10 +202,7 @@
 		{:else if !wanted.length}
 			<p class="card empty">{data.goals.length ? 'Your goals need no resources.' : 'Add a goal, and you see here what it needs.'} <a href={farmUrl('goals')}>{data.goals.length ? 'Your goals' : 'Add a goal'}</a></p>
 		{:else}
-			<section class="card ready">
-				<div class="between"><h2>{ready === wanted.length ? 'You have everything for your goals' : `${ready} of ${wanted.length} ready`}</h2>{#if entered.length}<button type="button" onclick={confirmAll}><Icon name="check" />These numbers are still right</button>{/if}</div>
-				<div class="bar"><i style="width: {Math.round((ready / wanted.length) * 100)}%"></i></div>
-			</section>
+			<HeroFigure title="Resources for your goals" amount={ready} unit="of {wanted.length} ready" part={ready / wanted.length} text={ready === wanted.length ? 'You have everything.' : ''}>{#if entered.length}<button type="button" class="go" onclick={confirmAll}><Icon name="check" />These numbers are still right</button>{/if}</HeroFigure>
 			{#if lacking.length}<section><h2 class="kind">Still needed</h2><ul class="stock">{#each lacking as n (n.ref)}{@render need(n)}{/each}</ul></section>{/if}
 			{#if enough.length}<section><h2 class="kind">Enough</h2><ul class="stock">{#each enough as n (n.ref)}{@render need(n)}{/each}</ul></section>{/if}
 		{/if}
@@ -169,22 +210,41 @@
 {/if}
 
 <style>
+	.undo { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; padding-block: 4px; }
+	.count { margin-left: 2px; font-size: 13px; font-weight: 400; opacity: 0.8; }
+	.hint { margin: 8px 0 10px; }
+	.all { margin-top: 10px; }
+	.covered { margin-top: 28px; }
+	.covered ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 10px; margin-top: 10px; }
+	.covered li { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; padding: 12px 14px; }
+	.covered li:hover { border-color: var(--accent); }
+	.covered a { color: inherit; font-weight: 600; text-decoration: none; }
+	.covered a::after { content: ''; position: absolute; inset: 0; }
+	.covered .bar { flex-basis: 100%; height: 6px; margin-top: 6px; }
 	.between { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-	.list { padding: 6px 12px; }
-	.list .line { padding-inline: 4px; }
-	.line .bar { display: block; max-width: 260px; height: 6px; margin-top: 5px; }
 	.find { position: relative; max-width: 480px; }
 	.found { position: absolute; z-index: 2; left: 0; right: 0; top: 46px; padding: 6px; }
 	.bar-filters { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; }
 	.bar-filters :global(.text-box) { width: auto; flex: 1; min-width: 160px; max-width: 360px; }
 	@media (max-width: 800px) { .bar-filters :global(.text-box) { flex-basis: 100%; max-width: none; } }
-	.block { display: block; }
 	.stock { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 10px; }
 	.stock > .empty { grid-column: 1 / -1; }
 	.kind { margin-bottom: 8px; }
-	.ready { display: grid; gap: 10px; }
-	.ready .between { flex-wrap: wrap; min-height: 40px; }
-	.ready .bar { height: 8px; }
-	.relic { padding-block: 10px; }
-	@media (max-width: 500px) { .relic { flex-wrap: wrap; } .relic .grow { flex-basis: 100%; } }
+	.stack > :global(.hero) { margin: 0; }
+	.go { margin-top: 14px; }
+	.goal { display: flex; flex-direction: column; padding: 0; }
+	.top { display: flex; flex: 1; align-items: center; gap: 12px; }
+	.goal .top { padding: 12px; }
+	.goal .small { display: block; }
+	.goal .bar { display: block; height: 6px; margin-top: 6px; }
+	.foot { display: flex; align-items: center; gap: 2px; padding: 4px 6px 4px 12px; border-top: 1px solid var(--line); }
+	.part { display: grid; align-content: start; gap: 8px; padding: 12px; }
+	.gems { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+	.gems span { display: inline-flex; align-items: center; gap: 5px; }
+	.gems span:not(.gone) { color: var(--text); }
+	.relic { display: flex; flex-direction: column; gap: 10px; padding: 12px; background: radial-gradient(260px 120px at 0 0, color-mix(in oklab, var(--gem) 18%, transparent), transparent) var(--panel); }
+	.relic .top { flex: none; }
+	.relic .badge { margin-top: 2px; }
+	.gives { display: grid; gap: 3px; font-size: 14px; }
+	.gives li { display: flex; justify-content: space-between; gap: 10px; }
 </style>

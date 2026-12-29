@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { Saver, send } from '#lib/client.svelte.ts';
+	import HeroFigure from '#lib/components/HeroFigure.svelte';
 	import Estimate from '#lib/components/Estimate.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
@@ -27,6 +28,8 @@
 	const ranks = $state<Counts>(untrack(() => ({ ...data.ranks })));
 	const missions = $state<Counts>(untrack(() => ({ ...data.done })));
 	const chart = $derived(chartPoints(data.missions, missions));
+	const images = $derived(new Map(data.items.map((i) => [i.ref, i.image])));
+	const marked = $derived(data.missions.reduce((n, m) => n + (missions[m.id] ?? 0), 0));
 	const relics = $state<Counts>(untrack(() => ({ ...data.relics })));
 	const progress = $state<ProgressMap>(untrack(() => structuredClone($state.snapshot(data.progress))));
 	const saver = new Saver();
@@ -219,6 +222,7 @@
 		</button>
 		{#if n || kind === 'relics' || kind === 'ranks'}<input class="count" type="number" inputmode="numeric" min="0" max={most(kind, key)} placeholder="0" value={n || ''} aria-label={name} title={kind === 'ranks' ? 'Type your rank' : 'Type how many you have'} onfocus={(e) => e.currentTarget.select()} onchange={(e) => typed(kind, key, name, e)} onkeydown={entered} />{/if}
 		{#if n}<button type="button" class="less" data-less aria-label="One less: {name}" title="One less" onclick={() => add(kind, key, name, -1)}><Icon name="minus" /></button>{/if}
+		{#if kind === 'ranks'}<span class="pips" aria-hidden="true">{#each { length: HIGHEST_RANK }, i}<i class={{ full: i < n }}></i>{/each}</span>{/if}
 	</span>
 {/snippet}
 
@@ -227,7 +231,7 @@
 	{const crafted = $derived(!!progress[p.ref]?.crafted || !!progress[p.ref]?.mastered)}
 	<li class={['card', { complete: c.sets }]}>
 		<div class="title">
-			{#if kind === 'parts'}<Picture file={image} size={52} />{/if}
+			{#if image}<Picture file={image} size={52} />{/if}
 			<h2>{p.name}{#if c.sets}<small class="badge accent">{c.sets} {c.sets === 1 ? 'set' : 'sets'}</small>{/if}</h2>
 			<IconButton type="button" class="quiet" icon="layers" label="Add a full set of {p.name}" onclick={() => fullSet(p, kind)} />
 			<button type="button" class={['icon', crafted ? 'on' : 'quiet']} aria-pressed={crafted} disabled={progress[p.ref]?.mastered} aria-label="Already crafted: {p.name}" title={progress[p.ref]?.mastered ? 'Mastered, so it was crafted' : 'Already crafted'} onclick={() => flag(p.ref, p.name, 'crafted')}><Icon name="hammer" /></button>
@@ -273,7 +277,7 @@
 		{#each gearKinds as kind (kind)}
 			{const list = $derived(shownGear.filter((i) => i.kind === kind))}
 			{#if gearKinds.length > 1 || tab === ALL}<h2 class="kind">{kind}</h2>{/if}
-			{#if list.some((p) => p.parts.length > 1)}<ul class="primes">{#each list.filter((p) => p.parts.length > 1) as p (p.ref)}{@render card(p, 'gear', null)}{/each}</ul>{/if}
+			{#if list.some((p) => p.parts.length > 1)}<ul class="primes">{#each list.filter((p) => p.parts.length > 1) as p (p.ref)}{@render card(p, 'gear', images.get(p.ref) ?? null)}{/each}</ul>{/if}
 			<div class={['many', { below: list.some((p) => p.parts.length > 1) }]}>{#each list.filter((p) => p.parts.length === 1) as p (p.ref)}{@render chip('gear', p.parts[0].id, `${p.name} Blueprint`, p.name, 1)}{/each}</div>
 		{:else}<p class="empty">{data.blueprints.length ? nothing : 'The list of blueprints is being updated. Try again in a few minutes.'}</p>{/each}
 	{:else if step === 'mastered'}
@@ -287,12 +291,13 @@
 			</div>
 		{:else}<p class="empty">{nothing}</p>{/each}
 	{:else if step === 'ranks'}
-		<Estimate items={data.items} {progress} {ranks} {chart} />
+		<Estimate items={data.items} {progress} {ranks} {chart} art={data.items.filter((i) => progress[i.ref]?.mastered).flatMap((i) => i.image ?? []).slice(0, 4)} />
 		{#each Object.entries(INTRINSICS) as [kind, names] (kind)}
 			<h2 class="kind">{kind}</h2>
-			<div class="many">{#each names as name (name)}{@render chip('ranks', name, `${name} intrinsic`, name, 1)}{/each}</div>
+			<div class="many intrinsics">{#each names as name (name)}{@render chip('ranks', name, `${name} intrinsic`, name, 1)}{/each}</div>
 		{/each}
 	{:else if step === 'missions'}
+		{#if data.missions.length && !words.length}<HeroFigure title="From missions and junctions" amount={chart} unit="points" part={marked / (data.missions.length * 2)} text="{marked.toLocaleString('en')} of {(data.missions.length * 2).toLocaleString('en')} done, counting the Steel Path" />{/if}
 		<p class="hint">Tap Normal or Steel Path to mark a whole planet, or open it for single missions. The Origin System's special regions and Railjack give no mastery points.</p>
 		{#if data.missions.length}
 			<StarChart missions={data.missions} done={missions} unfold={words.length > 0 || filter !== 'all'} set={(what, to) => change(what, Object.entries(to).map(([key, n]) => ({ kind: 'missions', key, to: n })))}
@@ -351,6 +356,13 @@
 	.less { flex: none; width: 34px; padding: 0; background: none; color: var(--muted); touch-action: manipulation; }
 	.kind { margin: 18px 0 8px; }
 	.many { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 6px; }
+	.intrinsics { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+	.intrinsics .tap { padding-inline: 8px 0; }
+	.intrinsics .chip { flex-wrap: wrap; padding: 4px 6px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+	.intrinsics .chip.has { border-color: var(--accent); background: linear-gradient(var(--tint), var(--panel)); }
+	.pips { display: flex; flex-basis: 100%; gap: 3px; padding: 4px 12px 0; }
+	.pips i { flex: 1; height: 6px; background: var(--raised); transform: skewX(-20deg); }
+	.pips .full { background: var(--accent); }
 	.relics { margin-top: 12px; }
 	.adding { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; }
 	.adding button { flex: none; }

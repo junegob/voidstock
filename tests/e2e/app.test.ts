@@ -40,6 +40,11 @@ async function farm(page: Page, name: string) {
 		await expect(page).toHaveTitle(`${name} – Voidstock`, { timeout: 500 });
 	}).toPass();
 }
+/** One of the lists under Farming, Mastery. */
+async function easy(page: Page, title: string) {
+	await page.getByRole('group', { name: 'Easiest points' }).getByRole('button', { name: new RegExp(`^${title} \\d`) }).click();
+	return page.getByRole('list', { name: title, exact: true });
+}
 /** Clicks before the page's script has started go nowhere. */
 const tab = (page: Page, name: string) => expect(async () => {
 	const button = page.getByRole('group', { name: /^(Type|Era)$/ }).getByRole('button', { name, exact: true });
@@ -144,12 +149,18 @@ test('blueprints and parts of what is not a prime are counted and used', async (
 	await page.goto(`${BASE}/farm`);
 	await farm(page, 'Mastery');
 	const group = (title: string) => page.locator('section', { has: page.getByRole('heading', { name: title, exact: true }) });
-	await expect(group('Craft now')).toContainText('Fang');
-	const rhino = group('Within reach').getByRole('button', { name: /^Rhino/ });
-	await expect(rhino).toContainText('2 parts missing');
-	await rhino.click();
-	await expect(group('Within reach').getByRole('listitem').filter({ hasText: /^Systems/ })).toContainText('Fossa, Venus (Assassination), 23%');
-	await group('Within reach').getByRole('button', { name: 'Make Rhino a goal' }).click();
+	await expect(await easy(page, 'Craft now')).toContainText('Fang');
+	const reach = await easy(page, 'Within reach');
+	await expect(reach.getByRole('listitem').filter({ hasText: 'Rhino' })).toContainText('2 parts missing');
+	await reach.getByRole('button', { name: 'Rhino', exact: true }).click();
+	const details = page.getByRole('dialog', { name: 'How to get Rhino' });
+	await expect(details.getByRole('listitem').filter({ hasText: /^Systems/ })).toContainText('Fossa, Venus (Assassination), 23%');
+	await noSideScroll(page);
+	await details.getByRole('button', { name: 'Make it a goal' }).click();
+	await expect(details.getByRole('button', { name: 'Remove the goal' })).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(details).toHaveCount(0);
+	await expect(reach.getByRole('button', { name: 'Rhino', exact: true })).toBeFocused();
 	await farm(page, 'Goals');
 	await expect(page.getByText('2 of 4 parts')).toBeVisible();
 	await expect(group('Missing parts')).toContainText('Rhino Systems');
@@ -170,7 +181,7 @@ test('intrinsics are typed, and count after a reload', async ({ page }, info) =>
 	await count(page, 'Piloting intrinsic').fill('99');
 	await count(page, 'Piloting intrinsic').press('Enter');
 	await expect(count(page, 'Piloting intrinsic')).toHaveValue('10');
-	await expect(page.getByText('15,000 points from what you marked')).toBeVisible();
+	await expect(page.getByText('You have 15,000')).toBeVisible();
 	await noSideScroll(page);
 	await saved(page);
 	await page.reload(); // each list has its own address
@@ -290,20 +301,20 @@ test('filters show what is left, and nothing vanishes under the finger', async (
 	await saved(page);
 	await page.goto(`${BASE}/farm`);
 	await farm(page, 'Mastery');
-	await expect(page.locator('section', { has: page.getByRole('heading', { name: 'Level up', exact: true }) })).toContainText('Volt');
+	await expect(await easy(page, 'Level up')).toContainText('Volt');
 });
 
 test('warframes are suggested with their places, and resources can be entered without goals', async ({ page }, info) => {
 	await logIn(page, me(info));
 	await page.goto(`${BASE}/farm`);
 	await farm(page, 'Mastery');
-	const frames = page.locator('section', { has: page.getByRole('heading', { name: 'Warframes', exact: true }) });
-	const rhino = frames.getByRole('button', { name: /^Rhino/ });
-	await expect(rhino).toContainText('Fossa, Venus (Assassination)');
-	await expect(frames.getByText('Chassis, Neuroptics, Systems')).toHaveCount(0);
-	await rhino.click();
-	await expect(frames.getByRole('listitem').filter({ hasText: /^Chassis, Neuroptics, Systems/ })).toContainText('23%');
+	const frames = await easy(page, 'Warframes');
+	await expect(frames.getByRole('listitem').filter({ hasText: 'Rhino' })).toContainText('Fossa, Venus (Assassination)');
+	await frames.getByRole('button', { name: 'Rhino', exact: true }).click();
+	const details = page.getByRole('dialog', { name: 'How to get Rhino' });
+	await expect(details.getByRole('listitem').filter({ hasText: /^Chassis, Neuroptics, Systems/ })).toContainText('23%');
 	await noSideScroll(page);
+	await details.getByRole('button', { name: 'Close' }).click();
 	await farm(page, 'Resources');
 	const credits = page.getByRole('textbox', { name: 'Credits' });
 	await Promise.all([page.waitForResponse('**/api/save'), credits.fill('250k').then(() => credits.blur())]);
@@ -483,17 +494,26 @@ test('crafting takes out what it used, after a yes', async ({ page }, info) => {
 	const blades = Number(await count(page, 'Fang Prime Blade').inputValue());
 	await page.goto(`${BASE}/farm/sets?set=fang_prime_set`);
 	const field = page.getByRole('spinbutton', { name: 'Fang Prime Blade' });
-	await page.getByRole('button', { name: 'Crafted', exact: true }).click();
 	const dialog = page.getByRole('dialog');
+	const reopen = () => page.getByRole('link', { name: /^Fang Prime/ }).first().click();
+	await page.getByRole('button', { name: 'Crafted', exact: true }).click();
 	await expect(dialog).toContainText('Fang Prime Blade');
 	await noSideScroll(page);
 	await dialog.getByRole('button', { name: 'Cancel' }).click();
+	await reopen();
 	await expect(field).toHaveValue(String(blades));
 	await page.getByRole('button', { name: 'Crafted', exact: true }).click();
 	await dialog.getByRole('button', { name: 'Take out' }).click();
+	const undo = page.getByRole('button', { name: /^Undo/ });
+	await expect(undo).toBeVisible();
+	await page.getByRole('button', { name: 'All', exact: true }).click(); // it is under Finished now
+	await reopen();
 	await expect(field).toHaveValue(String(blades / 2));
 	await expect(page.getByRole('button', { name: 'Crafted', exact: true })).toHaveAttribute('aria-pressed', 'true');
-	await page.getByRole('button', { name: /^Undo/ }).click();
+	await noSideScroll(page);
+	await dialog.getByRole('button', { name: 'Close' }).click();
+	await undo.click();
+	await reopen();
 	await expect(field).toHaveValue(String(blades));
 	await expect(page.getByRole('button', { name: 'Crafted', exact: true })).toHaveAttribute('aria-pressed', 'false');
 });
@@ -547,7 +567,7 @@ test('selling: suggestion, mark, sold, undo', async ({ page }, info) => {
 	await noSideScroll(page);
 });
 
-test('selling: picked for a number and marked together, without counting a copy twice', async ({ page }, info) => {
+test('selling: several marked together, without counting a copy twice', async ({ page }, info) => {
 	await logIn(page, me(info));
 	for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Add a full set of Soma Prime' }).click();
 	await saved(page);
@@ -564,11 +584,9 @@ test('selling: picked for a number and marked together, without counting a copy 
 	await page.getByRole('button', { name: 'Soma Prime Stock', exact: true }).click();
 	await expect(basket).toContainText('40 platinum');
 	await noSideScroll(page);
-	await page.getByLabel('How much platinum do you need?').fill('500');
-	await page.getByRole('button', { name: 'Pick for me' }).click();
-	await expect(basket).toContainText('440 p short');
-	await page.getByLabel('How much platinum do you need?').fill('50');
-	await page.getByRole('button', { name: 'Pick for me' }).click();
+	await expect(page.getByRole('button', { name: 'Pick for me' })).toHaveCount(0); // only for ducats
+	await basket.getByRole('button', { name: 'Clear' }).click();
+	await page.getByRole('button', { name: 'Soma Prime Set', exact: true }).click();
 	await expect(page.getByRole('listitem').filter({ hasText: 'Soma Prime Set' })).toContainText('1 of 1');
 	await basket.getByRole('button', { name: 'Mark for sale' }).click();
 	await expect(page.getByText('Waiting for buyers')).toBeVisible();
@@ -629,9 +647,9 @@ test('ducats: picked for a number, traded in together, and undone', async ({ pag
 	const basket = page.getByRole('region', { name: 'Chosen parts' });
 	await expect(part).toContainText('3 spare, 1 kept for crafting'); // one is kept
 	await expect(page.getByText('Fang Prime Blade')).toHaveCount(0); // sells for more than the limit
-	await expect(part).toContainText('ducats per platinum');
+	await expect(part).toContainText(/(Great|Good|Fair|Poor) deal/);
 	await expect(basket).toHaveCount(0);
-	const each = Number(await part.locator('.value').innerText());
+	const each = Number(await part.locator('.worth strong').innerText());
 	await page.getByLabel('How many ducats do you need?').fill(String(each + 1));
 	await page.getByRole('button', { name: 'Pick for me' }).click();
 	await expect(part).toContainText('2 of 3');
@@ -776,16 +794,24 @@ test('easy mastery points come from the inventory', async ({ page }, info) => {
 	await saved(page);
 	await page.goto(`${BASE}/farm`);
 	await farm(page, 'Mastery');
-	const group = (title: string) => page.locator('section', { has: page.getByRole('heading', { name: title, exact: true }) });
-	await expect(group('Craft now')).toContainText('Soma Prime');
-	await expect(group('Within reach')).toContainText('Fang Prime');
-	await group('Within reach').getByRole('button', { name: /^Fang Prime/ }).click();
-	await expect(group('Within reach')).toContainText('or 20\u00a0p'); // one more blade
-	await expect(group('Simple blueprints')).toContainText('credits');
+	await expect(await easy(page, 'Craft now')).toContainText('Soma Prime');
+	const reach = await easy(page, 'Within reach');
+	await reach.getByRole('button', { name: 'Fang Prime', exact: true }).click();
+	const details = page.getByRole('dialog', { name: 'How to get Fang Prime' });
+	await expect(details).toContainText('or 20\u00a0p'); // one more blade
+	await details.getByRole('button', { name: 'Close' }).click();
+	await expect(await easy(page, 'Simple blueprints')).toContainText('credits');
 	await noSideScroll(page);
-	await group('Level up').getByRole('button', { name: 'Lex Prime is mastered' }).click();
-	await expect(group('Level up')).toHaveCount(0);
-	await group('Craft now').getByRole('button', { name: 'Make Soma Prime a goal' }).click();
+	await expect(page.locator('.hero')).toContainText('you already crafted gets you there');
+	const level = await easy(page, 'Level up');
+	await level.getByRole('button', { name: 'Lex Prime is mastered' }).click();
+	await expect(level).toHaveCount(0);
+	await page.getByRole('button', { name: 'Undo: Lex Prime is mastered' }).click();
+	await expect(level).toContainText('Lex Prime');
+	await level.getByRole('button', { name: 'Lex Prime is mastered' }).click();
+	await expect(level).toHaveCount(0);
+	await (await easy(page, 'Craft now')).getByRole('button', { name: 'Make Soma Prime a goal' }).click();
+	await expect(page.getByRole('button', { name: 'Remove the goal Soma Prime' })).toBeVisible();
 	await farm(page, 'Goals');
 	await expect(page.getByText('Soma Prime', { exact: true })).toBeVisible();
 });

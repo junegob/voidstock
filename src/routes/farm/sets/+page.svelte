@@ -1,10 +1,12 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { beforeNavigate, invalidateAll } from '$app/navigation';
+	import { beforeNavigate, goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { ago, followPrices, Saver } from '#lib/client.svelte.ts';
 	import Craft from '#lib/components/Craft.svelte';
+	import Drawer from '#lib/components/Drawer.svelte';
 	import FarmHead from '#lib/components/FarmHead.svelte';
+	import HeroFigure from '#lib/components/HeroFigure.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import RelicGem from '#lib/components/RelicGem.svelte';
 	import NoData from '#lib/components/NoData.svelte';
@@ -41,6 +43,9 @@
 		// Goals first, then what is closest, then what your own relics can give.
 		.sort((a, b) => Number(!!progress[b.p.ref]?.goal) - Number(!!progress[a.p.ref]?.goal) || (id === 'done' ? 0 : lacks(a) - lacks(b) || reachable(b) - reachable(a)) || a.p.name.localeCompare(b.p.name)) }))
 		.filter(({ id, rows }) => rows.length && (words || tab === 'all' || (tab === 'craft' ? id !== 'new' && id !== 'done' : tab === id))));
+	const ready = $derived(list.filter((r) => groupOf(r) === 'ready'));
+	const last = $derived(list.filter((r) => groupOf(r) === 'last'));
+	const art = $derived([...ready, ...last, ...list.filter((r) => groupOf(r) === 'started'), ...list].flatMap((r) => r.p.image ?? []).slice(0, 4));
 	const EMPTY = { craft: 'Nothing started yet. Enter your parts in the inventory, or look at the sets you have not started.', new: 'You have started every set.', done: 'Nothing crafted yet.', all: 'No sets here.' };
 	const open = $derived(list.find((x) => x.p.slug === data.open));
 
@@ -59,11 +64,14 @@
 		progress[ref] = { ...now, [which]: !now[which] };
 		saver.set('progress', ref, { ...now, [which]: !now[which] });
 	}
+	const close = () => goto(resolve('/farm/sets'), { reset: false });
 	let craft = $state<Craft>();
 	async function crafted(ref: string, name: string) {
 		if (progress[ref]?.mastered) return;
 		if (progress[ref]?.crafted) return flag(ref, 'crafted');
 		await saver.flush();
+		// The question, and undoing it, are on the page itself.
+		if (open) await close();
 		await craft?.ask(ref, name);
 	}
 	beforeNavigate(({ willUnload }) => {
@@ -73,8 +81,8 @@
 </script>
 
 {#snippet card({ p, c, spare }: Row, group: string)}
-	<li class={['card', 'set', { ready: group === 'ready', current: data.open === p.slug }]}>
-		<a class="about" href="?set={p.slug}" data-sveltekit-noscroll aria-current={data.open === p.slug}>
+	<li class={['card', 'set', { ready: group === 'ready' }]}>
+		<a class="about" href="?set={p.slug}" data-sveltekit-noscroll>
 			<Picture file={p.image} size={72} />
 			<span class="grow"><strong>{p.name}</strong>
 				<span class="badges">{#if progress[p.ref]?.goal}<span class="badge accent">Goal</span>{/if}{#if spare}<span class="badge">{spare} spare</span>{/if}</span>
@@ -100,13 +108,12 @@
 </FarmHead>
 <Craft bind:this={craft} onchange={(now) => { Object.assign(owned, now.parts); Object.assign(progress, now.progress); }} />
 {#if !data.primes.length}<NoData />{:else}
-	<div class={['split', { open, single: !open }]}>
+	<HeroFigure title="Primes crafted" amount={done} unit="of {data.primes.length}" part={done / data.primes.length} {art} text={ready.length || last.length ? [ready.length && `${ready.length} ready to craft`, last.length && `${last.length} missing one part`].filter(Boolean).join(', ') : ''} />
 		<div class="stack">
 			<div class="filters">
 				<div class="segments" role="group" aria-label="Sets">{#each TABS as [id, name] (id)}<button type="button" aria-pressed={!words && tab === id} onclick={() => { tab = id; search = ''; }}>{name}</button>{/each}</div>
 				<TextBox type="search" placeholder="Search all sets" label="Search all sets" bind:value={search} />
 			</div>
-			<div class="total"><p class="small"><span>Your relics with a missing part are linked.</span><span>{done} of {data.primes.length} crafted</span></p><div class="bar"><i style="width: {Math.round((done / data.primes.length) * 1000) / 10}%"></i></div></div>
 			{#each groups as g (g.id)}
 				<section>
 					<h2>{g.name} <span class="small">{g.rows.length}</span></h2>
@@ -116,11 +123,8 @@
 		</div>
 		{#if open}
 			{const { p, c } = $derived(open)}
-			<section class="card detail" aria-label={p.name}>
-				<div class="title">
-					<a class="button icon quiet" href={resolve('/farm/sets')} aria-label="Close" title="Close" data-sveltekit-noscroll><Icon name="cross" /></a>
-					<h2>{p.name}</h2>
-				</div>
+			<Drawer title={p.name} label="Parts of {p.name}" onclose={() => void close()}>
+				<div class="body">
 				<div class="stage"><Picture file={p.image} size={128} /></div>
 				<div class="flags">
 					<Toggle icon="hammer" label="Crafted" on={isCrafted(progress[p.ref])} onclick={() => crafted(p.ref, p.name)} />
@@ -151,21 +155,20 @@
 						</li>
 					{/each}
 				</ul>
-			</section>
+				</div>
+			</Drawer>
 		{/if}
-	</div>
 {/if}
 
 <style>
 	.filters { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 	.filters :global(.text-box) { width: auto; flex: 1 1 220px; max-width: 420px; }
-	.total p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; margin-bottom: 6px; }
 	.stack > section > h2 { margin: 6px 0 10px; }
 	.stack h2 .small { margin-left: 4px; font-weight: 500; }
 	.sets { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 12px; }
 	.set { display: flex; flex-direction: column; gap: 10px; padding: 12px; content-visibility: auto; contain-intrinsic-size: auto 160px; }
 	.set.ready { border-color: var(--accent); background: linear-gradient(var(--tint), var(--panel) 90px); }
-	.set.current { outline: 2px solid var(--accent); outline-offset: -1px; }
+	.body { display: grid; flex: 1; align-content: start; gap: 16px; min-height: 0; padding: 16px 20px 20px; overflow-y: auto; overscroll-behavior: contain; }
 	.craft { margin-top: auto; background: var(--tint); color: var(--accent); }
 	.about { display: flex; align-items: center; gap: 12px; color: inherit; text-decoration: none; border-radius: 8px; }
 	.about:hover strong { color: var(--accent); }
@@ -180,8 +183,6 @@
 	.from { gap: 4px 10px; }
 	.stage { display: grid; place-items: center; padding: 10px; border-radius: 8px; background: linear-gradient(110deg, #2b1a57, #55349a 60%, #6b43b8); }
 	@media (max-width: 800px) { .filters { flex-flow: column nowrap; align-items: stretch; } .filters :global(.text-box) { flex: none; max-width: none; } }
-	.title { display: flex; align-items: center; gap: 10px; }
-	.title h2 { flex: 1; min-width: 0; }
 	.flags, .state { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 	.part { display: grid; gap: 8px; padding: 10px 0; }
 	.top { display: flex; align-items: center; gap: 8px; }

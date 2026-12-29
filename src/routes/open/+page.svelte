@@ -3,6 +3,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ago, followPrices, send } from '#lib/client.svelte.ts';
+	import Empty from '#lib/components/Empty.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import NoData from '#lib/components/NoData.svelte';
@@ -10,6 +11,7 @@
 	import RelicGem from '#lib/components/RelicGem.svelte';
 	import RelicGroups from '#lib/components/RelicGroups.svelte';
 	import TextBox from '#lib/components/TextBox.svelte';
+	import { listUrl } from '#lib/lists.ts';
 	import { byRelic, eraOf } from '#lib/relics.ts';
 	import { rankRewards, suggestRelics } from '#lib/rewards.ts';
 	import type { Price } from '#lib/types.ts';
@@ -122,7 +124,8 @@
 				<h2>{search.trim() ? 'Found' : tab === ALL ? 'Your relics' : `Your ${tab} relics`}</h2>
 				<RelicGroups {relics} eras={!!search.trim() || tab === ALL}>{#snippet tile(r, short)}<button type="button" class="pick" aria-label="{r.name}{r.owned ? `, ${r.owned} owned` : ''}" onclick={() => choose(r.name)}><span>{short}</span><b>{r.owned || ''}</b></button>{/snippet}</RelicGroups>
 			</section>
-		{:else}<p class="empty">{search.trim() ? `Nothing matches “${search}”.` : pool.length ? 'Choose the era of your mission above to see your relics.' : 'No relics entered yet. Search for the one you opened.'}</p>{/if}
+		{:else if search.trim() || pool.length}<p class="empty">{search.trim() ? `Nothing matches “${search}”.` : 'Choose the era of your mission above to see your relics.'}</p>
+		{:else}<Empty icon="relic" title="No relics entered yet" text="Search for the one you opened, or enter yours to see which to open next."><a class="button" href={listUrl('relics')}>Enter relics</a></Empty>{/if}
 	</div>
 {:else}
 	<div class="stack">

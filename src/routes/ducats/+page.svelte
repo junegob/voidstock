@@ -6,11 +6,12 @@
 	import { resolve } from '$app/paths';
 	import { ago, followPrices, send } from '#lib/client.svelte.ts';
 	import Basket from '#lib/components/Basket.svelte';
+	import Deal from '#lib/components/Deal.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import PartCard from '#lib/components/PartCard.svelte';
-	import PickHero from '#lib/components/PickHero.svelte';
+	import HeroFigure from '#lib/components/HeroFigure.svelte';
 	import { listUrl } from '#lib/lists.ts';
-	import { advise, dealOf, DEALS, pickDucats, spareText, type Counts } from '#lib/stock.ts';
+	import { advise, dealOf, pickDucats, spareText, type Counts } from '#lib/stock.ts';
 	import type { Price } from '#lib/types.ts';
 	let { data } = $props();
 
@@ -84,25 +85,23 @@
 </div>
 
 {#if low.length || dear.length}
-	<PickHero art={[...new Set(listed.flatMap((r) => r.image ?? []))].slice(0, 4)} title="Ready to trade in" amount={ready.ducats} unit="ducats" bind:need onpick={pick} disabled={!listed.length}
+	<HeroFigure art={[...new Set(listed.flatMap((r) => r.image ?? []))].slice(0, 4)} title="Ready to trade in" amount={ready.ducats} unit="ducats" bind:need onpick={pick} disabled={!listed.length}
 		text={ready.n ? `${parts(ready.n)} that would sell for about ${ready.platinum.toLocaleString('en')} p` : `Everything you have sells for ${data.threshold} p or more.`} />
 	<div class="tools">
 		<div class="segments" role="group" aria-label="Order">{#each SORTS as [id, name] (id)}<button type="button" aria-pressed={sort === id} onclick={() => (sort = id)}>{name}</button>{/each}</div>
 		{#if dear.length}<label class="check"><input type="checkbox" bind:checked={all} />Also parts worth {data.threshold} p or more</label>{/if}
 	</div>
 {/if}
-{#if listed.length}<p class="small gap">A deal is good when you get many ducats for the platinum you give up. 20 per platinum is great, under 5 is poor. Tap a card once for every copy you want to trade in.</p>{/if}
 {#if waiting}<p class="small gap" role="status">Loading {waiting} {waiting === 1 ? 'price' : 'prices'}, two per second.</p>{/if}
 
 {#if listed.length}
 	<ul class="part-cards">
 		{#each listed as r (r.id)}
-			{const n = $derived(countOf(r))}
-			{const deal = $derived(dealOf(r.ducats, r.platinum))}
-			<PartCard name={r.name} image={r.image} about="{spareText(r)} · sells for {r.platinum} p, {ago(r.price!.at)}" {n} max={r.free} sum="{(n * r.ducats).toLocaleString('en')} ducats" onchange={(to) => (chosen[r.id] = to)}>
-				{#snippet value()}<span class="coin" data-value={r.ducats >= 100 ? 'gold' : r.ducats >= 45 ? 'silver' : 'bronze'}><Icon name="coin" /></span>{r.ducats}{/snippet}
-				{#snippet extra()}<span class="pips" data-level={deal.level} aria-hidden="true">{#each [1, 2, 3, 4] as i (i)}<i class={{ on: i <= deal.level }}></i>{/each}</span><strong class="deal">{DEALS[deal.level]}</strong><span class="small">{deal.rate >= 10 ? Math.round(deal.rate) : deal.rate.toFixed(1)} ducats per platinum</span>{/snippet}
-				<a class="button icon quiet" href="{resolve('/sell')}?item={r.id}" aria-label="Sell {r.name} to a player instead" title="Sell to a player instead"><Icon name="tag" /></a>
+			<PartCard name={r.name} image={r.image} about={spareText(r)} n={countOf(r)} max={r.free} onchange={(to) => (chosen[r.id] = to)}>
+				{#snippet action()}<a class="button icon quiet" href="{resolve('/sell')}?item={r.id}" aria-label="Sell {r.name} to a player instead" title="Sell to a player instead"><Icon name="tag" /></a>{/snippet}
+				<strong><span class="coin" data-value={r.ducats >= 100 ? 'gold' : r.ducats >= 45 ? 'silver' : 'bronze'}><Icon name="coin" /></span>{r.ducats}</strong>
+				<span class="small">or {r.platinum} p, {ago(r.price!.at)}</span>
+				<Deal ducats={r.ducats} platinum={r.platinum} />
 			</PartCard>
 		{/each}
 	</ul>
@@ -120,9 +119,5 @@
 	.coin[data-value='bronze'] { color: #b5743f; }
 	.coin[data-value='silver'] { color: #8f97b0; }
 	.coin[data-value='gold'] { color: #cf9a2c; }
-	.pips { display: flex; gap: 3px; }
-	.pips i { width: 16px; height: 6px; background: var(--raised); }
-	.pips .on { background: var(--accent); }
-	.deal { font-size: 14px; }
 	.note { margin-top: 12px; }
 </style>

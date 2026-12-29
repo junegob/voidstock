@@ -8,7 +8,7 @@
 <section class="hero">
 	<span class="mark"></span>
 	<div class="text">{@render children()}</div>
-	{#if art.length}<div class="art" aria-hidden="true">{#each art as file, i (file)}<span style:--i={i}><Picture {file} size={104} /></span>{/each}</div>{/if}
+	{#if art.length}<div class="art" aria-hidden="true">{#each new Set(art) as file, i (file)}<span style:--i={i}><Picture {file} size={104} /></span>{/each}</div>{/if}
 </section>
 
 <style>
@@ -16,6 +16,11 @@
 	.hero { position: relative; display: flex; align-items: center; gap: 24px; min-height: 196px; margin-bottom: 16px; padding: 24px 28px; overflow: hidden; border-radius: 12px; background: linear-gradient(110deg, #2b1a57, #55349a 60%, #6b43b8); color: #fff; }
 	.mark { position: absolute; inset: 0 -120px 0 auto; width: calc(120px + min(42%, 400px)); background: #b391e6; opacity: 0.22; transform: skewX(-20deg); }
 	.text { position: relative; flex: 1; min-width: 0; max-width: 460px; }
+	/* What the pages put in it. */
+	.text :global(.bar) { height: 10px; margin-top: 8px; background: rgb(255 255 255 / 18%); }
+	.text :global(.bar > i) { background: #d9c4ff; }
+	.text :global(.go) { background: #fff; color: #3b2374; }
+	.hero:not(:has(.art)) { min-height: 0; }
 	.art { position: relative; display: flex; margin-left: auto; padding-right: 6px; }
 	.art span { margin-left: -14px; filter: drop-shadow(0 6px 10px rgb(20 8 50 / 45%)); translate: 0 calc((mod(var(--i), 2) - 0.5) * 26px); }
 	.art :global(i) { visibility: hidden; }
@@ -24,6 +29,7 @@
 		.hero { min-height: 0; padding: 20px 18px; }
 		/* The picture is next to the first line, and the rest goes below it. */
 		.text > :global(:first-child) { padding-right: 92px; }
+		.hero:has(.art) .text > :global(:first-child + .bar) { margin-right: 92px; }
 		.art { position: absolute; top: 14px; right: 8px; opacity: 0.9; }
 		.art span:nth-child(n + 2) { display: none; }
 	}
