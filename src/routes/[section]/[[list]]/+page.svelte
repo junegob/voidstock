@@ -47,14 +47,13 @@
 		helminth: [['all', 'Everything'], ['open', 'To do'], ['done', 'Done']],
 		mods: [['owned', 'Owned'], ['all', 'Everything']],
 		arcanes: [['owned', 'Owned'], ['all', 'Everything']],
-		artifacts: [['owned', 'Owned'], ['all', 'Everything']],
 		relics: [['owned', 'Owned'], ['all', 'Everything'], ['missing', 'Not owned'], ['current', 'Not vaulted']]
 	} as const;
 	/** Whatever was entered stays in reach, also at a rank that is not offered. */
 	const ranksFor = (x: { id: string; max: number; arcane?: boolean }) => Array.from({ length: x.max + 1 }, (_, r) => r).filter((r) => ranksOf(x).includes(r) || data.parts[keyOf(x.id, r)]);
 	const has = (kind: string) => data.extras.some((x) => x.kind === kind && ranksFor(x).some((r) => data.parts[keyOf(x.id, r)]));
 	// Every list keeps its own tab and filter.
-	const filters = $state<Record<ListId, string>>(untrack(() => ({ primes: 'all', blueprints: 'open', mastered: 'all', ranks: 'all', missions: 'all', helminth: 'all', mods: has('Mods') ? 'owned' : 'all', arcanes: has('Arcanes') ? 'owned' : 'all', artifacts: has('Tektolyst artifacts') ? 'owned' : 'all', relics: Object.values(data.relics).some((n) => n > 0) ? 'owned' : 'all' })));
+	const filters = $state<Record<ListId, string>>(untrack(() => ({ primes: 'all', blueprints: 'open', mastered: 'all', ranks: 'all', missions: 'all', helminth: 'all', mods: has('Mods') ? 'owned' : 'all', arcanes: has('Arcanes') ? 'owned' : 'all', relics: Object.values(data.relics).some((n) => n > 0) ? 'owned' : 'all' })));
 	const filter = $derived(filters[step]);
 	const chosen = $state<Partial<Record<ListId, string>>>({});
 	let search = $state('');
@@ -238,7 +237,7 @@
 
 {#snippet rankCounts(x: { id: string; name: string; max: number; arcane?: boolean })}
 	{const all = $derived(ranksFor(x).map((r) => ({ r, key: keyOf(x.id, r), name: rankedName(x, r), n: parts[keyOf(x.id, r)] ?? 0 })))}
-	<div class="ranks"><span aria-hidden="true">Rank</span>{#each all as { r, key, name, n } (r)}<button type="button" data-tap="1" class={{ has: n > 0 }} aria-label="{name}: {n}. Add one" title="Add a copy at rank {r}" onclick={() => add('parts', key, name, 1)}>{r}</button>{/each}</div>
+	<div class="ranks"><span aria-hidden="true">Rank</span>{#each all as { r, key, name, n } (r)}<button type="button" data-tap="1" class={{ has: n > 0 }} aria-label="{name}: {n}. Add one" title="Add a copy at rank {r}" onclick={() => add('parts', key, name, 1)}>{r === x.max && !x.arcane ? 'Max' : r}</button>{/each}</div>
 	{#each all.filter((a) => a.n) as { r, key, name, n } (r)}
 		<div class="chip has held">
 			<span>Rank {r}</span>
@@ -316,14 +315,13 @@
 		{:else}<p class="empty">{data.blueprints.length ? nothing : 'The list of blueprints is being updated. Try again in a few minutes.'}</p>{/each}
 	{:else if extraList}
 		<div class="adding">
-			<p class="hint">Enter only the copies you can spare. They show up on Sell.</p>
 			<div class="segments" role="group" aria-label="Order">{#each ORDERS as [id, name] (id)}<button type="button" aria-pressed={order === id} onclick={() => { order = id; shownMost = FEW; }}>{name}</button>{/each}</div>
 			{#if filter === 'owned'}<button type="button" class="primary" onclick={() => choose('all')}><Icon name="plus" />Add {step}</button>
 			{:else if extras.some((x) => holds(x, parts))}<button type="button" onclick={() => choose('owned')}><Icon name="check" />Show only mine</button>{/if}
 		</div>
 		<ul class="primes">
 			{#each extrasFound.slice(0, shownMost) as x (x.id)}
-				<ExtraCard name={x.name} image={x.image} rarity={x.rarity} type={x.type} arcane={!!x.arcane} owned={holds(x, parts)}>
+				<ExtraCard name={x.name} image={x.image} rarity={x.rarity} type={x.type} arcane={!!x.arcane} unlisted={!!x.unlisted} owned={holds(x, parts)}>
 					{#if x.max}{@render rankCounts(x)}{:else}{@render chip('parts', x.id, x.name, 'Copies', 1)}{/if}
 				</ExtraCard>
 			{:else}<li class="empty">{!extras.length ? 'This list is being updated. Try again in a few minutes.' : filter === 'owned' && !search ? 'None of these yet.' : nothing}</li>{/each}
@@ -422,7 +420,6 @@
 	.relics { margin-top: 12px; }
 	.adding { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; }
 	.adding > button { flex: none; }
-	.adding > .segments { margin-left: auto; }
 	/* A wall of zeros says nothing. */
 	.relics .chip:not(:hover, :focus-within) .count::placeholder { color: transparent; }
 	.more { display: flex; margin: 14px auto 0; }
@@ -451,7 +448,6 @@
 		.primes { grid-template-columns: minmax(0, 1fr); }
 		.adding { flex-wrap: wrap; }
 		.adding > .hint { flex-basis: 100%; }
-		.adding > .segments { margin-left: 0; }
 		.adding > button { flex: 1; }
 	}
 </style>

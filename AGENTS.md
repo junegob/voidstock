@@ -22,6 +22,7 @@ Public web app at junegob.eu/voidstock, for anyone who plays Warframe. English, 
   is protected. Mastered counts as crafted. `quantityInSet` matters.
 - Mods and arcanes are priced per rank. Their key is `id` for rank 0 and `id@10` for rank 10, see
   `src/lib/items.ts`. They are never suggested for ducats.
+- People enter all their mods and arcanes. One copy of each is protected: the highest rank not for sale.
 - A missing price never means "trade it for ducats".
 - Rivens use disposition 1.20 everywhere. Never invent a base value: show "no data".
 - Every query on user data filters by `account_id`. Only the check for a taken name looks at others. Add new actions to `tests/isolation.test.ts`.

@@ -2,7 +2,7 @@
 // statement here names it, so nobody can reach another account's rows, even with a known id.
 import { CREDITS, HIGHEST_RANK, pieceName, RANKS } from '#lib/mastery.ts';
 import { availableCopies, contents, copiesOnSale, protectedCopies, type Counts, type ProgressMap } from '#lib/stock.ts';
-import { itemIn, splitKey } from '#lib/items.ts';
+import { itemIn, lastCopies, splitKey } from '#lib/items.ts';
 import { CHANGES, NAME, NAME_RULE } from '#lib/names.ts';
 import type { EnteredStat } from '#lib/riven.ts';
 import type { GameData } from '#lib/types.ts';
@@ -253,7 +253,7 @@ export function nameIn(game: GameData, id: string): string {
 
 export interface NewSale { item: string | null; name?: string; quantity: number; price: number; sure?: boolean }
 /**
- * Selling a copy that is kept for crafting needs `sure`, and so does selling more than was entered.
+ * Selling a copy that is kept, for crafting or as the last one, needs `sure`, and so does selling more than was entered.
  * Without it the reason is `protected` or `short`. Without `item`, `name` says what it is.
  */
 export const markForSale = (account: string, sale: NewSale, game: GameData) => changing(account, (q) => addSale(q, account, sale, game));
@@ -261,12 +261,13 @@ async function addSale(q: Query, account: string, sale: NewSale, game: GameData)
 	const { item } = sale;
 	const name = item ? nameIn(game, item) : (sale.name ?? '').trim();
 	if (!name || name.length > 120) throw new Refused('Enter what you sell.');
+	if (item && itemIn(game, item)?.unlisted) throw new Refused(`${name} is not on warframe.market.`);
 	whole(sale.quantity, 1, 9999, 'The quantity');
 	whole(sale.price, 1, 100_000, 'The price');
 	const owned = await getParts(account, q);
 	const onSale = copiesOnSale(await getSales(account, q), game.primes);
 	const wanted = item ? times(contents(item, game.primes), sale.quantity) : {};
-	const kept = protectedCopies(game.primes, owned, await getProgress(account, q));
+	const kept = { ...protectedCopies(game.primes, owned, await getProgress(account, q)), ...lastCopies(game.extras ?? [], owned, onSale) };
 	const free = availableCopies(owned, onSale, kept);
 	let needsKept = false;
 	for (const [id, n] of Object.entries(wanted)) {
@@ -275,7 +276,7 @@ async function addSale(q: Query, account: string, sale: NewSale, game: GameData)
 		if (n > (owned[id] ?? 0) - (onSale[id] ?? 0) && !sale.sure) throw new Refused(`You didn't enter that many of ${name} in your inventory.`, 'short');
 		if (n > (free[id] ?? 0)) needsKept = true;
 	}
-	if (needsKept && !sale.sure) throw new Refused('This includes a copy you still need for crafting.', 'protected');
+	if (needsKept && !sale.sure) throw new Refused(game.extras?.some((x) => x.id === splitKey(item!)?.id) ? 'This includes the one copy that is kept for you.' : 'This includes a copy you still need for crafting.', 'protected');
 	const [row] = await q<{ id: string }>('INSERT INTO sales (account_id, item_id, item_name, quantity, price) VALUES ($1, $2, $3, $4, $5) RETURNING id', [account, item, item ? null : name, sale.quantity, sale.price]);
 	return row.id;
 }

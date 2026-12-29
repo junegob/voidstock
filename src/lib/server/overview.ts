@@ -1,5 +1,5 @@
 import { advise, availableCopies, beatenBy, completion, copiesOnSale, isCrafted, protectedCopies, type Counts, type ProgressMap } from '#lib/stock.ts';
-import { itemIn, splitKey } from '#lib/items.ts';
+import { itemIn, lastCopies, splitKey } from '#lib/items.ts';
 import type { ExtraKind, GameData, Price } from '#lib/types.ts';
 import { getGame, pricesOf } from './catalog.ts';
 import { getParts, getProgress, getSales, getSettings } from './store.ts';
@@ -20,7 +20,7 @@ export async function getStock(account: string) {
 	const game = getGame();
 	const [owned, progress, sales, settings] = await Promise.all([getParts(account), getProgress(account), getSales(account), getSettings(account)]);
 	const onSale = copiesOnSale(sales, game.primes);
-	const kept = protectedCopies(game.primes, owned, progress);
+	const kept = { ...protectedCopies(game.primes, owned, progress), ...lastCopies(game.extras ?? [], owned, onSale) };
 	const free = availableCopies(owned, onSale, kept);
 	const prices = pricesOf([...Object.keys(owned), ...sales.flatMap((s) => s.item ?? [])]);
 	const seen = new Set<string>();
@@ -31,12 +31,12 @@ export async function getStock(account: string) {
 		const price = prices[part.id] ?? null;
 		rows.push({ kind: 'Prime parts', id: part.id, slug: part.slug, name: part.name, image: prime.image, ducats: part.ducats, owned: owned[part.id], onSale: onSale[part.id] ?? 0, kept: kept[part.id] ?? 0, free: free[part.id], price, advice: advise(price?.suggested, settings.threshold) });
 	}
-	// Mods and arcanes: nothing is kept for crafting, and they give no ducats.
+	// Mods and arcanes give no ducats.
 	const kinds = new Map((game.extras ?? []).map((x) => [x.id, x.kind]));
 	const extras: StockRow[] = Object.keys(owned).flatMap((id) => {
 		const item = seen.has(id) ? null : itemIn(game, id);
 		const price = prices[id] ?? null;
-		return item ? [{ kind: kinds.get(splitKey(id)!.id) ?? 'Mods', id, slug: item.slug, name: item.name, image: item.image, ducats: 0, owned: owned[id], onSale: onSale[id] ?? 0, kept: 0, free: free[id], price, advice: advise(price?.suggested, settings.threshold) }] : [];
+		return item && !item.unlisted ? [{ kind: kinds.get(splitKey(id)!.id) ?? 'Mods', id, slug: item.slug, name: item.name, image: item.image, ducats: 0, owned: owned[id], onSale: onSale[id] ?? 0, kept: kept[id] ?? 0, free: free[id], price, advice: advise(price?.suggested, settings.threshold) }] : [];
 	});
 	return {
 		owned, progress, settings, rows, extras,

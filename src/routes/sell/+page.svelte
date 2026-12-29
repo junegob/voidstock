@@ -30,7 +30,7 @@
 	let sort = $state<(typeof SORTS)[number][0]>('price');
 	const sorted = $derived(rows.toSorted((a, b) => (sort === 'name' ? 0 : sort === 'total' ? b.platinum * b.free - a.platinum * a.free : b.platinum - a.platinum) || a.name.localeCompare(b.name)));
 	const sell = $derived(sorted.filter((r) => r.advice === 'sell'));
-	const KINDS = ['Prime parts', 'Mods', 'Arcanes', 'Tektolyst artifacts'] as const;
+	const KINDS = ['Prime parts', 'Mods', 'Arcanes'] as const;
 	const kinds = $derived(KINDS.filter((k) => rows.some((r) => r.kind === k)));
 	let chosen = $state<(typeof KINDS)[number]>('Prime parts');
 	/** The last one of a kind may have been sold. */
@@ -168,7 +168,7 @@
 				<HeroFigure art={[...new Set([...sell, ...rows].flatMap((r) => r.image ?? []))].slice(0, 4)} title="Worth selling" amount={ready.platinum} unit="platinum"
 					text={ready.n ? `${things(ready.n)}, at the lowest online prices` : `Nothing sells for your limit of ${data.threshold} p or more.`} />
 				<div class="tools">{#if kinds.length > 1}<div class="segments" role="group" aria-label="Type">{#each kinds as k (k)}<button type="button" aria-pressed={kind === k} onclick={() => (chosen = k)}>{k}</button>{/each}</div>{/if}<div class="segments" role="group" aria-label="Order">{#each SORTS as [id, name] (id)}<button type="button" aria-pressed={sort === id} onclick={() => (sort = id)}>{name}</button>{/each}</div></div>
-			{:else}<p class="card empty">You have nothing to spare. Copies for primes you haven't crafted yet are kept. <a href={listUrl()}>Open inventory</a></p>{/if}
+			{:else}<p class="card empty">You have nothing to spare. Parts for primes you haven't crafted yet are kept, and one of each mod and arcane. <a href={listUrl()}>Open inventory</a></p>{/if}
 			{#if waiting}<p class="small gap" role="status">Loading {waiting} {waiting === 1 ? 'price' : 'prices'}, two per second.</p>{/if}
 			{#if shown.some((r) => r.advice === 'sell')}<ul class="part-cards" aria-label="Sell for platinum">{#each shown.filter((r) => r.advice === 'sell') as r (r.id)}{@render card(r)}{/each}</ul>{/if}
 			{#if unknown.length}<section><h2>No price</h2><p class="small">Nobody online sells these, or the price is still loading.</p><ul class="part-cards">{#each unknown as r (r.id)}{@render card(r)}{/each}</ul></section>{/if}

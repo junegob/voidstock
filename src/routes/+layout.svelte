@@ -144,6 +144,9 @@
 		:global([data-menu='small']) .text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 		:global([data-menu='small']) :is(.top, .foot) { flex-direction: column; }
 		:global([data-menu='small']) .sub { padding-left: 0; }
+		/* There is no room for a scrollbar. It still scrolls. */
+		:global([data-menu='small']) nav { scrollbar-width: none; }
+		:global([data-menu='small']) nav :is(a, .fold) { justify-content: center; padding-inline: 0; }
 		:global([data-menu='small']) .turn { display: none; }
 		:global([data-menu='small']) .on-desktop { flex: none; }
 		:global([data-menu='small']) .account { padding: 6px; }

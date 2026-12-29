@@ -39,7 +39,7 @@ async function goTo(page: Page, section: string, name: string) {
 		await expect(page).toHaveTitle(`${name} – Voidstock`, { timeout: 1000 });
 	}).toPass();
 }
-const show = (page: Page, list: string) => goTo(page, /^(Primes|Blueprints|Relics|Mods|Arcanes|Tektolyst artifacts)$/.test(list) ? 'Inventory' : 'Progress', list);
+const show = (page: Page, list: string) => goTo(page, /^(Primes|Blueprints|Relics|Mods|Arcanes)$/.test(list) ? 'Inventory' : 'Progress', list);
 /** One of the pages under Farming, from one of the others. */
 const farm = (page: Page, name: string) => goTo(page, 'Farming', name);
 /** One of the lists under Farming, Mastery. */
@@ -234,6 +234,14 @@ test('the star chart is marked by planet or by mission, and counts', async ({ pa
 	await expect(page.getByText('2,024 of them from missions and junctions')).toBeVisible();
 });
 
+test('the small menu has no scrollbar', async ({ page }, info) => {
+	test.skip(info.project.name === 'phone', 'There the menu is open or closed.');
+	await logIn(page, me(info));
+	await page.setViewportSize({ width: 1280, height: 420 });
+	await page.getByRole('button', { name: 'Collapse menu' }).click();
+	const menu = page.getByRole('navigation', { name: 'Pages' });
+	expect(await menu.evaluate((n) => [n.scrollWidth - n.clientWidth, (n as HTMLElement).offsetWidth - n.clientWidth, n.scrollHeight > n.clientHeight])).toEqual([0, 0, true]);
+});
 test('the menu unfolds the lists without leaving the page', async ({ page }, info) => {
 	await logIn(page, me(info));
 	await page.goto(`${BASE}/farm`);
@@ -633,11 +641,12 @@ test('mods and arcanes are counted and sold by rank', async ({ page }, info) => 
 	await logIn(page, me(info));
 	await show(page, 'Mods');
 	await expect(tap(page, 'Arcane Energize, rank 0')).toHaveCount(0);
-	await tap(page, 'Primed Continuity, rank 10').click();
-	await tap(page, 'Primed Continuity, rank 10').click();
+	await expect(tap(page, 'Primed Continuity, rank 10')).toHaveText('Max');
+	for (let i = 0; i < 3; i++) await tap(page, 'Primed Continuity, rank 10').click(); // one is kept
 	await tap(page, 'Swift Mercy').click();
 	const names = () => page.getByRole('heading', { level: 2 }).allTextContents();
-	expect((await names()).slice(0, 2)).toEqual(['Primed Continuity', 'Melee Riven Mod (Veiled)']); // legendary, then rivens
+	await tap(page, 'Umbral Fiber, rank 10').click();
+	expect((await names()).slice(0, 3)).toEqual(['Primed Continuity', 'Umbral Fiber', 'Melee Riven Mod (Veiled)']); // legendary, then rivens
 	await page.getByRole('button', { name: 'A to Z' }).click();
 	expect(await names()).toEqual((await names()).toSorted((a, b) => a.localeCompare(b)));
 	expect((await names())[0]).toBe('Melee Riven Mod (Veiled)');
@@ -647,12 +656,14 @@ test('mods and arcanes are counted and sold by rank', async ({ page }, info) => 
 	await expect(tap(page, 'Primed Continuity, rank 10')).toHaveCount(0);
 	await show(page, 'Arcanes');
 	await expect(tap(page, 'Swift Mercy')).toHaveCount(0);
+	await expect(tap(page, 'Arcane Energize, rank 5')).toHaveText('5');
 	await tap(page, 'Arcane Energize, rank 0').click();
 	await tap(page, 'Arcane Energize, rank 3').click();
-	await show(page, 'Tektolyst artifacts');
+	await tap(page, 'Arcane Energize, rank 3').click();
+	await tab(page, 'Tektolyst artifacts');
+	await expect(tap(page, 'Arcane Energize, rank 0')).toHaveCount(0);
 	await tap(page, 'Ubri-Kaneph, rank 5').click();
-	await tab(page, 'Arcanes');
-	await expect(tap(page, 'Ubri-Kaneph, rank 5')).toHaveCount(0);
+	await expect(tap(page, 'Ubri-Kaneph, rank 3')).toBeVisible();
 	await expect(tap(page, 'Zid-an Sek-eel, rank 3')).toBeVisible();
 	await saved(page);
 	await noSideScroll(page);
@@ -660,10 +671,9 @@ test('mods and arcanes are counted and sold by rank', async ({ page }, info) => 
 	const drawer = page.getByRole('dialog', { name: 'Prepare the sale' });
 	const drawn = await page.request.get(`${BASE}/img/framed-ArcaneProjectionSteelPathWarcrimesA.png.svg`);
 	expect([drawn.status(), drawn.headers()['content-type'], (await drawn.text()).split('<image ').length]).toEqual([200, 'image/svg+xml', 5]);
-	await tab(page, 'Tektolyst artifacts');
-	await expect(page.getByRole('link', { name: 'Ubri-Kaneph, rank 5', exact: true })).toBeVisible();
-	await noSideScroll(page);
 	await tab(page, 'Arcanes');
+	await expect(page.getByRole('link', { name: 'Arcane Energize, rank 3', exact: true })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Ubri-Kaneph, rank 5', exact: true })).toHaveCount(0); // the only one
 	await expect(page.getByRole('listitem').filter({ hasText: 'Arcane Energize, rank 0' })).toContainText('20 p');
 	await expect(page.getByRole('link', { name: 'Primed Continuity, rank 10', exact: true })).toHaveCount(0);
 	await page.getByRole('link', { name: 'Arcane Energize, rank 3', exact: true }).click();
@@ -673,6 +683,7 @@ test('mods and arcanes are counted and sold by rank', async ({ page }, info) => 
 	await page.keyboard.press('Escape');
 	await expect(drawer).toHaveCount(0);
 	await tab(page, 'Mods');
+	await expect(page.getByText('Umbral Fiber')).toHaveCount(0);
 	await page.getByRole('link', { name: 'Primed Continuity, rank 10', exact: true }).click();
 	await expect(page.getByLabel('Price in platinum')).toHaveValue('90');
 	await expect(page.getByRole('spinbutton', { name: 'Quantity' })).toHaveValue('2');
@@ -698,7 +709,7 @@ test('mods and arcanes are counted and sold by rank', async ({ page }, info) => 
 	await expect(page.getByText('Primed Continuity, rank 10 ×2')).toBeVisible();
 	await page.goto(`${BASE}/inventory/mods`);
 	await expect(tap(page, 'Swift Mercy')).toBeVisible();
-	await expect(tap(page, 'Primed Continuity, rank 10')).toHaveCount(0);
+	await expect(count(page, 'Primed Continuity, rank 10')).toHaveValue('1');
 });
 
 test('ducats: picked for a number, traded in together, and undone', async ({ page }, info) => {

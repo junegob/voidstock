@@ -2,12 +2,12 @@
 	// A mod or arcane, as its card in the game, with the counts next to it.
 	import type { Snippet } from 'svelte';
 	import Picture from './Picture.svelte';
-	let { name, image, rarity, type, arcane, owned, children }: { name: string; image: string | null; rarity: string | null; type: string; arcane: boolean; owned: boolean; /** The counts. */ children: Snippet } = $props();
+	let { name, image, rarity, type, arcane, unlisted, owned, children }: { name: string; image: string | null; rarity: string | null; type: string; arcane: boolean; /** Not on warframe.market. Its picture has no frame. */ unlisted: boolean; owned: boolean; /** The counts. */ children: Snippet } = $props();
 </script>
 
-<li class={['card', { arcane, owned }]} data-rarity={rarity}>
+<li class={['card', { arcane, unlisted, owned }]} data-rarity={rarity}>
 	<div class="art"><Picture file={image} size={84} /></div>
-	<div class="what"><h2>{name}</h2><p>{#if rarity}<strong>{rarity}</strong>{/if}{#if rarity !== 'Riven'}<span>{type}</span>{/if}</p></div>
+	<div class="what"><h2>{name}</h2><p>{#if rarity}<strong>{rarity}</strong>{/if}{#if rarity !== 'Riven'}<span>{type}</span>{/if}{#if unlisted}<span>Not on warframe.market</span>{/if}</p></div>
 	<div class="counts">{@render children()}</div>
 </li>
 
@@ -22,6 +22,7 @@
 	.owned { border-color: var(--accent); background: linear-gradient(var(--tint), var(--panel) 90px); }
 	.art { grid-area: art; display: grid; place-items: center; padding: 12px; border-right: 3px solid var(--rare); background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--rare) 30%, transparent), color-mix(in srgb, var(--rare) 7%, transparent) 75%); }
 	.art :global(img) { height: 122px; border-radius: 0; }
+	.unlisted .art :global(img) { height: 118px; object-fit: cover; border: 2px solid var(--rare); border-radius: 6px; }
 	.what { grid-area: what; padding: 12px 0 10px; }
 	h2 { font-size: 15px; line-height: 1.25; }
 	p { display: flex; flex-wrap: wrap; gap: 0 8px; margin-top: 2px; color: var(--muted); font-size: 13px; }

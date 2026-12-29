@@ -2,7 +2,7 @@
 // A mod or arcane costs something else at each rank, so its rank is part of the key: `id` is rank 0, `id@10` is rank 10.
 import type { Extra, GameData } from './types.ts';
 
-export interface Item { slug: string; /** Without the rank, as warframe.market's search wants it. */ plain: string; name: string; image: string | null; set: boolean; /** Null for what has no ranks. */ rank: number | null; sub?: string }
+export interface Item { slug: string; /** Without the rank, as warframe.market's search wants it. */ plain: string; name: string; image: string | null; set: boolean; /** Null for what has no ranks. */ rank: number | null; sub?: string; unlisted?: boolean }
 
 export const keyOf = (id: string, rank: number) => (rank ? `${id}@${rank}` : id);
 /** Null if it is not a key. */
@@ -13,6 +13,17 @@ export function splitKey(key: string): { id: string; rank: number } | null {
 export const rankedName = (x: { name: string; max: number }, rank: number) => (x.max ? `${x.name}, rank ${rank}` : x.name);
 /** What can be chosen. Arcanes are often kept half way, mods are traded at the lowest or highest rank. */
 export const ranksOf = (x: { max: number; arcane?: boolean }) => (x.arcane ? Array.from({ length: x.max + 1 }, (_, r) => r) : x.max ? [0, x.max] : [0]);
+
+/** One copy of every mod and arcane is kept: the highest rank that is not marked for sale. */
+export function lastCopies(extras: { id: string }[], owned: Record<string, number>, onSale: Record<string, number>): Record<string, number> {
+	const ids = new Set(extras.map((x) => x.id));
+	const best = new Map<string, number>();
+	for (const [key, n] of Object.entries(owned)) {
+		const at = splitKey(key);
+		if (at && ids.has(at.id) && n > (onSale[key] ?? 0)) best.set(at.id, Math.max(at.rank, best.get(at.id) ?? 0));
+	}
+	return Object.fromEntries([...best].map(([id, rank]) => [keyOf(id, rank), 1]));
+}
 
 const lookups = new WeakMap<GameData, Map<string, Item | Extra>>();
 function lookup(game: GameData) {
@@ -33,5 +44,5 @@ export function itemIn(game: GameData, key: string): Item | null {
 	if (!found) return null;
 	if (!('max' in found)) return at.rank ? null : found;
 	if (at.rank > found.max) return null;
-	return { slug: found.slug, plain: found.name, name: rankedName(found, at.rank), image: found.image, set: false, rank: found.max ? at.rank : null, sub: found.sub };
+	return { slug: found.slug, plain: found.name, name: rankedName(found, at.rank), image: found.image, set: false, rank: found.max ? at.rank : null, sub: found.sub, unlisted: found.unlisted };
 }

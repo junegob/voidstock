@@ -21,7 +21,12 @@ export const isPrimeSet = (i: MarketItem) => i.tags.includes('set') && i.tags.in
 export const isExtra = (i: MarketItem) => (i.tags.includes('mod') || i.tags.includes('arcane_enhancement')) && (!!i.gameRef || !i.tags.includes('syndicate'));
 const RARITIES = ['Legendary', 'Riven', 'Rare', 'Uncommon', 'Common'];
 /** What the game says about a mod or arcane. */
-export interface ModFacts { type?: string; rarity?: string; imageName?: string }
+export interface ModFacts { type?: string; rarity?: string; imageName?: string; /** Only for mods people can have. */ name?: string; max?: number }
+export interface WfcdMod { uniqueName: string; name: string; type?: string; rarity?: string; imageName?: string; fusionLimit?: number; excludeFromCodex?: boolean; introduced?: { name?: string } }
+export function modFacts({ name, type, rarity, imageName, fusionLimit, excludeFromCodex, introduced }: WfcdMod): ModFacts {
+	const real = / Mod$/.test(type ?? '') && !excludeFromCodex && introduced?.name && introduced.name !== 'TBA' && !/Set Mod|Riven|Transmutation|Artifact/.test(type ?? '');
+	return { type, rarity, imageName, ...(real && { name, max: fusionLimit ?? 0 }) };
+}
 /** The game's name for a type, and the tab it goes to. The first that fits counts. */
 const TYPES: [RegExp, string][] = [
 	[/Riven/, 'Rivens'], [/^(Warframe|Posture|Peculiar)/, 'Warframe'], [/^(Primary|Shotgun|Bow)/, 'Primary'], [/^Secondary/, 'Secondary'], [/^(Melee|Stance)/, 'Melee'], [/^Companion/, 'Companion'],
@@ -34,12 +39,12 @@ const TAGS: [string, string][] = [
 ];
 /** The data calls these common, but in the game they are a class of their own. */
 const isVeiled = (i: MarketItem) => !!i.subtypes?.includes('unrevealed');
-/** The market tags the Peculiar mods as both. */
-const isArcane = (i: MarketItem) => i.tags.includes('arcane_enhancement') && !i.tags.includes('mod');
-/** The game keeps Tektolyst artifacts under this name, the mods and the arcanes. */
+/** The game keeps Tektolyst artifacts under this name. The market calls some of them mods, but they all work like arcanes. */
 const isArtifact = (i: MarketItem) => i.gameRef.includes('/Antiques/');
+/** The market tags the Peculiar mods as both. */
+const isArcane = (i: MarketItem) => isArtifact(i) || (i.tags.includes('arcane_enhancement') && !i.tags.includes('mod'));
 function typeOf(i: MarketItem, known = ''): string {
-	if (isArtifact(i)) return isArcane(i) ? 'Arcanes' : 'Mods';
+	if (isArtifact(i)) return 'Tektolyst artifacts';
 	if (isVeiled(i)) return 'Rivens';
 	return (known ? TYPES.find(([name]) => name.test(known)) : TAGS.find(([tag]) => i.tags.includes(tag)))?.[1] ?? 'Other';
 }
@@ -49,11 +54,16 @@ export function compileExtras(items: MarketItem[], facts: Record<string, ModFact
 	const place = (x: Extra) => (x.rarity ? RARITIES.indexOf(x.rarity) : RARITIES.length);
 	const fileOf = (i: MarketItem) => i.i18n.en.thumb?.split('/').pop() ?? null;
 	const files = new Set(items.map((i) => fileOf(i) ?? ''));
+	const refs = new Set(items.map((i) => i.gameRef)), names = new Set(items.map((i) => i.i18n.en.name.toLowerCase()));
+	// Umbral mods and a few others can't be traded. People still want to see them in their collection.
+	const unlisted = Object.entries(facts).flatMap(([ref, { name, max = 0, type, rarity, imageName }]): Extra[] => !name || refs.has(ref) || names.has(name.toLowerCase()) ? [] : [{
+		id: `wf-${ref.split('/').pop()}`, slug: '', name, kind: 'Mods', unlisted: true, type: TYPES.find(([known]) => known.test(type ?? ''))?.[1] ?? 'Other', rarity: RARITIES.find((r) => r === rarity) ?? null, image: imageName ?? null, max
+	}]);
 	return items.filter(isExtra).map((i): Extra => ({
-		id: i.id, slug: i.slug, name: i.i18n.en.name, kind: isArtifact(i) ? 'Tektolyst artifacts' : isArcane(i) ? 'Arcanes' : 'Mods', ...(isArcane(i) && { arcane: true }), type: typeOf(i, facts[i.gameRef]?.type), rarity: rarity(i), image: framedName(fileOf(i), facts[i.gameRef]?.imageName, files) ?? fileOf(i), max: i.maxRank ?? 0,
+		id: i.id, slug: i.slug, name: i.i18n.en.name, kind: isArcane(i) ? 'Arcanes' : 'Mods', ...(isArcane(i) && { arcane: true }), type: typeOf(i, facts[i.gameRef]?.type), rarity: rarity(i), image: framedName(fileOf(i), facts[i.gameRef]?.imageName, files) ?? fileOf(i), max: i.maxRank ?? 0,
 		// The first is the normal one: "regular", or "unrevealed" for a veiled riven.
 		...(i.subtypes?.length && { sub: i.subtypes[0] })
-	})).sort((a, b) => place(a) - place(b) || a.name.localeCompare(b.name));
+	})).concat(unlisted).sort((a, b) => place(a) - place(b) || a.name.localeCompare(b.name));
 }
 
 const KINDS: [string, string][] = [['warframe', 'Warframe'], ['primary', 'Primary'], ['secondary', 'Secondary'], ['melee', 'Melee'], ['sentinel', 'Companion'], ['archwing', 'Archwing']];

@@ -25,7 +25,7 @@ export const USER_AGENT = `Voidstock/${version} (+https://junegob.eu/voidstock; 
 const MINUTE = 60_000;
 const DAY = 86_400_000;
 /** Raise this when compile.ts changes, so that stored game data is replaced right after an update. */
-const GAME_SHAPE = 16;
+const GAME_SHAPE = 19;
 export const FRESH = 10 * MINUTE;
 /** The long list of parts does not need prices to the minute, and asking for all of them that often would be rude. */
 export const FRESH_FOR_LISTS = 6 * 60 * MINUTE;
@@ -88,14 +88,15 @@ function use(data: GameData, items: c.MarketItem[], at: number) {
 		images.set(file, ASSETS + thumb);
 		later.add(file);
 	}
-	for (const { image } of data.extras ?? []) {
-		const symbol = image && symbolOf(image);
-		if (!symbol) continue;
-		images.set(image, PICTURES + symbol);
+	for (const { image, unlisted } of data.extras ?? []) {
+		const from = image && (symbolOf(image) ?? (unlisted && !images.has(image) ? image : null));
+		if (!from) continue;
+		images.set(image, PICTURES + encodeURIComponent(from));
 		later.add(image);
 	}
 }
-export const itemOf = (id: string) => itemIn(game, id);
+/** Only what is on warframe.market. */
+export const itemOf = (id: string) => { const item = itemIn(game, id); return item?.unlisted ? null : item; };
 export const isKnownItem = (id: string) => !!itemOf(id);
 
 async function outside(url: string): Promise<Response> {
@@ -141,9 +142,9 @@ const loadOrigins = () =>
 
 /** What the game says about mods and arcanes. Without it their tags have to do. */
 const loadModFacts = () =>
-	cached('mod-facts-2', DAY, async () => {
+	cached('mod-facts-3', DAY, async () => {
 		const facts: Record<string, c.ModFacts> = {};
-		for (const file of ['Mods', 'Arcanes']) for (const { uniqueName, type, rarity, imageName } of (await (await outside(`${WFCD}/${file}.json`)).json()) as (c.ModFacts & { uniqueName: string })[]) facts[uniqueName] = { type, rarity, imageName };
+		for (const file of ['Mods', 'Arcanes']) for (const mod of (await (await outside(`${WFCD}/${file}.json`)).json()) as c.WfcdMod[]) facts[mod.uniqueName] = c.modFacts(mod);
 		return facts;
 	}).catch((e) => {
 		console.error('No facts about mods:', e.message);

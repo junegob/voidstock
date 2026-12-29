@@ -16,7 +16,6 @@ export const LISTS = [
 	{ id: 'relics', section: 'inventory', name: 'Relics', icon: 'relic' },
 	{ id: 'mods', section: 'inventory', name: 'Mods', icon: 'groups' },
 	{ id: 'arcanes', section: 'inventory', name: 'Arcanes', icon: 'gem' },
-	{ id: 'artifacts', section: 'inventory', name: 'Tektolyst artifacts', icon: 'layers' },
 	{ id: 'mastered', section: 'progress', name: 'Mastered', icon: 'check' },
 	{ id: 'missions', section: 'progress', name: 'Star chart', icon: 'planet' },
 	{ id: 'ranks', section: 'progress', name: 'Intrinsics', icon: 'chart' },
@@ -35,10 +34,10 @@ export function listUrl(id: ListId = 'primes') {
 
 /** As the game sorts them. */
 const MOD_TABS = ['Warframe', 'Primary', 'Secondary', 'Melee', 'Companion', 'Archwing', 'Necramech', 'Railjack', 'Parazon', 'Rivens', 'Other'];
-const ARCANE_TABS = ['Warframe', 'Operator', 'Amp', 'Primary', 'Secondary', 'Melee', 'Kitgun', 'Zaw', 'Other'];
+const ARCANE_TABS = ['Warframe', 'Operator', 'Amp', 'Primary', 'Secondary', 'Melee', 'Kitgun', 'Zaw', 'Tektolyst artifacts', 'Other'];
 /** The lists of mods and arcanes. */
 export const EXTRA_LISTS: Partial<Record<ListId, { kind: ExtraKind; tabs: string[] }>> = {
-	mods: { kind: 'Mods', tabs: MOD_TABS }, arcanes: { kind: 'Arcanes', tabs: ARCANE_TABS }, artifacts: { kind: 'Tektolyst artifacts', tabs: ['Mods', 'Arcanes'] }
+	mods: { kind: 'Mods', tabs: MOD_TABS }, arcanes: { kind: 'Arcanes', tabs: ARCANE_TABS }
 };
 
 /** The tabs of a list. Whatever is named nowhere goes to Other. */

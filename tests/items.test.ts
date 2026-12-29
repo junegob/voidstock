@@ -1,7 +1,7 @@
 import { FLAT, symbolOf } from '../src/lib/server/framed.ts';
 import { describe, expect, it } from 'vitest';
-import { itemIn, keyOf, ranksOf, splitKey } from '../src/lib/items.ts';
-import { compileExtras, type MarketItem } from '../src/lib/server/compile.ts';
+import { lastCopies, itemIn, keyOf, ranksOf, splitKey } from '../src/lib/items.ts';
+import { compileExtras, type MarketItem, modFacts, type WfcdMod } from '../src/lib/server/compile.ts';
 import { game } from './database.ts';
 
 const item = (name: string, tags: string[], rest: Partial<MarketItem> = {}): MarketItem => ({ id: name, slug: name, gameRef: '', tags, i18n: { en: { name, thumb: `a/${name}.png` } }, ...rest });
@@ -28,12 +28,23 @@ describe('mods and arcanes', () => {
 		const found = compileExtras([item('Tempo', ['arcane_enhancement'], { gameRef: '/tempo' }), item('Wrong', ['mod', 'rare'], { gameRef: '/wrong' }), item('Unknown', ['mod', 'rare'])], { '/tempo': { rarity: 'Common' }, '/wrong': { rarity: 'Uncommon' } });
 		expect(found.map((x) => [x.name, x.rarity])).toEqual([['Unknown', 'Rare'], ['Wrong', 'Uncommon'], ['Tempo', 'Common']]);
 	});
-	it('keep Tektolyst artifacts apart, and know that Peculiars are mods', () => {
+	it('know that Tektolyst artifacts are arcanes, and that Peculiars are mods', () => {
 		const found = compileExtras([
 			item('Bloom', ['mod', 'arcane_enhancement', 'warframe'], { gameRef: '/bloom' }), item('Ubri', ['mod', 'any'], { gameRef: '/Upgrades/Mods/Antiques/X' }),
 			item('Zid-an', ['arcane_enhancement'], { gameRef: '/Upgrades/CosmeticEnhancers/Antiques/Y' })
 		], { '/bloom': { type: 'Peculiar Mod' } });
-		expect(found.map((x) => [x.name, x.kind, x.type, !!x.arcane])).toEqual([['Bloom', 'Mods', 'Warframe', false], ['Ubri', 'Tektolyst artifacts', 'Mods', false], ['Zid-an', 'Tektolyst artifacts', 'Arcanes', true]]);
+		expect(found.map((x) => [x.name, x.kind, x.type, !!x.arcane])).toEqual([['Bloom', 'Mods', 'Warframe', false], ['Ubri', 'Arcanes', 'Tektolyst artifacts', true], ['Zid-an', 'Arcanes', 'Tektolyst artifacts', true]]);
+	});
+	it('include mods that are not on the market, but only real ones', () => {
+		const mod = (name: string, rest: Partial<WfcdMod> = {}): WfcdMod => ({ uniqueName: `/Lotus/Upgrades/Mods/${name}`, name, type: 'Warframe Mod', rarity: 'Legendary', imageName: `${name}.jpg`, fusionLimit: 10, introduced: { name: 'Update 23.0' }, ...rest });
+		const mods = [mod('Umbral Fiber'), mod('Flow'), mod('Hidden', { excludeFromCodex: true }), mod('Later', { introduced: { name: 'TBA' } }), mod('Never', { introduced: undefined }), mod('Umbra', { type: 'Mod Set Mod' })];
+		const found = compileExtras([item('Flow', ['mod', 'rare'])], Object.fromEntries(mods.map((m) => [m.uniqueName, modFacts(m)])));
+		expect(found.map((x) => [x.name, x.type, x.max, !!x.unlisted])).toEqual([['Umbral Fiber', 'Warframe', 10, true], ['Flow', 'Other', 0, false]]);
+	});
+	it('keep one copy, of the highest rank that is not for sale', () => {
+		const extras = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+		expect(lastCopies(extras, { a: 3, 'a@5': 2, b: 1, blade: 4 }, {})).toEqual({ 'a@5': 1, b: 1 });
+		expect(lastCopies(extras, { a: 3, 'a@5': 2, b: 1 }, { 'a@5': 2, b: 1 })).toEqual({ a: 1 });
 	});
 	it('leave out what is not one mod', () => expect(compileExtras([item('Arbiters of Hexis Augment Mod', ['syndicate', 'mod', 'rare'], { gameRef: '' })])).toEqual([]));
 	it('get the symbol from the game when the picture on the market is outdated', () => {

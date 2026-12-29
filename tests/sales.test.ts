@@ -72,6 +72,7 @@ describe('a sale', () => {
 	});
 	it('of a mod takes copies of that rank only', async () => {
 		const a = await with_({ flow: 2, 'flow@10': 2 });
+		await expect(store.markForSale(a, { item: 'flow@10', quantity: 2, price: 90 }, game)).rejects.toMatchObject({ reason: 'protected' });
 		const id = await store.markForSale(a, { item: 'flow@10', quantity: 1, price: 90 }, game);
 		await expect(store.markForSale(a, { item: 'flow@10', quantity: 2, price: 90 }, game)).rejects.toMatchObject({ reason: 'short' });
 		const trade = await store.markSold(a, id, 1, DAY, game);
