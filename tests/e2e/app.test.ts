@@ -655,6 +655,9 @@ test('mods and arcanes are counted and sold by rank', async ({ page }, info) => 
 	expect((await names()).toSorted()).toEqual(['Assassin Posture', 'Enhanced Vitality']);
 	await tab(page, 'Robotic');
 	expect((await names()).toSorted()).toEqual(['Ammo Case', 'Enhanced Vitality', 'Retarget', 'Striker', 'Swift Deth', 'Warrior']);
+	await tab(page, 'Antique');
+	expect(await names()).toEqual(['Ubri-Kaneph']);
+	await tap(page, 'Ubri-Kaneph, rank 5').click();
 	await tab(page, 'Parazon');
 	await expect(tap(page, 'Swift Mercy')).toBeVisible();
 	await expect(tap(page, 'Primed Continuity, rank 10')).toHaveCount(0);
@@ -666,8 +669,6 @@ test('mods and arcanes are counted and sold by rank', async ({ page }, info) => 
 	await tap(page, 'Arcane Energize, rank 3').click();
 	await tab(page, 'Tektolyst artifacts');
 	await expect(tap(page, 'Arcane Energize, rank 0')).toHaveCount(0);
-	await tap(page, 'Ubri-Kaneph, rank 5').click();
-	await expect(tap(page, 'Ubri-Kaneph, rank 3')).toBeVisible();
 	await expect(tap(page, 'Zid-an Sek-eel, rank 3')).toBeVisible();
 	await saved(page);
 	await noSideScroll(page);
@@ -677,7 +678,6 @@ test('mods and arcanes are counted and sold by rank', async ({ page }, info) => 
 	expect([drawn.status(), drawn.headers()['content-type'], (await drawn.text()).split('<image ').length]).toEqual([200, 'image/svg+xml', 5]);
 	await tab(page, 'Arcanes');
 	await expect(page.getByRole('link', { name: 'Arcane Energize, rank 3', exact: true })).toBeVisible();
-	await expect(page.getByRole('link', { name: 'Ubri-Kaneph, rank 5', exact: true })).toHaveCount(0); // the only one
 	await expect(page.getByRole('listitem').filter({ hasText: 'Arcane Energize, rank 0' })).toContainText('20 p');
 	await expect(page.getByRole('link', { name: 'Primed Continuity, rank 10', exact: true })).toHaveCount(0);
 	await page.getByRole('link', { name: 'Arcane Energize, rank 3', exact: true }).click();
@@ -687,6 +687,7 @@ test('mods and arcanes are counted and sold by rank', async ({ page }, info) => 
 	await page.keyboard.press('Escape');
 	await expect(drawer).toHaveCount(0);
 	await tab(page, 'Mods');
+	await expect(page.getByRole('link', { name: 'Ubri-Kaneph, rank 5', exact: true })).toHaveCount(0); // the only one
 	await expect(page.getByText('Umbral Fiber')).toHaveCount(0);
 	await page.getByRole('link', { name: 'Primed Continuity, rank 10', exact: true }).click();
 	await expect(page.getByLabel('Price in platinum')).toHaveValue('90');

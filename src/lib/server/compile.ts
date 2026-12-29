@@ -40,10 +40,10 @@ const TAGS: [string, string][] = [
 ];
 /** The data calls these common, but in the game they are a class of their own. */
 const isVeiled = (i: MarketItem) => !!i.subtypes?.includes('unrevealed');
-/** The game keeps Tektolyst artifacts under this name. The market calls some of them mods, but they all work like arcanes. */
+/** From The Perita Rebellion. Some are mods, which the game calls Antique, and some are arcanes. */
 const isArtifact = (i: MarketItem) => i.gameRef.includes('/Antiques/');
 /** The market tags the Peculiar mods as both. */
-const isArcane = (i: MarketItem) => isArtifact(i) || (i.tags.includes('arcane_enhancement') && !i.tags.includes('mod'));
+const isArcane = (i: MarketItem) => i.tags.includes('arcane_enhancement') && !i.tags.includes('mod');
 const BEASTS = /^beast$|claws$|kubrow$|kavat$|predasite$|vulpaphyla$|^helminth charger$/i;
 /** Null when the game data says nothing. "Companion" fits all of them. */
 function knownType({ type, pet }: ModFacts = {}): string | null {
@@ -52,7 +52,7 @@ function knownType({ type, pet }: ModFacts = {}): string | null {
 	return TYPES.find(([name]) => name.test(type))?.[1] ?? null;
 }
 function typeOf(i: MarketItem, facts?: ModFacts): string {
-	if (isArtifact(i)) return 'Tektolyst artifacts';
+	if (isArtifact(i)) return isArcane(i) ? 'Tektolyst artifacts' : 'Antique';
 	if (isVeiled(i)) return 'Rivens';
 	return knownType(facts) ?? TAGS.find(([tag]) => i.tags.includes(tag))?.[1] ?? ''; // something new, which is in All until it has a place
 }

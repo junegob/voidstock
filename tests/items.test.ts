@@ -28,12 +28,12 @@ describe('mods and arcanes', () => {
 		const found = compileExtras([item('Tempo', ['arcane_enhancement'], { gameRef: '/tempo' }), item('Wrong', ['mod', 'rare'], { gameRef: '/wrong' }), item('Unknown', ['mod', 'rare'])], { '/tempo': { rarity: 'Common' }, '/wrong': { rarity: 'Uncommon' } });
 		expect(found.map((x) => [x.name, x.rarity])).toEqual([['Unknown', 'Rare'], ['Wrong', 'Uncommon'], ['Tempo', 'Common']]);
 	});
-	it('know that Tektolyst artifacts are arcanes, and that Peculiars are mods', () => {
+	it('tell Antique mods from Tektolyst arcanes, and know that Peculiars are mods', () => {
 		const found = compileExtras([
 			item('Bloom', ['mod', 'arcane_enhancement', 'warframe'], { gameRef: '/bloom' }), item('Ubri', ['mod', 'any'], { gameRef: '/Upgrades/Mods/Antiques/X' }),
 			item('Zid-an', ['arcane_enhancement'], { gameRef: '/Upgrades/CosmeticEnhancers/Antiques/Y' })
 		], { '/bloom': { type: 'Peculiar Mod' } });
-		expect(found.map((x) => [x.name, x.kind, x.type, !!x.arcane])).toEqual([['Bloom', 'Mods', 'Warframe', false], ['Ubri', 'Arcanes', 'Tektolyst artifacts', true], ['Zid-an', 'Arcanes', 'Tektolyst artifacts', true]]);
+		expect(found.map((x) => [x.name, x.kind, x.type, !!x.arcane])).toEqual([['Bloom', 'Mods', 'Warframe', false], ['Ubri', 'Mods', 'Antique', false], ['Zid-an', 'Arcanes', 'Tektolyst artifacts', true]]);
 	});
 	it('include mods that are not on the market, but only real ones', () => {
 		const mod = (name: string, rest: Partial<WfcdMod> = {}): WfcdMod => ({ uniqueName: `/Lotus/Upgrades/Mods/${name}`, name, type: 'Warframe Mod', rarity: 'Legendary', imageName: `${name}.jpg`, fusionLimit: 10, introduced: { name: 'Update 23.0' }, ...rest });

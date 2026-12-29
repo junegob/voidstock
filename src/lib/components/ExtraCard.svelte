@@ -6,7 +6,7 @@
 	let { name, image, rarity, type, arcane, unlisted, owned, children }: { name: string; image: string | null; rarity: string | null; type: string; arcane: boolean; /** Not on warframe.market. Its picture has no frame. */ unlisted: boolean; owned: boolean; /** The counts. */ children: Snippet } = $props();
 </script>
 
-<li class={['card', { arcane, unlisted, owned }]} data-rarity={rarity}>
+<li class={['card', { arcane, unlisted, owned, antique: type === 'Antique' }]} data-rarity={rarity}>
 	<div class="art">{#if image}<Picture file={image} size={84} />{:else}<span class="none"><Icon name="groups" /></span>{/if}</div>
 	<div class="what"><h2>{name}</h2><p>{#if rarity}<strong>{rarity}</strong>{/if}{#if type && rarity !== 'Riven'}<span>{type}</span>{/if}{#if unlisted}<span>Not on warframe.market</span>{/if}</p></div>
 	<div class="counts">{@render children()}</div>
@@ -21,6 +21,9 @@
 	[data-rarity='Peculiar'] { --rare: light-dark(#5c5963, #a5a1ab); }
 	[data-rarity='Riven'] { --rare: light-dark(#6b43b8, #b99bee); }
 	[data-rarity='Legendary'] { --rare: light-dark(#1f1c27, #ffffff); }
+	.antique[data-rarity='Common'] { --rare: light-dark(#5c5963, #d3ced8); }
+	.antique[data-rarity='Uncommon'] { --rare: light-dark(#a32f3f, #ee8590); }
+	.antique[data-rarity='Rare'] { --rare: light-dark(#28609c, #7fb2ec); }
 	.owned { border-color: var(--accent); background: linear-gradient(var(--tint), var(--panel) 90px); }
 	.art { grid-area: art; display: grid; place-items: center; padding: 12px; border-right: 3px solid var(--rare); background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--rare) 30%, transparent), color-mix(in srgb, var(--rare) 7%, transparent) 75%); }
 	.art :global(img) { height: 122px; border-radius: 0; }
