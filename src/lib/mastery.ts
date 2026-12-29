@@ -86,7 +86,7 @@ export function easyMastery(game: GameData, free: Counts, relics: Counts, resour
 		const done = wanted ?? mine;
 		const needs = c.needs.filter((n) => (resources[n.ref] ?? 0) < n.n);
 		const suggestion: Suggestion = {
-			ref: c.ref, name: c.name, points: c.points ?? 0, slug: prime?.slug ?? null, image: prime?.image ?? null, have: done?.have ?? 0, need: done?.need ?? 0,
+			ref: c.ref, name: c.name, points: c.points ?? 0, slug: prime?.slug ?? null, image: prime?.image ?? c.image ?? null, have: done?.have ?? 0, need: done?.need ?? 0,
 			missing: mine ? mine.missing.map((p) => ({ id: p.id, name: p.name, n: p.n, mine: [], farm: null, where: placeOf(c, p) })) : (wanted?.missing ?? []).map((p) => {
 				const from = sources.get(p.id) ?? [];
 				const farm = from.filter((s) => !s.relic.vaulted && s.relic.places.length).sort((a, b) => b.chance - a.chance)[0]?.relic;

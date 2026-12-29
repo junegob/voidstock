@@ -7,6 +7,7 @@ export interface Need { ref: string; name: string; n: number }
 export interface Piece { id: string; name: string; n: number; /** A part of another item, whose name is in `name` already. */ other?: boolean; /** Its place, only if `other`. */ from?: Source }
 export interface Source { what: string; where: string; chance?: number }
 export interface Craftable { ref: string; name: string; kind: string; mr: number; credits: number; hours: number; needs: Need[];
+	/** The file name of its picture. */ image?: string;
 	/** Mastery points for reaching rank 30. */ points?: number;
 	/** Whether it can be levelled to 40, which gives a third more. */ forty?: boolean;
 	/** The warframe it comes with, so it is never crafted itself. */ with?: string;

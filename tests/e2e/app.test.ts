@@ -103,6 +103,9 @@ test('mastery and relics have the same quick lists', async ({ page }, info) => {
 	await show(page, 'Mastered');
 	await tab(page, 'Melee');
 	await page.getByRole('button', { name: 'Fang Prime', exact: true }).click();
+	await expect(page.getByRole('heading', { name: 'Melee', exact: false }).last()).toContainText('1 of');
+	const picture = page.getByRole('button', { name: 'Fang Prime', exact: true }).locator('img');
+	await expect.poll(() => picture.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
 	await show(page, 'Relics');
 	await page.getByRole('button', { name: /relic: 0\. Add one$/ }).first().click();
 	await saved(page);

@@ -21,7 +21,7 @@
 </script>
 
 <li class="line easy">
-	{#if s.slug}<Picture file={s.image} size={32} />{/if}
+	{#if s.image}<Picture file={s.image} size={40} />{/if}
 	{#if group === 'level'}<span class="grow"><strong>{s.name}</strong></span>
 	{:else}<button type="button" class="line toggle" aria-expanded={open} aria-controls={id} onclick={() => (open = !open)}>
 		<span class={['turn', { open }]}><Icon name="chevron" /></span><span class="grow"><strong>{s.name}</strong><span class="small block">{gist(s, group)}</span></span></button>{/if}

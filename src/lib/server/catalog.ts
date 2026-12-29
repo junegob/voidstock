@@ -11,6 +11,8 @@ const env = process.env;
 const MARKET = env.TEST_ONLY_MARKET_URL ?? 'https://api.warframe.market';
 const ASSETS = env.TEST_ONLY_MARKET_URL ? `${MARKET}/assets/` : 'https://warframe.market/static/assets/';
 const WFCD = env.TEST_ONLY_DATA_URL ?? 'https://raw.githubusercontent.com/WFCD/warframe-items/master/data/json';
+/** Pictures of everything that is not only at warframe.market. */
+const PICTURES = env.TEST_ONLY_MARKET_URL ? `${MARKET}/assets/` : 'https://cdn.warframestat.us/img/';
 const RECIPES = env.TEST_ONLY_DATA_URL ? `${WFCD}/ExportRecipes.json` : 'https://raw.githubusercontent.com/calamity-inc/warframe-public-export-plus/senpai/ExportRecipes.json';
 const PLUS = env.TEST_ONLY_DATA_URL ? WFCD : 'https://raw.githubusercontent.com/calamity-inc/warframe-public-export-plus/senpai';
 const DROPS = env.TEST_ONLY_DATA_URL ? `${WFCD}/all.slim.json` : 'https://raw.githubusercontent.com/WFCD/warframe-drop-data/main/data/all.slim.json';
@@ -20,7 +22,7 @@ export const USER_AGENT = `Voidstock/${version} (+https://junegob.eu/voidstock; 
 const MINUTE = 60_000;
 const DAY = 86_400_000;
 /** Raise this when compile.ts changes, so that stored game data is replaced right after an update. */
-const GAME_SHAPE = 6;
+const GAME_SHAPE = 7;
 export const FRESH = 10 * MINUTE;
 /** The long list of parts does not need prices to the minute, and asking for all of them that often would be rude. */
 export const FRESH_FOR_LISTS = 6 * 60 * MINUTE;
@@ -40,7 +42,7 @@ const EMPTY: GameData = { primes: [], relics: [], craftables: [], weapons: [], s
 let game = EMPTY;
 let gameAt = 0;
 let weekly: { at: number; rows: c.WeeklyRiven[] } = { at: 0, rows: [] };
-let images = new Map<string, string>(); // file name -> path at warframe.market
+let images = new Map<string, string>(); // file name -> address
 const prices = new Map<string, { offers: Offer[]; at: number }>();
 let known = new Set<string>(); // every item that may have a price
 
@@ -73,7 +75,8 @@ async function cached<T>(key: string, maxAge: number, load: () => Promise<T>): P
 function use(data: GameData, items: c.MarketItem[], at: number) {
 	game = data;
 	gameAt = at;
-	images = new Map(items.filter(c.isPrimeSet).flatMap((i) => (i.i18n.en.thumb ? [[i.i18n.en.thumb.split('/').pop()!, i.i18n.en.thumb]] : [])));
+	images = new Map(items.filter(c.isPrimeSet).flatMap((i) => (i.i18n.en.thumb ? [[i.i18n.en.thumb.split('/').pop()!, ASSETS + i.i18n.en.thumb] as [string, string]] : [])));
+	for (const { image } of data.craftables) if (image && !images.has(image)) images.set(image, PICTURES + encodeURIComponent(image));
 	known = new Set(data.primes.flatMap((p) => [p.id, ...p.parts.map((x) => x.id)]));
 }
 export const isKnownItem = (id: string) => known.has(id);
@@ -105,8 +108,8 @@ async function loadWfcd(origins: c.Origins) {
 			const place = file === 'Resources' || file === 'Misc' ? c.placeIn(i.description) : null;
 			if (place) where[i.uniqueName] = place;
 			if (!c.givesMastery(i) && i.criticalChance === undefined) continue;
-			const { uniqueName, name, category, type, productCategory, masterable, masteryReq, bpCost, marketCost, criticalChance, criticalMultiplier, procChance, fireRate, magazineSize, damagePerShot, maxLevelCap } = i;
-			items.push({ uniqueName, name, category, type, productCategory, masterable, masteryReq, bpCost, marketCost, criticalChance, criticalMultiplier, procChance, fireRate, magazineSize, damagePerShot, maxLevelCap });
+			const { uniqueName, name, category, type, productCategory, masterable, masteryReq, bpCost, marketCost, criticalChance, criticalMultiplier, procChance, fireRate, magazineSize, damagePerShot, maxLevelCap, imageName } = i;
+			items.push({ uniqueName, name, category, type, productCategory, masterable, masteryReq, bpCost, marketCost, criticalChance, criticalMultiplier, procChance, fireRate, magazineSize, damagePerShot, maxLevelCap, imageName });
 		}
 	}
 	items.push(c.PLEXUS);
@@ -285,27 +288,40 @@ export async function estimateRiven(weapon: RivenWeapon, buffs: string[], rolls:
 }
 
 interface Picture { type: string; bytes: Uint8Array }
-/** A small picture of a prime set, fetched once and then kept. Browsers and Cloudflare keep it for a year. */
+async function readPicture(r: Response): Promise<Picture> {
+	const type = r.headers.get('content-type')?.split(';')[0] ?? '';
+	const bytes = Buffer.from(await r.arrayBuffer());
+	if (!['image/png', 'image/webp', 'image/jpeg'].includes(type) || bytes.length > 300_000) throw new Error('not a small picture');
+	return { type, bytes };
+}
+/** What does not come from warframe.market has a line of its own, one at a time, so that prices don't wait for it. */
+let line: Promise<unknown> = Promise.resolve();
+const asked = new Map<string, Promise<Picture>>();
+function fromElsewhere(url: string): Promise<Picture> {
+	const old = asked.get(url);
+	if (old) return old;
+	const next = line.then(() => outside(url)).then(readPicture).finally(() => asked.delete(url));
+	line = next.catch(() => {});
+	asked.set(url, next);
+	return next;
+}
+/** A small picture, fetched once and then kept. Browsers and Cloudflare keep it for a year. */
 export async function picture(file: string): Promise<Picture | null> {
-	const path = images.get(file);
-	if (!path) return null;
+	const url = images.get(file);
+	if (!url) return null;
 	const [have] = await query<Picture>('SELECT type, bytes FROM pictures WHERE file = $1', [file]);
 	if (have) return have;
-	const fresh = await queue.get(ASSETS + path, async (r) => {
-		const type = r.headers.get('content-type')?.split(';')[0] ?? '';
-		const bytes = Buffer.from(await r.arrayBuffer());
-		if (!['image/png', 'image/webp', 'image/jpeg'].includes(type) || bytes.length > 200_000) throw new Error('not a small picture');
-		return { type, bytes };
-	});
+	const fresh = await (url.startsWith(ASSETS) ? queue.get(url, readPicture) : fromElsewhere(url));
 	await query('INSERT INTO pictures (file, type, bytes) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [file, fresh.type, fresh.bytes]);
 	return fresh;
 }
 /** One after the other, so that prices people are waiting for get their turn in between. */
 async function loadPictures() {
 	const have = new Set((await query<{ file: string }>('SELECT file FROM pictures')).map((p) => p.file));
-	for (const file of images.keys()) {
+	for (const [file, url] of images) {
 		if (have.has(file)) continue;
-		if (queue.pausedUntil) return;
+		if (url.startsWith(ASSETS) && queue.pausedUntil) return;
+		if (!url.startsWith(ASSETS)) await new Promise((go) => setTimeout(go, 500)); // no hurry
 		await picture(file).catch((e) => console.error(`No picture ${file}:`, e.message));
 	}
 	const old = [...have].filter((f) => !images.has(f));

@@ -8,7 +8,7 @@ export interface MarketWeapon { slug: string; gameRef: string; group: string; ri
 export interface MarketStat { slug: string; exclusiveTo?: string[]; positiveOnly?: boolean; negativeOnly?: boolean; i18n: { en: { name: string } } }
 /** What is used of WFCD/warframe-items. */
 export interface WfcdItem {
-	uniqueName: string; name?: string; category?: string; type?: string; masterable?: boolean; masteryReq?: number; bpCost?: number; marketCost?: number; description?: string; productCategory?: string; maxLevelCap?: number;
+	uniqueName: string; name?: string; category?: string; type?: string; masterable?: boolean; masteryReq?: number; bpCost?: number; marketCost?: number; description?: string; productCategory?: string; maxLevelCap?: number; imageName?: string;
 	criticalChance?: number; criticalMultiplier?: number; procChance?: number; fireRate?: number; magazineSize?: number; damagePerShot?: number[]; totalDamage?: number;
 }
 export interface WfcdRelic { uniqueName: string; name: string; locations?: { location: string; chance: number }[]; rewards: { chance: number; item: { warframeMarket?: { id: string } } }[] }
@@ -216,6 +216,7 @@ export function compileCraftables(items: WfcdItem[], recipes: Recipe[], names: M
 			ref: item.uniqueName, name: item.name, kind: sectionOf(item), mr: item.masteryReq ?? 0,
 			credits, hours: Math.round(seconds / 3600), needs: list.sort((a, b) => a.name.localeCompare(b.name)),
 			points: pointsFor(item),
+			...(item.imageName && { image: item.imageName }),
 			...((item.maxLevelCap === 40 || item.type === 'Necramech') && { forty: true }),
 			...(!primeRefs.has(item.uniqueName) && { from: sourcesOf(item, byResult.get(item.uniqueName), origins, clan, parts) }),
 			...(pieces.length && { pieces }),

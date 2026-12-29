@@ -194,11 +194,11 @@
 <svelte:head><title>{list.name} – Voidstock</title></svelte:head>
 <svelte:window onkeydown={keys} />
 
-{#snippet flagButton(ref: string, name: string, which: 'mastered' | 'helminth', forty = false, ability = '')}
+{#snippet flagButton(ref: string, name: string, which: 'mastered' | 'helminth', image: string | null, forty = false, ability = '')}
 	{const on = $derived(!!progress[ref]?.[which])}
 	{const crafted = $derived(!!progress[ref]?.crafted)}
 	<span class={['chip', 'flag', { has: on }]}>
-		<button type="button" data-tap="1" class="tap" aria-pressed={on} onclick={() => flag(ref, name, which)}>{#if ability}<span><strong>{ability}</strong>{' '}<small class="of">{name}</small></span>{:else}<span>{name}</span>{/if}{#if on}<span class="pop"><Icon name="check" /></span>{/if}</button>
+		<button type="button" data-tap="1" class="tap" aria-pressed={on} onclick={() => flag(ref, name, which)}><Picture file={image} size={92} />{#if ability}<span><strong>{ability}</strong>{' '}<small class="of">{name}</small></span>{:else}<span>{name}</span>{/if}{#if on}<span class="won pop"><Icon name={which === 'mastered' ? 'laurel' : 'check'} /></span>{/if}</button>
 		{#if which === 'mastered' && !on}<button type="button" class={['less', { made: crafted }]} aria-pressed={crafted} aria-label="Already crafted: {name}" title="Already crafted" onclick={() => flag(ref, name, 'crafted')}><Icon name="hammer" /></button>{/if}
 		{#if which === 'mastered' && on && forty}<button type="button" class={['less', 'forty', { reached: progress[ref]?.maxed }]} aria-pressed={!!progress[ref]?.maxed} aria-label="Rank 40: {name}" title="Levelled to rank 40" onclick={() => flag(ref, name, 'maxed')}>40</button>{/if}
 	</span>
@@ -274,9 +274,10 @@
 		<p class="hint">Tap what you levelled to the maximum. The hammer marks what is crafted, but not levelled yet.</p>
 		{#if !words.length}<Estimate items={data.items} {progress} {ranks} short />{/if}
 		{#each kinds as kind (kind)}
-			{#if kinds.length > 1 || tab === ALL}<h2 class="kind">{kind}</h2>{/if}
-			<div class="many">
-				{#each shownItems.filter((i) => i.kind === kind) as i (i.ref)}{@render flagButton(i.ref, i.name, 'mastered', i.forty)}{/each}
+			{const every = $derived(data.items.filter((i) => i.kind === kind))}
+			<h2 class="kind">{kind} <span class="small">{every.filter((i) => progress[i.ref]?.mastered).length} of {every.length}</span></h2>
+			<div class="codex">
+				{#each shownItems.filter((i) => i.kind === kind) as i (i.ref)}{@render flagButton(i.ref, i.name, 'mastered', i.image, i.forty)}{/each}
 			</div>
 		{:else}<p class="empty">{nothing}</p>{/each}
 	{:else if step === 'ranks'}
@@ -290,7 +291,7 @@
 		{/each}
 	{:else if step === 'helminth'}
 		<p class="hint">Tap every warframe you gave to the Helminth. {fed} of {feedable.length} done.</p>
-		<div class="many below">{#each feedable.filter((i) => itemFits(i.ref, 'helminth') && fits(`${i.name} ${i.ability ?? ''}`)) as i (i.ref)}{@render flagButton(i.ref, i.name, 'helminth', false, i.ability)}{:else}<p class="empty">{feedable.length ? nothing : 'The list of warframes is being updated. Try again in a few minutes.'}</p>{/each}</div>
+		<div class="codex below">{#each feedable.filter((i) => itemFits(i.ref, 'helminth') && fits(`${i.name} ${i.ability ?? ''}`)) as i (i.ref)}{@render flagButton(i.ref, i.name, 'helminth', i.image, false, i.ability)}{:else}<p class="empty">{feedable.length ? nothing : 'The list of warframes is being updated. Try again in a few minutes.'}</p>{/each}</div>
 	{:else}
 		<p class="hint">Tap a relic for every copy you have, or type the number. {filter === 'owned' ? 'Search to add another one, for example B5.' : 'All refinements count together.'}</p>
 		<div class="relics">
@@ -349,9 +350,21 @@
 	.forty { font-size: 13px; }
 	.reached, .reached:hover:not(:disabled) { background: var(--accent); color: var(--on-accent); }
 	.after { margin-top: 6px; }
-	.flag { content-visibility: auto; contain-intrinsic-size: auto 44px; }
-	.many .empty { grid-column: 1 / -1; }
+	/* Like the game's codex: a picture, the name below it, and a laurel on what is mastered. */
+	.codex { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; }
+	.flag { position: relative; content-visibility: auto; contain-intrinsic-size: auto 148px; border-bottom: 3px solid transparent; overflow: hidden; }
+	.flag.has { border-bottom-color: var(--accent); }
+	.flag .tap { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 6px; padding: 8px 10px; }
+	.flag .tap > :global(:is(img, i)) { align-self: center; margin-top: 4px; }
+	.flag .tap > :global(i) { visibility: hidden; }
+	.won { position: absolute; top: 7px; right: 7px; color: var(--accent); }
+	.won :global(svg) { width: 24px; height: 24px; }
+	.flag > .less { position: absolute; top: 4px; right: 4px; min-height: 34px; border-radius: 8px; }
+	.flag > .forty { right: auto; left: 4px; }
+	:is(.many, .codex) .empty { grid-column: 1 / -1; }
 	@media (max-width: 800px) {
+		.codex { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
+		.flag .tap { padding-inline: 8px; font-size: 13px; }
 		.bar-top { top: 61px; margin: -18px -4px 10px; padding-top: 10px; }
 		/* The field next to it says where you are. */
 		.head h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

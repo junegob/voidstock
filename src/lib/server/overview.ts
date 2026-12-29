@@ -10,7 +10,7 @@ export function goalsOf({ craftables, primes }: GameData, owned: Counts, gear: C
 	const byRef = new Map(primes.map((p) => [p.ref, p]));
 	return craftables.filter((c) => progress[c.ref]?.goal).map((g) => {
 		const p = byRef.get(g.ref);
-		return { ref: g.ref, name: g.name, mr: g.mr, hours: g.hours, slug: p?.slug ?? null, image: p?.image ?? null, parts: p ? completion(p, owned) : g.pieces ? completion({ parts: g.pieces }, gear) : null, done: isCrafted(progress[g.ref]) };
+		return { ref: g.ref, name: g.name, mr: g.mr, hours: g.hours, slug: p?.slug ?? null, image: p?.image ?? g.image ?? null, parts: p ? completion(p, owned) : g.pieces ? completion({ parts: g.pieces }, gear) : null, done: isCrafted(progress[g.ref]) };
 	});
 }
 

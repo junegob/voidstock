@@ -13,7 +13,7 @@ export const load = (async ({ locals, params, untrack, url }) => {
 	const [parts, progress, owned, settings, gear, ranks] = await Promise.all([getParts(account), getProgress(account), getRelics(account), getSettings(account), getGear(account), getRanks(account)]);
 	return {
 		primes, parts, progress, gear, ranks, relics: owned, imported: settings.imported,
-		items: craftables.map(({ ref, name, kind, helminth, forty, points }) => ({ ref, name, kind, points, helminth: !!helminth, forty: !!forty })),
+		items: craftables.map(({ ref, name, kind, helminth, forty, points, image }) => ({ ref, name, kind, points, image: image ?? null, helminth: !!helminth, forty: !!forty })),
 		blueprints: craftables.filter((c) => c.pieces).map(({ ref, name, kind, pieces }) => ({ ref, name, kind, parts: pieces! })),
 		relicNames: relics.map((r) => ({ name: r.name, vaulted: r.vaulted }))
 	};
