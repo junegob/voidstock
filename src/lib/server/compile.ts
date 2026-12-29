@@ -63,6 +63,9 @@ const FIXES: Record<string, ModFacts> = {
 	'/Lotus/Upgrades/Mods/Warframe/AvatarTimeLimitIncreaseMod': { type: 'Parazon Mod' }, // Intruder
 	'/Lotus/Upgrades/Mods/Warframe/AvatarParryMeleeMod': { type: 'Melee Mod' } // Parry
 };
+/** Assault Mode replaced these in 2018. People kept their copies, but no source lists them any more. */
+export const RETIRED: Record<string, ModFacts> = Object.fromEntries([['Striker', 'Carrier'], ['Swift Deth', 'Dethcube'], ['Warrior', 'Wyrm'], ['Retarget', 'Taxon']]
+	.map(([name, pet]) => [`/Retired/${name.replace(' ', '')}`, { name, type: 'Companion Mod', pet, rarity: 'Common', max: 5 }]));
 /** Mods and arcanes, the rarest first. The market leaves some rarities out, so the game's own count more. */
 export function compileExtras(items: MarketItem[], known: Record<string, ModFacts> = {}): Extra[] {
 	const facts = { ...known };

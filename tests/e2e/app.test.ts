@@ -654,7 +654,7 @@ test('mods and arcanes are counted and sold by rank', async ({ page }, info) => 
 	await tab(page, 'Beast');
 	expect((await names()).toSorted()).toEqual(['Assassin Posture', 'Enhanced Vitality']);
 	await tab(page, 'Robotic');
-	expect((await names()).toSorted()).toEqual(['Ammo Case', 'Enhanced Vitality']);
+	expect((await names()).toSorted()).toEqual(['Ammo Case', 'Enhanced Vitality', 'Retarget', 'Striker', 'Swift Deth', 'Warrior']);
 	await tab(page, 'Parazon');
 	await expect(tap(page, 'Swift Mercy')).toBeVisible();
 	await expect(tap(page, 'Primed Continuity, rank 10')).toHaveCount(0);

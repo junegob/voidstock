@@ -1,7 +1,7 @@
 import { FLAT, symbolOf } from '../src/lib/server/framed.ts';
 import { describe, expect, it } from 'vitest';
 import { fitsTab, lastCopies, itemIn, keyOf, ranksOf, splitKey } from '../src/lib/items.ts';
-import { compileExtras, type MarketItem, modFacts, type WfcdMod } from '../src/lib/server/compile.ts';
+import { RETIRED, compileExtras, type MarketItem, modFacts, type WfcdMod } from '../src/lib/server/compile.ts';
 import { game } from './database.ts';
 
 const item = (name: string, tags: string[], rest: Partial<MarketItem> = {}): MarketItem => ({ id: name, slug: name, gameRef: '', tags, i18n: { en: { name, thumb: `a/${name}.png` } }, ...rest });
@@ -55,6 +55,12 @@ describe('mods and arcanes', () => {
 	it('start with the galvanized and amalgam mods, as in the game', () => {
 		const found = compileExtras([item('Primed Shred', ['mod', 'legendary']), item('Vital Sense', ['mod', 'rare']), item('Amalgam Serration', ['mod', 'rare']), item('Galvanized Chamber', ['mod', 'rare'])]);
 		expect(found.map((x) => x.name)).toEqual(['Galvanized Chamber', 'Amalgam Serration', 'Primed Shred', 'Vital Sense']);
+	});
+	it('keep the retired sentinel mods', () => {
+		expect(compileExtras([], RETIRED).map((x) => [x.id, x.name, x.type, x.rarity, x.max, x.unlisted])).toEqual([
+			['wf-Retarget', 'Retarget', 'Robotic', 'Common', 5, true], ['wf-Striker', 'Striker', 'Robotic', 'Common', 5, true],
+			['wf-SwiftDeth', 'Swift Deth', 'Robotic', 'Common', 5, true], ['wf-Warrior', 'Warrior', 'Robotic', 'Common', 5, true]
+		]);
 	});
 	it('know Scan Aquatic Lifeforms, which the game data leaves out, and correct it', () => {
 		const [found] = compileExtras([item('Scan Aquatic Lifeforms', ['mod'], { gameRef: '/Lotus/Types/Sentinels/SentinelPrecepts/LocateCreatures' })]);
