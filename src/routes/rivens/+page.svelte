@@ -2,6 +2,7 @@
 	import { tick } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { ago, Problem, send } from '#lib/client.svelte.ts';
+	import Drawer from '#lib/components/Drawer.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import NoData from '#lib/components/NoData.svelte';
@@ -21,6 +22,7 @@
 	let open = $state(false);
 	let problem = $state('');
 	let panel = $state<HTMLElement>();
+	let saver = $state<HTMLButtonElement>();
 
 	const weapons = $derived(new Map(data.weapons.map((w) => [w.slug, w])));
 	const nameOf = (slug: string) => data.stats.find((s) => s.slug === slug)?.name ?? slug;
@@ -96,7 +98,7 @@
 		if (form.id === r.id) open = false;
 		await invalidateAll();
 	}
-	const fields = () => [...(panel?.querySelectorAll<HTMLElement>('input[data-field]:not(:disabled), button[data-field]:not(:disabled)') ?? [])];
+	const fields = () => [...(panel?.querySelectorAll<HTMLElement>('input[data-field]:not(:disabled)') ?? []), ...(saver && !saver.disabled ? [saver] : [])];
 	/** Goes on to the next field, so that a riven can be entered without the mouse. */
 	async function next() {
 		const all = fields();
@@ -163,11 +165,10 @@
 	<button type="button" class="primary add" onclick={start}><Icon name="plus" />Add a riven</button>
 </div>
 {#if !data.weapons.length}<NoData />{:else}
-<div class={['split', { open, single: !open }]}>
-	<div>
+<div>
 		{#if !data.rivens.length}
 			<section class="card welcome">
-				<span class="emblem"><Icon name="wave" /></span>
+				<span class="emblem"><Icon name="riven" /></span>
 				<h2>Is your riven worth keeping?</h2>
 				<p>Enter it as the game shows it. Every number gets a grade, and you see whether the stats suit the weapon and what others ask for it.</p>
 				<button type="button" onclick={start}>Enter the first one</button>
@@ -177,6 +178,7 @@
 			{#each listed as { r, w, judged } (r.id)}
 				<li class={['card', 'riven', 'rise', { current: open && form.id === r.id }]}>
 					<div class="top">
+						<span class="mark"><Icon name="riven" /></span>
 						<Picture file={w?.image ?? null} size={64} />
 						<span class="grow"><button type="button" class="name" aria-current={open && form.id === r.id} onclick={() => show(r)}>{weaponName(r.weapon)}</button><span class="small">Rank {r.rank}, {r.rolls} {r.rolls === 1 ? 'roll' : 'rolls'}</span></span>
 						<span class="bin"><IconButton type="button" class="quiet" icon="bin" label="Delete the {weaponName(r.weapon)} riven" onclick={() => remove(r)} /></span>
@@ -188,12 +190,12 @@
 				</li>
 			{:else}{#if data.rivens.length}<li class="empty">None of your rivens.</li>{/if}{/each}
 		</ul>
-	</div>
-	{#if open}
-		<section class="card detail" aria-label="Rate a riven" bind:this={panel}>
-			<div class="between"><h2>{form.id ? weaponName(form.weapon) : 'New riven'}</h2><IconButton type="button" class="quiet" icon="cross" label="Close" onclick={() => (open = false)} /></div>
+</div>
+{#if open}
+	<Drawer title={form.id ? weaponName(form.weapon) : 'New riven'} label="Rate a riven" unsaved={!!form.weapon && !same} onclose={() => (open = false)}>
+		<div class="body" bind:this={panel}>
 			{#if weapon?.image}<div class="stage"><Picture file={weapon.image} size={112} /></div>{/if}
-			<form class="stack" novalidate onsubmit={(e) => { e.preventDefault(); void save(); }}>
+			<form id="riven" class="stack" novalidate onsubmit={(e) => { e.preventDefault(); void save(); }}>
 				<div class="field"><span>Weapon</span><Picker label="Weapon" placeholder="Search" options={weaponOptions} bind:value={form.weapon} onchoose={fresh} /></div>
 				<div class="pair"><label>Rank<input type="number" min="0" max="8" bind:value={form.rank} /></label><label>Rolls<input type="number" min="0" bind:value={form.rolls} /></label></div>
 				<fieldset><legend>Buffs</legend>{#each form.buffs as b, i (i)}{@render line(b, i === 2 ? 'Third buff, if any' : `Buff ${i + 1}`, false)}{/each}</fieldset>
@@ -202,7 +204,6 @@
 					<div class={['verdict', result.advice.verdict]} role="status"><strong>{VERDICT[result.advice.verdict]}</strong>{#each result.advice.reasons as r (r)}<p class="small">{r}</p>{/each}{#if weapon?.best}<p class="small">Judged by {weapon.best.name}, the strongest variant.</p>{/if}</div>
 				{/if}
 				<div aria-live="polite">{#if problem || (complete && wrong)}<p class="notice error">{problem || wrong}</p>{/if}</div>
-				<div class="actions"><button class="primary" data-field disabled={!result || same}>{same ? 'Saved' : 'Save'}</button>{#if result && !priced}<button type="button" onclick={price}><Icon name="search" />Estimate the price</button>{/if}</div>
 			</form>
 			{#if result && priced}
 				{#if !priced.found}<p class="small" role="status">Searching. This can take some seconds.</p>
@@ -214,9 +215,10 @@
 					</div>
 				{/if}
 			{/if}
-		</section>
-	{/if}
-</div>
+		</div>
+		<div class="actions end"><button form="riven" class="primary" bind:this={saver} disabled={!result || same}>{same ? 'Saved' : 'Save'}</button>{#if result && !priced}<button type="button" onclick={price}><Icon name="search" />Estimate the price</button>{/if}</div>
+	</Drawer>
+{/if}
 {/if}
 
 <style>
@@ -231,6 +233,10 @@
 	.riven.current { outline: 2px solid var(--accent); outline-offset: -1px; }
 	/* The purple of a riven, cut at June's 20 degrees. */
 	.top { position: relative; display: flex; align-items: center; gap: 12px; margin: 0 -14px; padding: 10px 6px 10px 14px; background: linear-gradient(110deg, var(--tint) 62%, transparent 62.3%); }
+	/* The riven symbol, large and faint behind the weapon. */
+	.mark { position: absolute; left: 1px; top: 50%; translate: 0 -50%; color: var(--accent); opacity: 0.22; }
+	.mark :global(svg) { width: 90px; height: 90px; stroke-width: 1; }
+	.top :global(:is(img, i)) { position: relative; }
 	.name { justify-content: flex-start; min-height: 0; padding: 0; background: none; border: 0; font-size: 17px; font-weight: 700; text-align: left; white-space: normal; }
 	.name:hover { color: var(--accent); }
 	/* The whole card opens it. */
@@ -243,7 +249,8 @@
 	.letter { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 7px; background: var(--raised); color: var(--muted); font-size: 15px; }
 	.letter.high { background: var(--tint); color: var(--accent); }
 	.warn { color: var(--warn); }
-	.between { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+	.body { display: grid; flex: 1; align-content: start; gap: 16px; min-height: 0; padding: 16px 20px 20px; overflow-y: auto; overscroll-behavior: contain; }
+	.end { flex: none; padding: 12px 20px; border-top: 1px solid var(--line); }
 	.stage { display: grid; place-items: center; padding: 10px; border-radius: 8px; background: linear-gradient(110deg, #2b1a57, #55349a 60%, #6b43b8); }
 	.field { display: grid; gap: 6px; font-weight: 600; font-size: 14px; }
 	.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

@@ -42,7 +42,7 @@
 		<ul class="why">
 			<li class="card rise"><span class="emblem"><Icon name="list" /></span><span><strong>Enter your collection in minutes</strong>One tap per part, on phone or computer</span></li>
 			<li class="card rise"><span class="emblem"><Icon name="tag" /></span><span><strong>Sell or trade for ducats</strong>Suggestions from current warframe.market prices. Parts you still need are kept</span></li>
-			<li class="card rise"><span class="emblem"><Icon name="wave" /></span><span><strong>Rate your rivens</strong>How good each roll is, and whether to keep it</span></li>
+			<li class="card rise"><span class="emblem"><Icon name="riven" /></span><span><strong>Rate your rivens</strong>How good each roll is, and whether to keep it</span></li>
 			<li class="card rise"><span class="emblem"><Icon name="target" /></span><span><strong>Farm what is missing</strong>Which relics to open, and what you need for crafting</span></li>
 		</ul>
 		{#if data.logins.length}

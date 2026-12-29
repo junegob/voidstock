@@ -81,7 +81,7 @@
 					{@render item(resolve('/open'), 'relic', 'Open a relic', page.route.id === '/open')}
 					{#snippet trades()}{#each TRADES as t (t.id)}{@render item(tradesUrl(t.id), t.icon, t.name, trading === t.id)}{/each}{/snippet}
 					{@render fold('trades', 'swap', 'Trades', trades)}
-					{@render item(resolve('/rivens'), 'wave', 'Rivens', page.route.id === '/rivens')}
+					{@render item(resolve('/rivens'), 'riven', 'Rivens', page.route.id === '/rivens')}
 					{#snippet farm()}{#each FARM as f (f.id)}{@render item(farmUrl(f.id), f.icon, f.name, farming === f.id)}{/each}{/snippet}
 					{@render fold('farm', 'target', 'Farming', farm)}
 					{#each SECTIONS as s (s.id)}
@@ -131,7 +131,7 @@
 	.account :global(svg) { width: 22px; }
 	.account .text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.page { display: flex; flex-direction: column; min-width: 0; padding: 26px 32px 0; }
-	main { flex: 1; width: 100%; max-width: 1116px; }
+	main { flex: 1; width: 100%; }
 	footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 24px; margin-top: 36px; padding-bottom: 16px; font-size: 11px; color: var(--muted); }
 	/* At the right edge of the window, also when it needs a line of its own. */
 	footer p:last-child { margin-left: auto; text-align: right; }

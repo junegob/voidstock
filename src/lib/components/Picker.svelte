@@ -39,7 +39,7 @@
 	}
 	function keys(e: KeyboardEvent) {
 		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); move(e.key === 'ArrowDown' ? 1 : -1); }
-		else if (e.key === 'Escape' && open) { e.stopPropagation(); close(); }
+		else if (e.key === 'Escape' && open) { e.preventDefault(); e.stopPropagation(); close(); }
 		else if (e.key === 'Enter') {
 			e.preventDefault();
 			if (open && shown[active]) choose(shown[active]);

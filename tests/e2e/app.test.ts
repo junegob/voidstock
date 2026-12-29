@@ -631,6 +631,26 @@ test('a riven gets grades, advice and an honest price', async ({ page }, info) =
 	await page.reload();
 	await expect(page.getByRole('button', { name: 'Soma', exact: true })).toBeVisible();
 	await expect(page.getByRole('listitem').filter({ hasText: 'Multishot' }).first()).toContainText('+147.0%');
+	// The panel lies over the page. Leaving it by accident asks first when something would be lost.
+	const drawer = page.getByRole('dialog', { name: 'Rate a riven' });
+	await page.getByRole('button', { name: 'Soma', exact: true }).click();
+	await expect(drawer).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(drawer).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Soma', exact: true })).toBeFocused();
+	await page.getByRole('button', { name: 'Soma', exact: true }).click();
+	await page.getByLabel('Rolls').fill('3');
+	page.once('dialog', (d) => void d.dismiss());
+	await page.keyboard.press('Escape');
+	await expect(drawer).toBeVisible();
+	await page.getByRole('combobox', { name: 'Weapon', exact: true }).click();
+	await expect(page.getByRole('listbox')).toBeVisible();
+	await page.keyboard.press('Escape'); // only the list
+	await expect(page.getByRole('listbox')).toHaveCount(0);
+	await expect(drawer).toBeVisible();
+	await noSideScroll(page);
+	await drawer.getByRole('button', { name: 'Close' }).click();
+	await expect(drawer).toHaveCount(0);
 	await noSideScroll(page);
 });
 
