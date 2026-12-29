@@ -34,7 +34,7 @@ async function show(page: Page, list: string) {
 	if (await field.isVisible()) await field.selectOption(list);
 	else {
 		const link = page.getByRole('navigation').getByRole('link', { name: list, exact: true });
-		const section = page.getByRole('button', { name: /^(Primes|Blueprints|Relics|Mods and arcanes)$/.test(list) ? 'Inventory' : 'Progress', exact: true });
+		const section = page.getByRole('button', { name: /^(Primes|Blueprints|Relics|Mods|Arcanes)$/.test(list) ? 'Inventory' : 'Progress', exact: true });
 		if (!(await link.isVisible())) await section.click();
 		await link.click();
 	}
@@ -638,18 +638,32 @@ test('anything can be sold: below the limit, not entered, or unknown', async ({ 
 
 test('mods and arcanes are counted and sold by rank', async ({ page }, info) => {
 	await logIn(page, me(info));
-	await show(page, 'Mods and arcanes');
+	await show(page, 'Mods');
+	await expect(tap(page, 'Arcane Energize, rank 0')).toHaveCount(0);
 	await tap(page, 'Primed Continuity, rank 10').click();
 	await tap(page, 'Primed Continuity, rank 10').click();
 	await tap(page, 'Swift Mercy').click();
-	await tab(page, 'Arcanes');
+	await tab(page, 'Parazon');
+	await expect(tap(page, 'Swift Mercy')).toBeVisible();
+	await expect(tap(page, 'Primed Continuity, rank 10')).toHaveCount(0);
+	await show(page, 'Arcanes');
 	await expect(tap(page, 'Swift Mercy')).toHaveCount(0);
 	await tap(page, 'Arcane Energize, rank 0').click();
+	await tap(page, 'Arcane Energize, rank 3').click();
 	await saved(page);
 	await noSideScroll(page);
 	await page.goto(`${BASE}/sell`);
 	const drawer = page.getByRole('dialog', { name: 'Prepare the sale' });
+	await tab(page, 'Arcanes');
 	await expect(page.getByRole('listitem').filter({ hasText: 'Arcane Energize, rank 0' })).toContainText('20 p');
+	await expect(page.getByRole('link', { name: 'Primed Continuity, rank 10', exact: true })).toHaveCount(0);
+	await page.getByRole('link', { name: 'Arcane Energize, rank 3', exact: true }).click();
+	await expect(drawer.getByRole('group', { name: 'Rank' }).getByRole('button')).toHaveCount(6);
+	await expect(drawer.getByRole('button', { name: 'Rank 3' })).toHaveAttribute('aria-pressed', 'true');
+	await noSideScroll(page);
+	await page.keyboard.press('Escape');
+	await expect(drawer).toHaveCount(0);
+	await tab(page, 'Mods');
 	await page.getByRole('link', { name: 'Primed Continuity, rank 10', exact: true }).click();
 	await expect(page.getByLabel('Price in platinum')).toHaveValue('90');
 	await expect(page.getByRole('spinbutton', { name: 'Quantity' })).toHaveValue('2');

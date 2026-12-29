@@ -13,7 +13,8 @@ export const LISTS = [
 	{ id: 'primes', section: 'inventory', name: 'Primes', icon: 'star' },
 	{ id: 'blueprints', section: 'inventory', name: 'Blueprints', icon: 'hammer' },
 	{ id: 'relics', section: 'inventory', name: 'Relics', icon: 'relic' },
-	{ id: 'mods', section: 'inventory', name: 'Mods and arcanes', icon: 'groups' },
+	{ id: 'mods', section: 'inventory', name: 'Mods', icon: 'groups' },
+	{ id: 'arcanes', section: 'inventory', name: 'Arcanes', icon: 'gem' },
 	{ id: 'mastered', section: 'progress', name: 'Mastered', icon: 'check' },
 	{ id: 'missions', section: 'progress', name: 'Star chart', icon: 'planet' },
 	{ id: 'ranks', section: 'progress', name: 'Intrinsics', icon: 'chart' },
@@ -29,6 +30,10 @@ export function listUrl(id: ListId = 'primes') {
 	const { section } = LISTS.find((l) => l.id === id)!;
 	return resolve('/[section]/[[list]]', { section, list: listsOf(section)[0].id === id ? undefined : id });
 }
+
+/** As the game sorts them. */
+export const MOD_TABS = ['Warframe', 'Primary', 'Secondary', 'Melee', 'Companion', 'Archwing', 'Necramech', 'Railjack', 'Parazon', 'Rivens', 'Other'];
+export const ARCANE_TABS = ['Warframe', 'Operator', 'Amp', 'Primary', 'Secondary', 'Melee', 'Kitgun', 'Zaw', 'Other'];
 
 /** The tabs of a list. Whatever is named nowhere goes to Other. */
 const TABS: Record<string, string[]> = {

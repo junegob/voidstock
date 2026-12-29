@@ -17,7 +17,7 @@
 	import TextBox from '#lib/components/TextBox.svelte';
 	import { keyOf, rankedName, ranksOf } from '#lib/items.ts';
 	import { HELMINTH_ABILITY } from '#lib/helminth.ts';
-	import { listAt, listsOf, listUrl, SECTIONS, tabOf, tabsOf, type ListId } from '#lib/lists.ts';
+	import { listAt, listsOf, listUrl, MOD_TABS, ARCANE_TABS, SECTIONS, tabOf, tabsOf, type ListId } from '#lib/lists.ts';
 	import { bySection, chartPoints, HIGHEST_RANK, INTRINSICS, pieceName } from '#lib/mastery.ts';
 	import { completion, isCrafted, type Counts, type ProgressMap } from '#lib/stock.ts';
 	interface Buildable { ref: string; name: string; kind: string; parts: { id: string; name: string; n: number; other?: boolean }[] }
@@ -45,10 +45,12 @@
 		missions: [['all', 'Everything'], ['open', 'To do'], ['steel', 'Steel Path to do']],
 		helminth: [['all', 'Everything'], ['open', 'To do'], ['done', 'Done']],
 		mods: [['owned', 'Owned'], ['all', 'Everything']],
+		arcanes: [['owned', 'Owned'], ['all', 'Everything']],
 		relics: [['owned', 'Owned'], ['all', 'Everything'], ['missing', 'Not owned'], ['current', 'Not vaulted']]
 	} as const;
+	const has = (kind: string) => data.extras.some((x) => x.kind === kind && ranksOf(x).some((r) => data.parts[keyOf(x.id, r)]));
 	// Every list keeps its own tab and filter.
-	const filters = $state<Record<ListId, string>>(untrack(() => ({ primes: 'all', blueprints: 'open', mastered: 'all', ranks: 'all', missions: 'all', helminth: 'all', mods: data.extras.some((x) => ranksOf(x).some((r) => data.parts[keyOf(x.id, r)])) ? 'owned' : 'all', relics: Object.values(data.relics).some((n) => n > 0) ? 'owned' : 'all' })));
+	const filters = $state<Record<ListId, string>>(untrack(() => ({ primes: 'all', blueprints: 'open', mastered: 'all', ranks: 'all', missions: 'all', helminth: 'all', mods: has('Mods') ? 'owned' : 'all', arcanes: has('Arcanes') ? 'owned' : 'all', relics: Object.values(data.relics).some((n) => n > 0) ? 'owned' : 'all' })));
 	const filter = $derived(filters[step]);
 	const chosen = $state<Partial<Record<ListId, string>>>({});
 	let search = $state('');
@@ -112,9 +114,11 @@
 	}
 	const words = $derived(search.toLowerCase().split(/\s+/).filter(Boolean));
 	const ALL = 'All';
+	const extras = $derived(data.extras.filter((x) => x.kind === (step === 'arcanes' ? 'Arcanes' : 'Mods')));
 	const tabs = $derived.by(() => {
 		if (step === 'ranks' || step === 'missions' || step === 'helminth') return [];
-		if (step === 'mods') return [ALL, 'Mods', 'Arcanes'];
+		// All of them come first, as in the game.
+		if (step === 'mods' || step === 'arcanes') return [ALL, ...(step === 'mods' ? MOD_TABS : ARCANE_TABS).filter((t) => extras.some((x) => x.type === t))];
 		const found = step === 'relics' ? [...new Set(data.relicNames.map((r) => r.name.split(' ')[0]))] : tabsOf((step === 'primes' ? data.primes : step === 'blueprints' ? data.blueprints : data.items).map((i) => i.kind));
 		return found.length > 1 ? [...found, ALL] : [];
 	});
@@ -153,7 +157,7 @@
 	const FEW = 60;
 	let shownMost = $state(FEW);
 	const holds = (x: { id: string; max: number }, counts: Counts) => ranksOf(x).some((r) => counts[keyOf(x.id, r)] > 0);
-	const extrasFound = $derived(step === 'mods' ? data.extras.filter((x) => (tab === ALL || x.kind === tab) && fits(x.name) && (filter === 'all' || words.length > 0 || holds(x, before.parts) || holds(x, parts))) : []);
+	const extrasFound = $derived(step === 'mods' || step === 'arcanes' ? extras.filter((x) => (tab === ALL || x.type === tab) && fits(x.name) && (filter === 'all' || words.length > 0 || holds(x, before.parts) || holds(x, parts))) : []);
 	const missionFits = (m: (typeof data.missions)[number]) => fits(`${m.name} ${m.planet} ${m.type}`) && (filter === 'all' || (before.missions[m.id] ?? 0) < (filter === 'open' ? 1 : 2));
 	const total = $derived(Object.values(parts).reduce((a, b) => a + b, 0));
 
@@ -195,6 +199,7 @@
 	}
 	beforeNavigate(({ willUnload, from, to }) => {
 		if (!willUnload && to?.route.id === from?.route.id) {
+			shownMost = FEW;
 			search = '';
 			before = copy();
 			return;
@@ -288,11 +293,11 @@
 			{#if list.some((p) => p.parts.length > 1)}<ul class="primes">{#each list.filter((p) => p.parts.length > 1) as p (p.ref)}{@render card(p, 'gear', images.get(p.ref) ?? null)}{/each}</ul>{/if}
 			<div class={['many', { below: list.some((p) => p.parts.length > 1) }]}>{#each list.filter((p) => p.parts.length === 1) as p (p.ref)}{@render chip('gear', p.parts[0].id, `${p.name} Blueprint`, p.name, 1)}{/each}</div>
 		{:else}<p class="empty">{data.blueprints.length ? nothing : 'The list of blueprints is being updated. Try again in a few minutes.'}</p>{/each}
-	{:else if step === 'mods'}
+	{:else if step === 'mods' || step === 'arcanes'}
 		<div class="adding">
 			<p class="hint">Enter only the copies you can spare. They show up on Sell.</p>
-			{#if filter === 'owned'}<button type="button" class="primary" onclick={() => choose('all')}><Icon name="plus" />Add mods and arcanes</button>
-			{:else if data.extras.some((x) => holds(x, parts))}<button type="button" onclick={() => choose('owned')}><Icon name="check" />Show only mine</button>{/if}
+			{#if filter === 'owned'}<button type="button" class="primary" onclick={() => choose('all')}><Icon name="plus" />Add {list.name.toLowerCase()}</button>
+			{:else if extras.some((x) => holds(x, parts))}<button type="button" onclick={() => choose('owned')}><Icon name="check" />Show only mine</button>{/if}
 		</div>
 		<ul class="primes">
 			{#each extrasFound.slice(0, shownMost) as x (x.id)}
@@ -300,7 +305,7 @@
 					<div class="title"><Picture file={x.image} size={52} /><h2>{x.name}</h2></div>
 					<div class="chips">{#each ranksOf(x) as r (r)}{@render chip('parts', keyOf(x.id, r), rankedName(x, r), x.max ? `Rank ${r}` : 'Copies', 1)}{/each}</div>
 				</li>
-			{:else}<li class="empty">{!data.extras.length ? 'The list of mods is being updated. Try again in a few minutes.' : filter === 'owned' && !search ? 'None of these yet.' : nothing}</li>{/each}
+			{:else}<li class="empty">{!extras.length ? 'This list is being updated. Try again in a few minutes.' : filter === 'owned' && !search ? 'None of these yet.' : nothing}</li>{/each}
 		</ul>
 		{#if extrasFound.length > shownMost}<button type="button" class="more" onclick={() => (shownMost += FEW)}>Show more</button>{/if}
 	{:else if step === 'mastered'}

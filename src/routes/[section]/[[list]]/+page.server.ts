@@ -15,7 +15,7 @@ export const load = (async ({ locals, params, untrack, url }) => {
 		primes, parts, progress, gear, ranks, missions, done, relics: owned, imported: settings.imported,
 		items: craftables.map(({ ref, name, kind, helminth, forty, points, image }) => ({ ref, name, kind, points, image: image ?? null, helminth: !!helminth, forty: !!forty })),
 		blueprints: craftables.filter((c) => c.pieces).map(({ ref, name, kind, pieces }) => ({ ref, name, kind, parts: pieces! })),
-		extras: extras.map(({ id, name, kind, image, max }) => ({ id, name, kind, image, max })),
+		extras: extras.map(({ id, name, kind, type = 'Other', image, max }) => ({ id, name, kind, type, image, max })),
 		relicNames: relics.map((r) => ({ name: r.name, vaulted: r.vaulted }))
 	};
 }) satisfies PageServerLoad;

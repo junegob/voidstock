@@ -18,12 +18,26 @@ export const isPrimeSet = (i: MarketItem) => i.tags.includes('set') && i.tags.in
 
 export const isExtra = (i: MarketItem) => i.tags.includes('mod') || i.tags.includes('arcane_enhancement');
 const RARITIES = ['legendary', 'rare', 'uncommon', 'common'];
-/** Mods and arcanes, the rarest first, because those are the ones people look for. */
-export function compileExtras(items: MarketItem[]): Extra[] {
+/** The game's name for a type, and the tab it goes to. The first that fits counts. */
+const TYPES: [RegExp, string][] = [
+	[/Riven/, 'Rivens'], [/^(Warframe|Posture)/, 'Warframe'], [/^(Primary|Shotgun|Bow)/, 'Primary'], [/^Secondary/, 'Secondary'], [/^(Melee|Stance)/, 'Melee'], [/^Companion/, 'Companion'],
+	[/^Arch/, 'Archwing'], [/^Necramech/, 'Necramech'], [/^Plexus/, 'Railjack'], [/^Parazon/, 'Parazon'], [/^Operator/, 'Operator'], [/^Amp/, 'Amp'], [/^Kitgun/, 'Kitgun'], [/^Zaw/, 'Zaw']
+];
+/** For the few the game data doesn't have. Claws are a companion's, although they are also tagged melee. */
+const TAGS: [string, string][] = [
+	['riven_mod', 'Rivens'], ['necramech', 'Necramech'], ['archwing', 'Archwing'], ['railjack', 'Railjack'], ['parazon', 'Parazon'], ['claws', 'Companion'], ['sentinel', 'Companion'], ['companion', 'Companion'],
+	['kubrow', 'Companion'], ['kavat', 'Companion'], ['warframe', 'Warframe'], ['aura', 'Warframe'], ['primary', 'Primary'], ['secondary', 'Secondary'], ['melee', 'Melee'], ['stance', 'Melee'], ['operator', 'Operator']
+];
+function typeOf(i: MarketItem, known = ''): string {
+	if (i.subtypes?.includes('unrevealed')) return 'Rivens';
+	return (known ? TYPES.find(([name]) => name.test(known)) : TAGS.find(([tag]) => i.tags.includes(tag)))?.[1] ?? 'Other';
+}
+/** Mods and arcanes, the rarest first, because those are the ones people look for. `types` has the game's type of each. */
+export function compileExtras(items: MarketItem[], types: Record<string, string> = {}): Extra[] {
 	// A few have no rarity. They are not common ones.
 	const rarity = (i: MarketItem) => { const at = RARITIES.findIndex((r) => i.tags.includes(r)); return at < 0 ? 1 : at; };
 	return items.filter(isExtra).sort((a, b) => rarity(a) - rarity(b) || a.i18n.en.name.localeCompare(b.i18n.en.name)).map((i) => ({
-		id: i.id, slug: i.slug, name: i.i18n.en.name, kind: i.tags.includes('arcane_enhancement') ? 'Arcanes' : 'Mods', image: i.i18n.en.thumb?.split('/').pop() ?? null, max: i.maxRank ?? 0,
+		id: i.id, slug: i.slug, name: i.i18n.en.name, kind: i.tags.includes('arcane_enhancement') ? 'Arcanes' : 'Mods', type: typeOf(i, types[i.gameRef]), image: i.i18n.en.thumb?.split('/').pop() ?? null, max: i.maxRank ?? 0,
 		// The first is the normal one: "regular", or "unrevealed" for a veiled riven.
 		...(i.subtypes?.length && { sub: i.subtypes[0] })
 	}));

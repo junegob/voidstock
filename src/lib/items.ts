@@ -11,8 +11,8 @@ export function splitKey(key: string): { id: string; rank: number } | null {
 	return found && { id: found[1], rank: Number(found[2] ?? 0) };
 }
 export const rankedName = (x: { name: string; max: number }, rank: number) => (x.max ? `${x.name}, rank ${rank}` : x.name);
-/** The two that people trade. */
-export const ranksOf = (x: { max: number }) => (x.max ? [0, x.max] : [0]);
+/** What can be chosen. Arcanes are often kept half way, mods are traded at the lowest or highest rank. */
+export const ranksOf = (x: { max: number; kind?: string }) => (x.kind === 'Arcanes' ? Array.from({ length: x.max + 1 }, (_, r) => r) : x.max ? [0, x.max] : [0]);
 
 const lookups = new WeakMap<GameData, Map<string, Item | Extra>>();
 function lookup(game: GameData) {

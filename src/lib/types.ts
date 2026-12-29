@@ -20,7 +20,7 @@ export interface WeaponStats { name: string; crit: number; critDamage: number; s
 export interface RivenWeapon { slug: string; name: string; cls: RivenClass; best: WeaponStats | null; image?: string }
 export interface RivenStat { slug: string; name: string; only: string[] | null; positiveOnly: boolean; negativeOnly: boolean }
 /** A mod or arcane. What one is worth depends on its rank, see items.ts. */
-export interface Extra { id: string; slug: string; name: string; kind: 'Mods' | 'Arcanes'; image: string | null; /** The highest rank, 0 if it has none. */ max: number; /** Which version is meant, if warframe.market has several. */ sub?: string }
+export interface Extra { id: string; slug: string; name: string; kind: 'Mods' | 'Arcanes'; /** Its tab, one of MOD_TABS or ARCANE_TABS in lists.ts. */ type: string; image: string | null; /** The highest rank, 0 if it has none. */ max: number; /** Which version is meant, if warframe.market has several. */ sub?: string }
 /** `where` says where resources are found. It is missing in data stored by versions before 0.2. */
 /** A mission or junction. Its mastery points, if any, come once on normal and once more on the Steel Path. */
 export interface Mission { id: string; name: string; planet: string; type: string; points: number }

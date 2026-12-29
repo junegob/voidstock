@@ -30,9 +30,15 @@
 	let sort = $state<(typeof SORTS)[number][0]>('price');
 	const sorted = $derived(rows.toSorted((a, b) => (sort === 'name' ? 0 : sort === 'total' ? b.platinum * b.free - a.platinum * a.free : b.platinum - a.platinum) || a.name.localeCompare(b.name)));
 	const sell = $derived(sorted.filter((r) => r.advice === 'sell'));
+	const KINDS = ['Prime parts', 'Mods', 'Arcanes'] as const;
+	const kinds = $derived(KINDS.filter((k) => rows.some((r) => r.kind === k)));
+	let chosen = $state<(typeof KINDS)[number]>('Prime parts');
+	/** The last one of a kind may have been sold. */
+	const kind = $derived(kinds.includes(chosen) ? chosen : kinds[0]);
+	const shown = $derived(sorted.filter((r) => r.kind === kind));
 	// A set without a price, or a cheap one, says nothing that its parts don't.
-	const low = $derived(sorted.filter((r) => r.advice === 'ducats' && !data.contents[r.id]));
-	const unknown = $derived(sorted.filter((r) => r.advice === 'unknown' && !data.contents[r.id]));
+	const low = $derived(shown.filter((r) => r.advice === 'ducats' && !data.contents[r.id]));
+	const unknown = $derived(shown.filter((r) => r.advice === 'unknown' && !data.contents[r.id]));
 
 	const copies = $derived<Counts>(Object.fromEntries(data.rows.map((r) => [r.id, r.free])));
 	const worth = $derived(Object.fromEntries(rows.map((r) => [r.id, r.platinum])));
@@ -57,8 +63,8 @@
 	const at = $derived(splitKey(itemId ?? ''));
 	const base = $derived(data.all.find((x) => x.id === at?.id) ?? null);
 	const item = $derived(base && at && at.rank <= (base.max ?? 0) ? { slug: base.slug, name: rankedName({ name: base.name, max: base.max ?? 0 }, at.rank) } : null);
-	/** Of a mod or arcane: the two that people trade, and the one that was asked for. */
-	const ranks = $derived(base?.max && at ? [...new Set([...ranksOf({ max: base.max }), at.rank])].sort((a, b) => a - b) : []);
+	/** Of a mod or arcane: those of items.ts, and the one that was asked for. */
+	const ranks = $derived(base?.max && at ? [...new Set([...ranksOf({ max: base.max, kind: base.kind }), at.rank])].sort((a, b) => a - b) : []);
 	const other = $derived(itemId ? '' : (params.get('name') ?? '').trim());
 	const name = $derived(item?.name ?? other);
 	const options = $derived.by(() => {
@@ -161,10 +167,10 @@
 			{#if rows.length}
 				<HeroFigure art={[...new Set([...sell, ...rows].flatMap((r) => r.image ?? []))].slice(0, 4)} title="Worth selling" amount={ready.platinum} unit="platinum"
 					text={ready.n ? `${things(ready.n)}, at the lowest online prices` : `Nothing sells for your limit of ${data.threshold} p or more.`} />
-				<div class="tools"><div class="segments" role="group" aria-label="Order">{#each SORTS as [id, name] (id)}<button type="button" aria-pressed={sort === id} onclick={() => (sort = id)}>{name}</button>{/each}</div></div>
+				<div class="tools">{#if kinds.length > 1}<div class="segments" role="group" aria-label="Type">{#each kinds as k (k)}<button type="button" aria-pressed={kind === k} onclick={() => (chosen = k)}>{k}</button>{/each}</div>{/if}<div class="segments" role="group" aria-label="Order">{#each SORTS as [id, name] (id)}<button type="button" aria-pressed={sort === id} onclick={() => (sort = id)}>{name}</button>{/each}</div></div>
 			{:else}<p class="card empty">You have nothing to spare. Copies for primes you haven't crafted yet are kept. <a href={listUrl()}>Open inventory</a></p>{/if}
 			{#if waiting}<p class="small gap" role="status">Loading {waiting} {waiting === 1 ? 'price' : 'prices'}, two per second.</p>{/if}
-			{#if sell.length}<ul class="part-cards" aria-label="Sell for platinum">{#each sell as r (r.id)}{@render card(r)}{/each}</ul>{/if}
+			{#if shown.some((r) => r.advice === 'sell')}<ul class="part-cards" aria-label="Sell for platinum">{#each shown.filter((r) => r.advice === 'sell') as r (r.id)}{@render card(r)}{/each}</ul>{/if}
 			{#if unknown.length}<section><h2>No price</h2><p class="small">Nobody online sells these, or the price is still loading.</p><ul class="part-cards">{#each unknown as r (r.id)}{@render card(r)}{/each}</ul></section>{/if}
 			{#if low.length}<section><h2>Below your limit of {data.threshold} p</h2><ul class="part-cards">{#each low as r (r.id)}{@render card(r)}{/each}</ul></section>{/if}
 		{:else if view === 'open'}
@@ -213,7 +219,7 @@
 			{#if !name}
 				<div class="field"><span>What do you sell?</span><Picker label="What do you sell?" placeholder="Search, or type any name" {options} bind:value={wanted} onchoose={() => prepare({ item: rankFor(wanted) })} onother={(name) => prepare({ name })} /></div>
 			{:else}
-				{#if ranks.length}<div class="segments" role="group" aria-label="Rank">{#each ranks as r (r)}<button type="button" aria-pressed={at!.rank === r} onclick={() => goto(`?item=${keyOf(at!.id, r)}`, { reset: false, replace: true })}>Rank {r}</button>{/each}</div>{/if}
+				{#if ranks.length}<div class="ranks"><span aria-hidden="true">Rank</span><div class="segments" role="group" aria-label="Rank">{#each ranks as r (r)}<button type="button" aria-label="Rank {r}" aria-pressed={at!.rank === r} onclick={() => goto(`?item=${keyOf(at!.id, r)}`, { reset: false, replace: true })}>{r}</button>{/each}</div></div>{/if}
 				{#if item}
 					<div>
 						<p class="small">{#if loading}Asking for the current price.{:else if live}Cheapest online sellers, {ago(live.at)}{:else}No price yet.{/if}</p>
@@ -251,6 +257,7 @@
 	.body { display: grid; flex: 1; align-content: start; gap: 16px; min-height: 0; padding: 16px 20px 20px; overflow-y: auto; overscroll-behavior: contain; }
 	.field { display: grid; gap: 6px; font-weight: 600; font-size: 14px; }
 	.offers { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+	.ranks { display: flex; align-items: center; gap: 12px; font-weight: 600; font-size: 14px; }
 	.pair { display: flex; align-items: end; gap: 8px; }
 	.pair > label { flex: 1; }
 	p.grow { align-self: center; }

@@ -1,10 +1,10 @@
 import { advise, availableCopies, beatenBy, completion, copiesOnSale, isCrafted, protectedCopies, type Counts, type ProgressMap } from '#lib/stock.ts';
-import { itemIn } from '#lib/items.ts';
+import { itemIn, splitKey } from '#lib/items.ts';
 import type { GameData, Price } from '#lib/types.ts';
 import { getGame, pricesOf } from './catalog.ts';
 import { getParts, getProgress, getSales, getSettings } from './store.ts';
 
-export interface StockRow { id: string; slug: string; name: string; image: string | null; ducats: number; owned: number; onSale: number; kept: number; free: number; price: Price | null; advice: 'sell' | 'ducats' | 'unknown' }
+export interface StockRow { kind: 'Prime parts' | 'Mods' | 'Arcanes'; id: string; slug: string; name: string; image: string | null; ducats: number; owned: number; onSale: number; kept: number; free: number; price: Price | null; advice: 'sell' | 'ducats' | 'unknown' }
 
 /** What somebody wants to craft, and how much of it is there. */
 export function goalsOf({ craftables, primes }: GameData, owned: Counts, gear: Counts, progress: ProgressMap) {
@@ -29,13 +29,14 @@ export async function getStock(account: string) {
 		if (!owned[part.id] || seen.has(part.id)) continue;
 		seen.add(part.id);
 		const price = prices[part.id] ?? null;
-		rows.push({ id: part.id, slug: part.slug, name: part.name, image: prime.image, ducats: part.ducats, owned: owned[part.id], onSale: onSale[part.id] ?? 0, kept: kept[part.id] ?? 0, free: free[part.id], price, advice: advise(price?.suggested, settings.threshold) });
+		rows.push({ kind: 'Prime parts', id: part.id, slug: part.slug, name: part.name, image: prime.image, ducats: part.ducats, owned: owned[part.id], onSale: onSale[part.id] ?? 0, kept: kept[part.id] ?? 0, free: free[part.id], price, advice: advise(price?.suggested, settings.threshold) });
 	}
 	// Mods and arcanes: nothing is kept for crafting, and they give no ducats.
+	const arcanes = new Set((game.extras ?? []).filter((x) => x.kind === 'Arcanes').map((x) => x.id));
 	const extras: StockRow[] = Object.keys(owned).flatMap((id) => {
 		const item = seen.has(id) ? null : itemIn(game, id);
 		const price = prices[id] ?? null;
-		return item ? [{ id, slug: item.slug, name: item.name, image: item.image, ducats: 0, owned: owned[id], onSale: onSale[id] ?? 0, kept: 0, free: free[id], price, advice: advise(price?.suggested, settings.threshold) }] : [];
+		return item ? [{ kind: arcanes.has(splitKey(id)!.id) ? 'Arcanes' : 'Mods', id, slug: item.slug, name: item.name, image: item.image, ducats: 0, owned: owned[id], onSale: onSale[id] ?? 0, kept: 0, free: free[id], price, advice: advise(price?.suggested, settings.threshold) }] : [];
 	});
 	return {
 		owned, progress, settings, rows, extras,
