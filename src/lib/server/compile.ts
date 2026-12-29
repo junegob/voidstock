@@ -18,7 +18,8 @@ export interface Recipe { blueprint?: string; resultType: string; buildPrice?: n
 export const isPrimeSet = (i: MarketItem) => i.tags.includes('set') && i.tags.includes('prime');
 
 // A syndicate mod without a gameRef is not one mod, but "any augment of this syndicate".
-export const isExtra = (i: MarketItem) => (i.tags.includes('mod') || i.tags.includes('arcane_enhancement')) && (!!i.gameRef || !i.tags.includes('syndicate'));
+// The locators are keys.
+export const isExtra = (i: MarketItem) => (i.tags.includes('mod') || i.tags.includes('arcane_enhancement')) && (!!i.gameRef || !i.tags.includes('syndicate')) && !i.tags.includes('locator');
 const RARITIES = ['Legendary', 'Riven', 'Rare', 'Uncommon', 'Common'];
 /** What the game says about a mod or arcane. */
 export interface ModFacts { type?: string; rarity?: string; imageName?: string; /** Only for companions: which ones it fits. */ pet?: string; /** Only for mods people can have. */ name?: string; max?: number }
@@ -29,12 +30,12 @@ export function modFacts({ name, type, rarity, imageName, compatName, fusionLimi
 }
 /** The game's name for a type, and the tab it goes to. The first that fits counts. */
 const TYPES: [RegExp, string][] = [
-	[/Riven/, 'Rivens'], [/^(Warframe|Peculiar)/, 'Warframe'], [/^(Primary|Shotgun|Bow)/, 'Primary'], [/^Secondary/, 'Secondary'], [/^(Melee|Stance)/, 'Melee'], [/^Posture/, 'Beast'],
+	[/Riven/, 'Rivens'], [/^(Warframe|Peculiar)/, 'Warframe'], [/^(Primary|Shotgun|Bow)/, 'Primary'], [/^Secondary/, 'Secondary'], [/^(Melee|Stance)/, 'Melee'], [/^Posture/, 'Beast'], [/^K-Drive/, 'K-Drive'], [/^Transmutation/, 'Transmutation'],
 	[/^Arch/, 'Archwing'], [/^Necramech/, 'Necramech'], [/^Plexus/, 'Railjack'], [/^Parazon/, 'Parazon'], [/^Operator/, 'Operator'], [/^Amp/, 'Amp'], [/^Kitgun/, 'Kitgun'], [/^Zaw/, 'Zaw']
 ];
 /** For the few the game data doesn't have. Claws are a beast's, although they are also tagged melee. */
 const TAGS: [string, string][] = [
-	['riven_mod', 'Rivens'], ['necramech', 'Necramech'], ['archwing', 'Archwing'], ['railjack', 'Railjack'], ['parazon', 'Parazon'], ['claws', 'Beast'], ['beast', 'Beast'], ['kubrow', 'Beast'], ['kavat', 'Beast'],
+	['riven_mod', 'Rivens'], ['necramech', 'Necramech'], ['archwing', 'Archwing'], ['railjack', 'Railjack'], ['k_drive', 'K-Drive'], ['parazon', 'Parazon'], ['claws', 'Beast'], ['beast', 'Beast'], ['kubrow', 'Beast'], ['kavat', 'Beast'],
 	['companion', 'Companion'], ['sentinel', 'Robotic'], ['warframe', 'Warframe'], ['aura', 'Warframe'], ['primary', 'Primary'], ['secondary', 'Secondary'], ['melee', 'Melee'], ['stance', 'Melee'], ['operator', 'Operator']
 ];
 /** The data calls these common, but in the game they are a class of their own. */
@@ -48,15 +49,18 @@ const BEASTS = /^beast$|claws$|kubrow$|kavat$|predasite$|vulpaphyla$|^helminth c
 function knownType({ type, pet }: ModFacts = {}): string | null {
 	if (!type) return null;
 	if (type === 'Companion Mod' && pet) return /^companion$/i.test(pet) ? 'Companion' : BEASTS.test(pet) ? 'Beast' : 'Robotic';
-	return TYPES.find(([name]) => name.test(type))?.[1] ?? 'Other';
+	return TYPES.find(([name]) => name.test(type))?.[1] ?? null;
 }
 function typeOf(i: MarketItem, facts?: ModFacts): string {
 	if (isArtifact(i)) return 'Tektolyst artifacts';
 	if (isVeiled(i)) return 'Rivens';
-	return knownType(facts) ?? TAGS.find(([tag]) => i.tags.includes(tag))?.[1] ?? 'Other';
+	return knownType(facts) ?? TAGS.find(([tag]) => i.tags.includes(tag))?.[1] ?? ''; // something new, which is in All until it has a place
 }
+/** What WFCD leaves out and the market doesn't say either. From warframe-public-export-plus. */
+const GAPS: Record<string, ModFacts> = { '/Lotus/Types/Sentinels/SentinelPrecepts/LocateCreatures': { type: 'Companion Mod', pet: 'Oxylus', rarity: 'Common' } };
 /** Mods and arcanes, the rarest first. The market leaves some rarities out, so the game's own count more. */
-export function compileExtras(items: MarketItem[], facts: Record<string, ModFacts> = {}): Extra[] {
+export function compileExtras(items: MarketItem[], known: Record<string, ModFacts> = {}): Extra[] {
+	const facts = { ...GAPS, ...known };
 	const rarity = (i: MarketItem) => isVeiled(i) ? 'Riven' : RARITIES.find((r) => r === facts[i.gameRef]?.rarity) ?? RARITIES.find((r) => i.tags.includes(r.toLowerCase())) ?? null;
 	const place = (x: Extra) => (x.rarity ? RARITIES.indexOf(x.rarity) : RARITIES.length);
 	const fileOf = (i: MarketItem) => i.i18n.en.thumb?.split('/').pop() ?? null;
@@ -64,7 +68,7 @@ export function compileExtras(items: MarketItem[], facts: Record<string, ModFact
 	const refs = new Set(items.map((i) => i.gameRef)), names = new Set(items.map((i) => i.i18n.en.name.toLowerCase()));
 	// Umbral mods and a few others can't be traded. People still want to see them in their collection.
 	const unlisted = Object.entries(facts).flatMap(([ref, { name, max = 0, rarity, imageName, ...rest }]): Extra[] => !name || refs.has(ref) || names.has(name.toLowerCase()) ? [] : [{
-		id: `wf-${ref.split('/').pop()}`, slug: '', name, kind: 'Mods', unlisted: true, type: knownType(rest) ?? 'Other', rarity: RARITIES.find((r) => r === rarity) ?? null, image: imageName ?? null, max
+		id: `wf-${ref.split('/').pop()}`, slug: '', name, kind: 'Mods', unlisted: true, type: knownType(rest) ?? '', rarity: RARITIES.find((r) => r === rarity) ?? null, image: imageName ?? null, max
 	}]);
 	return items.filter(isExtra).map((i): Extra => ({
 		id: i.id, slug: i.slug, name: i.i18n.en.name, kind: isArcane(i) ? 'Arcanes' : 'Mods', ...(isArcane(i) && { arcane: true }), type: typeOf(i, facts[i.gameRef]), rarity: rarity(i), image: framedName(fileOf(i), facts[i.gameRef]?.imageName, files) ?? fileOf(i), max: i.maxRank ?? 0,

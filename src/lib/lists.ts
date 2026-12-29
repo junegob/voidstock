@@ -33,8 +33,8 @@ export function listUrl(id: ListId = 'primes') {
 }
 
 /** As the game sorts them. */
-const MOD_TABS = ['Warframe', 'Primary', 'Secondary', 'Melee', 'Beast', 'Robotic', 'Archwing', 'Necramech', 'Railjack', 'Parazon', 'Rivens', 'Other'];
-const ARCANE_TABS = ['Warframe', 'Operator', 'Amp', 'Primary', 'Secondary', 'Melee', 'Kitgun', 'Zaw', 'Tektolyst artifacts', 'Other'];
+const MOD_TABS = ['Warframe', 'Primary', 'Secondary', 'Melee', 'Beast', 'Robotic', 'Archwing', 'Necramech', 'Railjack', 'K-Drive', 'Parazon', 'Rivens', 'Transmutation'];
+const ARCANE_TABS = ['Warframe', 'Operator', 'Amp', 'Primary', 'Secondary', 'Melee', 'Kitgun', 'Zaw', 'Tektolyst artifacts'];
 /** The lists of mods and arcanes. */
 export const EXTRA_LISTS: Partial<Record<ListId, { kind: ExtraKind; tabs: string[] }>> = {
 	mods: { kind: 'Mods', tabs: MOD_TABS }, arcanes: { kind: 'Arcanes', tabs: ARCANE_TABS }

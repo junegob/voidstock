@@ -7,7 +7,7 @@
 
 <li class={['card', { arcane, unlisted, owned }]} data-rarity={rarity}>
 	<div class="art"><Picture file={image} size={84} /></div>
-	<div class="what"><h2>{name}</h2><p>{#if rarity}<strong>{rarity}</strong>{/if}{#if rarity !== 'Riven'}<span>{type}</span>{/if}{#if unlisted}<span>Not on warframe.market</span>{/if}</p></div>
+	<div class="what"><h2>{name}</h2><p>{#if rarity}<strong>{rarity}</strong>{/if}{#if type && rarity !== 'Riven'}<span>{type}</span>{/if}{#if unlisted}<span>Not on warframe.market</span>{/if}</p></div>
 	<div class="counts">{@render children()}</div>
 </li>
 

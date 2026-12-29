@@ -20,9 +20,9 @@ describe('mods and arcanes', () => {
 		const types = { a: 'Stance Mod', b: 'Plexus Mod', c: 'Bow Arcane', d: 'Rifle Riven Mod', e: 'K-Drive Mod', f: 'Arch-Gun Mod', g: 'Shotgun Riven Mod' };
 		const facts = Object.fromEntries(Object.entries(types).map(([k, type]) => [k, { type }]));
 		const typed = compileExtras(Object.keys(types).map((gameRef) => item(gameRef, ['mod'], { gameRef })), facts);
-		expect(Object.fromEntries(typed.map((x) => [x.id, x.type]))).toEqual({ a: 'Melee', b: 'Railjack', c: 'Primary', d: 'Rivens', e: 'Other', f: 'Archwing', g: 'Rivens' });
+		expect(Object.fromEntries(typed.map((x) => [x.id, x.type]))).toEqual({ a: 'Melee', b: 'Railjack', c: 'Primary', d: 'Rivens', e: 'K-Drive', f: 'Archwing', g: 'Rivens' });
 		const tagged = compileExtras([item('Claw', ['mod', 'claws', 'melee']), item('Gun', ['mod', 'archgun', 'archwing', 'primary']), item('Aura', ['mod', 'aura']), item('Pack', ['mod', 'syndicate'], { gameRef: '/pack' }), item('Veiled', ['mod'], { subtypes: ['unrevealed', 'revealed'] })]);
-		expect(Object.fromEntries(tagged.map((x) => [x.id, x.type]))).toEqual({ Claw: 'Beast', Gun: 'Archwing', Aura: 'Warframe', Pack: 'Other', Veiled: 'Rivens' });
+		expect(Object.fromEntries(tagged.map((x) => [x.id, x.type]))).toEqual({ Claw: 'Beast', Gun: 'Archwing', Aura: 'Warframe', Pack: '', Veiled: 'Rivens' });
 	});
 	it('are as rare as the game says, which knows more than the market', () => {
 		const found = compileExtras([item('Tempo', ['arcane_enhancement'], { gameRef: '/tempo' }), item('Wrong', ['mod', 'rare'], { gameRef: '/wrong' }), item('Unknown', ['mod', 'rare'])], { '/tempo': { rarity: 'Common' }, '/wrong': { rarity: 'Uncommon' } });
@@ -39,7 +39,7 @@ describe('mods and arcanes', () => {
 		const mod = (name: string, rest: Partial<WfcdMod> = {}): WfcdMod => ({ uniqueName: `/Lotus/Upgrades/Mods/${name}`, name, type: 'Warframe Mod', rarity: 'Legendary', imageName: `${name}.jpg`, fusionLimit: 10, introduced: { name: 'Update 23.0' }, ...rest });
 		const mods = [mod('Umbral Fiber'), mod('Flow'), mod('Hidden', { excludeFromCodex: true }), mod('Later', { introduced: { name: 'TBA' } }), mod('Never', { introduced: undefined }), mod('Umbra', { type: 'Mod Set Mod' })];
 		const found = compileExtras([item('Flow', ['mod', 'rare'])], Object.fromEntries(mods.map((m) => [m.uniqueName, modFacts(m)])));
-		expect(found.map((x) => [x.name, x.type, x.max, !!x.unlisted])).toEqual([['Umbral Fiber', 'Warframe', 10, true], ['Flow', 'Other', 0, false]]);
+		expect(found.map((x) => [x.name, x.type, x.max, !!x.unlisted])).toEqual([['Umbral Fiber', 'Warframe', 10, true], ['Flow', '', 0, false]]);
 	});
 	it('tell beasts from robotic companions, and know what fits both', () => {
 		const pets = { Swipe: 'Kavat Claws', Hunt: 'Huras Kubrow', Recovery: 'BEAST', Trample: 'Helminth Charger', Case: 'Carrier', Array: 'ROBOTIC', Audit: 'Hound', Vitality: 'COMPANION' };
@@ -48,12 +48,16 @@ describe('mods and arcanes', () => {
 		expect(found).toEqual({ Swipe: 'Beast', Hunt: 'Beast', Recovery: 'Beast', Trample: 'Beast', Case: 'Robotic', Array: 'Robotic', Audit: 'Robotic', Vitality: 'Companion', Frenzied: 'Beast' });
 		expect(['Beast', 'Robotic', 'Melee'].map((tab) => fitsTab('Companion', tab))).toEqual([true, true, false]);
 	});
+	it('know Scan Aquatic Lifeforms, which the game data leaves out', () => {
+		const [found] = compileExtras([item('Scan Aquatic Lifeforms', ['mod'], { gameRef: '/Lotus/Types/Sentinels/SentinelPrecepts/LocateCreatures' })]);
+		expect([found.type, found.rarity]).toEqual(['Robotic', 'Common']);
+	});
 	it('keep one copy, of the highest rank that is not for sale', () => {
 		const extras = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
 		expect(lastCopies(extras, { a: 3, 'a@5': 2, b: 1, blade: 4 }, {})).toEqual({ 'a@5': 1, b: 1 });
 		expect(lastCopies(extras, { a: 3, 'a@5': 2, b: 1 }, { 'a@5': 2, b: 1 })).toEqual({ a: 1 });
 	});
-	it('leave out what is not one mod', () => expect(compileExtras([item('Arbiters of Hexis Augment Mod', ['syndicate', 'mod', 'rare'], { gameRef: '' })])).toEqual([]));
+	it('leave out what is not one mod', () => expect(compileExtras([item('Grendel Chassis Locator', ['mod', 'locator'], { gameRef: '/GrendelKeyA' }), item('Arbiters of Hexis Augment Mod', ['syndicate', 'mod', 'rare'], { gameRef: '' })])).toEqual([]));
 	it('get the symbol from the game when the picture on the market is outdated', () => {
 		const pic = (name: string, thumb: string) => { const i = item(name, ['arcane_enhancement'], { gameRef: '/' + name }); return { ...i, i18n: { en: { ...i.i18n.en, thumb: 'thumbs/' + thumb } } }; };
 		const old = 'secondary_merciless.3269867879aabaa2cb4c47af6302ea4e.128x128.png';
