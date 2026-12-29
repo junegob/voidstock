@@ -4,6 +4,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { ago, followPrices, send } from '#lib/client.svelte.ts';
+	import Hero from '#lib/components/Hero.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import LoginButton from '#lib/components/LoginButton.svelte';
@@ -30,14 +31,19 @@
 	<meta name="description" content="Keep track of your Warframe prime parts, sales, ducats, rivens and farming goals." />
 </svelte:head>
 
+{#snippet progress(name: string, { n, of }: { n: number; of: number })}
+	<p class="progress"><span>{name}</span><span>{n} of {of}</span></p>
+	<div class="bar"><i style="width: {of ? Math.round((n / of) * 1000) / 10 : 0}%"></i></div>
+{/snippet}
+
 {#if !data.mine}
 	<div class="start">
-		<h1>Know what your prime parts are worth</h1>
-		<ul class="stack">
-			<li><Icon name="list" /><span><strong>Enter your collection in minutes</strong>One tap per part, on phone or computer</span></li>
-			<li><Icon name="tag" /><span><strong>Sell or trade for ducats</strong>Suggestions from current warframe.market prices. Parts you still need are kept</span></li>
-			<li><Icon name="wave" /><span><strong>Rate your rivens</strong>How good each roll is, and whether to keep it</span></li>
-			<li><Icon name="target" /><span><strong>Farm what is missing</strong>Which relics to open, and what you need for crafting</span></li>
+		<Hero art={data.art}><h1>Know what your prime parts are worth</h1><p>Your collection, prices, rivens and farming goals for Warframe, in one place.</p></Hero>
+		<ul class="why">
+			<li class="card rise"><span class="emblem"><Icon name="list" /></span><span><strong>Enter your collection in minutes</strong>One tap per part, on phone or computer</span></li>
+			<li class="card rise"><span class="emblem"><Icon name="tag" /></span><span><strong>Sell or trade for ducats</strong>Suggestions from current warframe.market prices. Parts you still need are kept</span></li>
+			<li class="card rise"><span class="emblem"><Icon name="wave" /></span><span><strong>Rate your rivens</strong>How good each roll is, and whether to keep it</span></li>
+			<li class="card rise"><span class="emblem"><Icon name="target" /></span><span><strong>Farm what is missing</strong>Which relics to open, and what you need for crafting</span></li>
 		</ul>
 		{#if data.logins.length}
 			<div class="logins">{#each data.logins as l (l.id)}<LoginButton provider={l.id} name={l.name} />{/each}</div>
@@ -47,14 +53,21 @@
 {:else}
 	{const m = $derived(data.mine)}
 	<h1>Overview</h1>
-	{#if !m.imported}
-		<div class="card first"><p><strong>Start with what you own.</strong> One tap per part, and you can stop at any time.</p><a class="button primary" href={listUrl()}>Open checklist</a></div>
-	{/if}
+	<Hero art={data.art}>
+		{#if m.imported || m.parts}
+			<p class="worth"><span>Worth selling</span><strong>{m.platinum.toLocaleString('en')} <small>platinum</small></strong></p>
+			{@render progress('Primes crafted', m.crafted)}
+			{@render progress('Items mastered', m.mastered)}
+		{:else}
+			<h2>Start with what you own</h2>
+			<p>One tap per part, and you can stop at any time.</p>
+		{/if}
+		{#if !m.imported}<a class="button go" href={listUrl()}>Open checklist</a>{/if}
+	</Hero>
 	<ul class="tiles">
-		<li class="card"><span>To sell</span><strong>{m.platinum.toLocaleString('en')} p</strong></li>
-		<li class="card"><span>To trade for ducats</span><strong>{m.ducats.toLocaleString('en')}</strong></li>
-		<li class="card"><span>For sale</span><strong>{m.open}</strong></li>
-		<li class="card"><span>Complete sets</span><strong>{m.complete}</strong></li>
+		<li class="card rise"><span class="emblem"><Icon name="swap" /></span><p><span>To trade for ducats</span><strong>{m.ducats.toLocaleString('en')}</strong></p></li>
+		<li class="card rise"><span class="emblem"><Icon name="tag" /></span><p><span>For sale</span><strong>{m.open}</strong></p></li>
+		<li class="card rise"><span class="emblem"><Icon name="layers" /></span><p><span>Complete sets</span><strong>{m.complete}</strong></p></li>
 	</ul>
 	<div aria-live="polite">{#if problem}<p class="notice error">{problem}</p>{/if}</div>
 	<div class="columns">
@@ -74,14 +87,14 @@
 			<h2>Worth selling</h2>
 			<ul class="rows">
 				{#each m.best as r (r.id)}
-					<li><a class="line" href="{resolve('/sell')}?item={r.id}"><Picture file={r.image} size={32} /><span class="grow"><strong>{r.name}</strong><span class="small">{r.free} free</span></span><span class="number"><strong>{r.price!.suggested} p</strong><span class="small">{ago(r.price!.at)}</span></span></a></li>
+					<li><a class="line" href="{resolve('/sell')}?item={r.id}"><Picture file={r.image} size={44} /><span class="grow"><strong>{r.name}</strong><span class="small">{r.free} free</span></span><span class="number"><strong>{r.price!.suggested} p</strong><span class="small">{ago(r.price!.at)}</span></span></a></li>
 				{:else}<li class="empty">{m.unknown ? `No price yet for ${m.unknown} spare ${m.unknown === 1 ? 'part' : 'parts'}.` : `Nothing worth ${m.threshold} p or more right now.`}</li>{/each}
 			</ul>
 		</section>
 		{#if m.ready.length}
 			<section class="card">
 				<h2>Ready to craft</h2>
-				<ul class="rows">{#each m.ready as p (p.slug)}<li><a class="line" href="{resolve('/parts')}?set={p.slug}"><Picture file={p.image} size={32} /><span class="grow"><strong>{p.name}</strong></span></a></li>{/each}</ul>
+				<ul class="rows">{#each m.ready as p (p.slug)}<li><a class="line" href="{resolve('/parts')}?set={p.slug}"><Picture file={p.image} size={44} /><span class="grow"><strong>{p.name}</strong></span></a></li>{/each}</ul>
 			</section>
 		{/if}
 	</div>
@@ -90,16 +103,29 @@
 <style>
 	h1 { margin-bottom: 16px; }
 	h2 { margin-bottom: 8px; }
-	.start { max-width: 620px; padding-top: 5vh; }
-	.start h1 { font-size: 30px; margin-bottom: 26px; }
-	.start li { display: flex; align-items: flex-start; gap: 14px; color: var(--muted); }
-	.start li > :global(svg) { width: 24px; height: 24px; color: var(--accent); }
+	.start { max-width: 980px; }
+	.start h1 { font-size: 30px; margin-bottom: 10px; }
+	.why { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 12px; }
+	.why li { display: flex; align-items: flex-start; gap: 14px; color: var(--muted); }
+	.worth span { font-size: 14px; opacity: 0.85; }
+	.worth strong { display: block; margin-bottom: 14px; font-size: 40px; font-weight: 700; line-height: 1.1; }
+	.worth small { font-size: 18px; font-weight: 600; opacity: 0.85; }
+	.progress { display: flex; justify-content: space-between; margin: 10px 0 4px; font-size: 14px; }
+	.bar { background: rgb(255 255 255 / 16%); }
+	.bar > i { background: #d9c4ff; }
+	.go { margin-top: 16px; background: #fff; color: #3b2374; }
 	.start strong { display: block; color: var(--text); }
 	.logins { display: flex; flex-wrap: wrap; gap: 10px; margin: 28px 0 12px; }
-	.first { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
-	.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
-	.tiles span { color: var(--muted); font-size: 14px; }
+	.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 16px; }
+	.tiles li { display: flex; align-items: center; gap: 14px; }
+	.tiles p span { color: var(--muted); font-size: 14px; }
 	.tiles strong { display: block; font-size: 24px; font-weight: 650; }
 	.columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 16px; align-items: start; }
+	@media (max-width: 640px) {
+		.start h1 { font-size: 26px; }
+		.tiles { gap: 8px; }
+		.tiles li { padding-block: 10px; }
+		.tiles p { display: flex; flex: 1; align-items: center; justify-content: space-between; }
+	}
 	.columns .line { padding-inline: 6px; }
 </style>

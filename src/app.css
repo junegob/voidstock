@@ -48,3 +48,27 @@ a.line:hover, button.line:hover { background: var(--raised); }
 	.split > .detail { position: static; max-height: none; }
 	.only-phone { display: inline-flex; }
 }
+
+/* The colour of each era, also used for how rare a reward is. */
+[data-era] { --gem: var(--accent); }
+[data-era='Lith'] { --gem: #b5743f; }
+[data-era='Meso'] { --gem: #6f86b8; }
+[data-era='Neo'] { --gem: #a9b0c4; }
+[data-era='Axi'] { --gem: #dba63a; }
+[data-era='Requiem'] { --gem: #c4455a; }
+.segments svg[data-era] { margin-right: -2px; }
+
+/* A small icon on a tinted square, in front of a number or a heading. */
+.emblem { display: grid; flex: none; place-items: center; width: 42px; height: 42px; border-radius: 10px; background: var(--tint); color: var(--accent); }
+
+@media (prefers-reduced-motion: no-preference) {
+	.bar > i { transition: width 0.4s cubic-bezier(0.2, 0.8, 0.3, 1); animation: fill 0.7s cubic-bezier(0.2, 0.8, 0.3, 1); }
+	.rise { animation: rise 0.35s backwards cubic-bezier(0.2, 0.8, 0.3, 1); }
+	.rise:nth-child(2) { animation-delay: 50ms; }
+	.rise:nth-child(3) { animation-delay: 100ms; }
+	.rise:nth-child(n + 4) { animation-delay: 150ms; }
+	.pop { animation: pop 0.25s cubic-bezier(0.3, 1.6, 0.5, 1); }
+}
+@keyframes fill { from { width: 0; } }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes pop { from { transform: scale(0.4); } }

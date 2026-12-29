@@ -5,6 +5,7 @@
 	import IconButton from '#lib/components/IconButton.svelte';
 	import NoData from '#lib/components/NoData.svelte';
 	import Picture from '#lib/components/Picture.svelte';
+	import RelicGem from '#lib/components/RelicGem.svelte';
 	import RelicGroups from '#lib/components/RelicGroups.svelte';
 	import TextBox from '#lib/components/TextBox.svelte';
 	import { byRelic, eraOf } from '#lib/relics.ts';
@@ -39,6 +40,8 @@
 	const ranked = $derived(rankRewards(offered.map((id) => parts.get(id)!), data.needed, prices, data.threshold));
 	const extra = $derived(offered.filter((id) => !relic?.rewards.some((x) => x.id === id)));
 
+	/** From the chances of an intact relic: 25%, 11% and 2%. */
+	const rarity = (id: string) => { const c = relic?.rewards.find((x) => x.id === id)?.chance; return c === undefined ? '' : c > 20 ? 'common' : c > 5 ? 'uncommon' : 'rare'; };
 	const suggested = $derived(suggestRelics(ofEra, parts, data.needed, prices, data.threshold));
 
 	// Prices are asked for as soon as the relic is chosen, because there are only seconds to pick.
@@ -99,14 +102,14 @@
 {:else if !relic}
 	<div class="stack">
 		<div class="controls">
-			{#if eras.length > 1}<div class="segments" role="group" aria-label="Era">{#each [ALL, ...eras] as e (e)}<button type="button" aria-pressed={!search.trim() && tab === e} onclick={() => { era = e; search = ''; }}>{e}</button>{/each}</div>{/if}
+			{#if eras.length > 1}<div class="segments" role="group" aria-label="Era">{#each [ALL, ...eras] as e (e)}<button type="button" aria-pressed={!search.trim() && tab === e} onclick={() => { era = e; search = ''; }}>{#if e !== ALL}<RelicGem name={e} size={16} />{/if}{e}</button>{/each}</div>{/if}
 			<TextBox class="search" type="search" placeholder="Search all relics" label="Search all relics" autocomplete="off" bind:value={search} />
 		</div>
 		{#if ofEra.length > 1 && !search.trim() && (suggested.list.length || suggested.unsure)}
 			<section class="card" aria-labelledby="next">
 				<h2 id="next">{tab === ALL ? 'Best to open next' : `Best ${tab} to open next`}</h2>
 				<ul class="rows">
-					{#each suggested.list as s (s.name)}<li><button type="button" class="line" onclick={() => choose(s.name)}><Icon name="relic" /><span class="grow"><strong>{s.name}</strong><span class="small block">{s.reason}</span></span></button></li>{/each}
+					{#each suggested.list as s (s.name)}<li><button type="button" class="line" onclick={() => choose(s.name)}><RelicGem name={s.name} size={34} /><span class="grow"><strong>{s.name}</strong><span class="small block">{s.reason}</span></span></button></li>{/each}
 				</ul>
 				{#if suggested.unsure}<p class="small">Some prices are still missing, so this may change.</p>{/if}
 			</section>
@@ -120,13 +123,13 @@
 	</div>
 {:else}
 	<div class="stack">
-		<section class="card stack">
-			<div class="between"><h2>{relic.name} <span class="small">{relic.owned ? `${relic.owned} left` : 'none in your list'}</span></h2><IconButton type="button" class="quiet" icon="cross" label="Choose another relic" onclick={() => choose(null)} /></div>
+		<section class="card stack opened rise" data-era={eraOf(relic.name)}>
+			<div class="between"><RelicGem name={relic.name} size={48} /><h2>{relic.name} <span class="small">{relic.owned ? `${relic.owned} left` : 'none in your list'}</span></h2><IconButton type="button" class="quiet" icon="cross" label="Choose another relic" onclick={() => choose(null)} /></div>
 			<p class="small">{relic.rewards.length ? 'Tap what is on offer. The best one is marked.' : 'Nothing this relic gives is tracked here.'}</p>
-			<div class="many">
+			<div class="many rewards">
 				{#each [...relic.rewards.map((x) => x.id), ...extra] as id (id)}
 					{const on = $derived(offered.includes(id))}
-					<button type="button" class={['pick', { on }]} aria-pressed={on} disabled={!on && offered.length >= PLACES} onclick={() => offer(id)}><span>{parts.get(id)!.name}</span>{#if on}<Icon name="check" />{/if}</button>
+					<button type="button" class={['pick', 'reward', rarity(id), { on }]} aria-pressed={on} disabled={!on && offered.length >= PLACES} onclick={() => offer(id)}><Picture file={parts.get(id)!.image} size={40} /><span class="grow">{parts.get(id)!.name}</span>{#if on}<span class="pop"><Icon name="check" /></span>{/if}</button>
 				{/each}
 			</div>
 			<div class="find">
@@ -138,8 +141,8 @@
 			<section class="card" aria-label="Which one to take">
 				<ul class="rows">
 					{#each ranked.list as r, i (r.id)}
-						<li class={['line', { best: !i }]}><Picture file={parts.get(r.id)!.image} size={32} />
-							<span class="grow"><strong>{r.name}</strong><span class="small block">{r.reason}{prices[r.id] ? ` · ${ago(prices[r.id].at)}` : ''}</span><span class="small block">{data.owned[r.id] ?? 0} owned{#if !i && ranked.list.length > 1} · <span class="tip">Best pick</span>{/if}</span></span>
+						<li class={['line', { best: !i }]}><Picture file={parts.get(r.id)!.image} size={48} />
+							<span class="grow"><strong>{r.name}</strong><span class="small block">{r.reason}{prices[r.id] ? ` · ${ago(prices[r.id].at)}` : ''}</span><span class="small block">{data.owned[r.id] ?? 0} owned{#if !i && ranked.list.length > 1}{' · '}<span class="tip">Best pick</span>{/if}</span></span>
 							<button type="button" class={{ primary: !i }} disabled={busy} aria-label="Take {r.name}" onclick={() => take(r.id)}>Take</button></li>
 					{/each}
 				</ul>
@@ -163,6 +166,16 @@
 	.pick b { color: var(--accent); font-size: 16px; }
 	.on { background: var(--tint); }
 	.between { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+	.between h2 { flex: 1; font-size: 20px; }
+	.opened { background: radial-gradient(420px 200px at 0 0, color-mix(in oklab, var(--gem) 22%, transparent), transparent) var(--panel); }
+	.rewards { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
+	/* Bronze, silver or gold, as in the game. */
+	.reward { --rare: var(--edge); justify-content: flex-start; min-height: 56px; padding: 6px 12px 6px 14px; background: linear-gradient(90deg, color-mix(in oklab, var(--rare) 22%, transparent), transparent 55%) var(--raised); box-shadow: inset 4px 0 var(--rare); }
+	.reward.on { background-color: var(--tint); border-color: var(--accent); }
+	.common { --rare: #b5743f; }
+	.uncommon { --rare: #a9b0c4; }
+	.rare { --rare: #dba63a; }
+	.best { border-radius: 8px; background: var(--tint); }
 	.between h2 .small { font-weight: 400; margin-left: 6px; }
 	.find { position: relative; max-width: 480px; }
 	.found { position: absolute; z-index: 2; left: 0; right: 0; top: 46px; padding: 6px; }

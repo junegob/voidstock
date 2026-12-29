@@ -9,6 +9,7 @@
 	import IconButton from '#lib/components/IconButton.svelte';
 	import NoData from '#lib/components/NoData.svelte';
 	import Picture from '#lib/components/Picture.svelte';
+	import RelicGem from '#lib/components/RelicGem.svelte';
 	import RelicGroups from '#lib/components/RelicGroups.svelte';
 	import TextBox from '#lib/components/TextBox.svelte';
 	import { LISTS, listUrl, tabOf, tabsOf, type ListId } from '#lib/lists.ts';
@@ -196,7 +197,7 @@
 	{const on = $derived(!!progress[ref]?.[which])}
 	{const crafted = $derived(!!progress[ref]?.crafted)}
 	<span class={['chip', 'flag', { has: on }]}>
-		<button type="button" data-tap="1" class="tap" aria-pressed={on} onclick={() => flag(ref, name, which)}><span>{name}</span>{#if on}<Icon name="check" />{/if}</button>
+		<button type="button" data-tap="1" class="tap" aria-pressed={on} onclick={() => flag(ref, name, which)}><span>{name}</span>{#if on}<span class="pop"><Icon name="check" /></span>{/if}</button>
 		{#if which === 'mastered' && !on}<button type="button" class={['less', { made: crafted }]} aria-pressed={crafted} aria-label="Already crafted: {name}" title="Already crafted" onclick={() => flag(ref, name, 'crafted')}><Icon name="hammer" /></button>{/if}
 		{#if which === 'mastered' && on && forty}<button type="button" class={['less', 'forty', { reached: progress[ref]?.maxed }]} aria-pressed={!!progress[ref]?.maxed} aria-label="Rank 40: {name}" title="Levelled to rank 40" onclick={() => flag(ref, name, 'maxed')}>40</button>{/if}
 	</span>
@@ -216,13 +217,14 @@
 {#snippet card(p: Buildable, kind: 'parts' | 'gear', image: string | null)}
 	{const c = $derived(completion(p, counts[kind]))}
 	{const crafted = $derived(!!progress[p.ref]?.crafted || !!progress[p.ref]?.mastered)}
-	<li class="card">
+	<li class={['card', { complete: c.sets }]}>
 		<div class="title">
-			{#if kind === 'parts'}<Picture file={image} size={36} />{/if}
+			{#if kind === 'parts'}<Picture file={image} size={52} />{/if}
 			<h2>{p.name}{#if c.sets}<small class="badge accent">{c.sets} {c.sets === 1 ? 'set' : 'sets'}</small>{/if}</h2>
 			<IconButton type="button" class="quiet" icon="layers" label="Add a full set of {p.name}" onclick={() => fullSet(p, kind)} />
 			<button type="button" class={['icon', crafted ? 'on' : 'quiet']} aria-pressed={crafted} disabled={progress[p.ref]?.mastered} aria-label="Already crafted: {p.name}" title={progress[p.ref]?.mastered ? 'Mastered, so it was crafted' : 'Already crafted'} onclick={() => flag(p.ref, p.name, 'crafted')}><Icon name="hammer" /></button>
 		</div>
+		<div class="bar"><i style="width: {c.sets ? 100 : Math.round((c.have / c.need) * 100)}%"></i></div>
 		<div class="chips">{#each p.parts as x (x.id)}{@render chip(kind, x.id, kind === 'gear' ? pieceName(p.name, x) : x.name, 'short' in x ? String(x.short) : x.name, x.n)}{/each}</div>
 	</li>
 {/snippet}
@@ -239,7 +241,7 @@
 	</div>
 	{#if data.primes.length && step !== 'ranks'}
 		<div class="controls">
-			{#if tabs.length}<div class="segments" role="group" aria-label={step === 'relics' ? 'Era' : 'Type'}>{#each tabs as t (t)}<button type="button" aria-pressed={tab === t} onclick={() => openTab(t)}>{t}</button>{/each}</div>{/if}
+			{#if tabs.length}<div class="segments" role="group" aria-label={step === 'relics' ? 'Era' : 'Type'}>{#each tabs as t (t)}<button type="button" aria-pressed={tab === t} onclick={() => openTab(t)}>{#if step === 'relics' && t !== ALL}<RelicGem name={t} size={16} />{/if}{t}</button>{/each}</div>{/if}
 			<div class="find">
 				<TextBox bind:input={field} bind:value={search} type="search" placeholder="Search" label="Search" autocomplete="off" spellcheck="false" enterkeyhint="search" />
 				<select aria-label="Show" value={filter} onchange={(e) => choose(e.currentTarget.value)}>{#each FILTERS[step] as [id, name] (id)}<option value={id}>{name}</option>{/each}</select>
@@ -311,18 +313,21 @@
 	.find :global(.text-box) { flex: 1; }
 	.find select { flex: none; width: auto; }
 	.primes { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; margin-top: 12px; }
-	.primes > li.card { padding: 10px 12px 12px; content-visibility: auto; contain-intrinsic-size: auto 190px; }
+	.primes > li.card { padding: 10px 12px 12px; content-visibility: auto; contain-intrinsic-size: auto 220px; }
 	.title { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
 	h2 { flex: 1; min-width: 0; font-size: 15px; }
 	h2 small { margin-left: 8px; }
 	.on { background: var(--tint); color: var(--accent); }
 	.on:disabled { opacity: 1; }
+	.card .bar { height: 4px; margin-bottom: 10px; }
+	.complete { border-color: var(--accent); background: linear-gradient(var(--tint), var(--panel) 80px); }
 	.chips { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 	.chip { display: flex; min-width: 0; background: var(--raised); border-radius: 8px; }
 	.chip.has { background: var(--tint); }
 	.tap { flex: 1; min-width: 0; justify-content: space-between; padding: 6px 10px; background: none; font-weight: 500; font-size: 14px; white-space: normal; text-align: left; line-height: 1.2; touch-action: manipulation; user-select: none; }
 	.tap:hover:not(:disabled) { border-color: transparent; }
 	.tap:active { background: var(--tint); }
+	@media (prefers-reduced-motion: no-preference) { .chip { transition: scale 0.12s, background-color 0.15s; } .chip:has(.tap:active) { scale: 0.96; } }
 	.count { flex: none; width: 52px; padding: 2px; text-align: center; font-weight: 700; color: var(--accent); background: none; border-color: transparent; appearance: textfield; }
 	.count::-webkit-inner-spin-button { display: none; }
 	.count:hover, .count:focus { background: var(--panel); border-color: var(--edge); }
