@@ -8,6 +8,8 @@ export interface Piece { id: string; name: string; n: number; /** A part of anot
 export interface Source { what: string; where: string; chance?: number }
 export interface Craftable { ref: string; name: string; kind: string; mr: number; credits: number; hours: number; needs: Need[];
 	/** Mastery points for reaching rank 30. */ points?: number;
+	/** Whether it can be levelled to 40, which gives a third more. */ forty?: boolean;
+	/** The warframe it comes with, so it is never crafted itself. */ with?: string;
 	/** Where its blueprint and parts come from. `chance` only for drops. */ from?: Source[];
 	/** The blueprint first, then the parts. Not for primes, and not for what cannot be crafted. */ pieces?: Piece[];
 	/** Whether the Helminth takes it: every warframe except primes and Umbra. */ helminth?: boolean;

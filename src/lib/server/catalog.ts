@@ -20,7 +20,7 @@ export const USER_AGENT = `Voidstock/${version} (+https://junegob.eu/voidstock; 
 const MINUTE = 60_000;
 const DAY = 86_400_000;
 /** Raise this when compile.ts changes, so that stored game data is replaced right after an update. */
-const GAME_SHAPE = 5;
+const GAME_SHAPE = 6;
 export const FRESH = 10 * MINUTE;
 /** The long list of parts does not need prices to the minute, and asking for all of them that often would be rude. */
 export const FRESH_FOR_LISTS = 6 * 60 * MINUTE;
@@ -104,11 +104,12 @@ async function loadWfcd(origins: c.Origins) {
 			if (i.name) names.push([i.uniqueName, i.name]);
 			const place = file === 'Resources' || file === 'Misc' ? c.placeIn(i.description) : null;
 			if (place) where[i.uniqueName] = place;
-			if (!i.masterable && i.criticalChance === undefined) continue;
-			const { uniqueName, name, category, type, productCategory, masterable, masteryReq, bpCost, marketCost, criticalChance, criticalMultiplier, procChance, fireRate, magazineSize, damagePerShot } = i;
-			items.push({ uniqueName, name, category, type, productCategory, masterable, masteryReq, bpCost, marketCost, criticalChance, criticalMultiplier, procChance, fireRate, magazineSize, damagePerShot });
+			if (!c.givesMastery(i) && i.criticalChance === undefined) continue;
+			const { uniqueName, name, category, type, productCategory, masterable, masteryReq, bpCost, marketCost, criticalChance, criticalMultiplier, procChance, fireRate, magazineSize, damagePerShot, maxLevelCap } = i;
+			items.push({ uniqueName, name, category, type, productCategory, masterable, masteryReq, bpCost, marketCost, criticalChance, criticalMultiplier, procChance, fireRate, magazineSize, damagePerShot, maxLevelCap });
 		}
 	}
+	items.push(c.PLEXUS);
 	const relics = c.compileRelics((await (await outside(`${WFCD}/Relics.json`)).json()) as c.WfcdRelic[], origins.relics);
 	const recipes = Object.entries((await (await outside(RECIPES)).json()) as Record<string, c.Recipe>).map(([blueprint, { resultType, buildPrice, buildTime, ingredients }]) => ({ blueprint, resultType, buildPrice, buildTime, ingredients }));
 	return { items, names, where, relics, recipes };

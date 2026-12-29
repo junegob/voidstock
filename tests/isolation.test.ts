@@ -13,7 +13,7 @@ const everything = async (a: string) => { const { exported_at, ...rest } = await
 
 beforeEach(async () => {
 	[june, other] = [await t.account(), await t.account()];
-	await store.saveChanges(june, { parts: { blade: 9, bp: 4 }, relics: { 'Axi A1': 2 }, resources: { '/cell': 7 }, gear: { '/rhino-bp': 2 }, progress: { '/fang': { crafted: true, mastered: true, goal: true, helminth: true } } }, game);
+	await store.saveChanges(june, { parts: { blade: 9, bp: 4 }, relics: { 'Axi A1': 2 }, resources: { '/cell': 7 }, gear: { '/rhino-bp': 2 }, ranks: { 'Mastery Rank': 12, Piloting: 7 }, progress: { '/fang': { crafted: true, mastered: true, goal: true, helminth: true, maxed: true } } }, game);
 	const sold = await store.markForSale(june, { item: 'blade', quantity: 1, price: 10 }, game);
 	ids = {
 		trade: await store.markSold(june, sold, 1, '2026-12-01', game),
@@ -54,7 +54,7 @@ describe('crafting', () => {
 		expect((await store.craft(june, '/fang', { take: true, preview: true }, game)).takes).toEqual(takes);
 		expect(await everything(june)).toBe(was);
 		const { before: old } = await store.craft(june, '/fang', { take: true, preview: false }, game);
-		expect([await store.getParts(june), await store.getResources(june), (await store.getProgress(june))['/fang']]).toEqual([{ blade: 2 }, { credits: 35_000 }, { crafted: true, mastered: false, goal: true, helminth: true }]);
+		expect([await store.getParts(june), await store.getResources(june), (await store.getProgress(june))['/fang']]).toEqual([{ blade: 2 }, { credits: 35_000 }, { crafted: true, mastered: false, goal: true, helminth: true, maxed: false }]);
 		await expect(store.craft(june, '/fang', { take: true, preview: false }, game)).rejects.toThrow('already');
 		await store.saveChanges(june, old, game); // what undo sends
 		expect([await store.getParts(june), await store.getResources(june), (await store.getProgress(june))['/fang'].crafted]).toEqual([{ blade: 3, bp: 1 }, { '/cell': 1, credits: 50_000 }, false]);
@@ -93,16 +93,26 @@ it('credits are kept like a resource', async () => {
 
 it('pages from before the Helminth leave it alone', async () => {
 	await store.saveChanges(june, { progress: { '/fang': { crafted: true, mastered: false, goal: false } } }, game);
-	expect((await store.getProgress(june))['/fang']).toEqual({ crafted: true, mastered: false, goal: false, helminth: true });
+	expect((await store.getProgress(june))['/fang']).toEqual({ crafted: true, mastered: false, goal: false, helminth: true, maxed: false });
 	await store.saveChanges(june, { progress: { '/fang': { crafted: true, mastered: false, goal: false, helminth: false } } }, game);
 	expect((await store.getProgress(june))['/fang'].helminth).toBe(false);
+});
+
+it('keeps ranks within what the game has, and rank 40 only for what is mastered', async () => {
+	await store.saveChanges(june, { ranks: { Piloting: 10, Combat: 3 } }, game);
+	expect(await store.getRanks(june)).toEqual({ 'Mastery Rank': 12, Piloting: 10, Combat: 3 });
+	await store.saveChanges(june, { ranks: { Combat: 0 } }, game);
+	expect(await store.getRanks(june)).toEqual({ 'Mastery Rank': 12, Piloting: 10 });
+	for (const [name, rank] of [['Piloting', 11], ['Mastery Rank', 41], ['Fishing', 1]] as const) await expect(store.saveChanges(june, { ranks: { [name]: rank } }, game)).rejects.toThrow();
+	const fang = async (p: object) => { await store.saveChanges(june, { progress: { '/fang': { crafted: true, mastered: true, goal: false, ...p } } }, game); return (await store.getProgress(june))['/fang'].maxed; };
+	expect([await fang({}), await fang({ mastered: false }), await fang({}), await fang({ maxed: true })]).toEqual([true, false, false, true]); // the first is an old page
 });
 
 describe('another account', () => {
 	it('sees nothing', async () => {
 		const mine = JSON.parse(await everything(other));
-		for (const key of ['parts', 'progress', 'relics', 'resources', 'sales', 'trades', 'rivens', 'logins', 'sessions']) expect(mine[key], key).toEqual([]);
-		expect([await store.getParts(other), await store.getProgress(other), await store.getRelics(other), await store.getResources(other), await store.getSales(other), await store.getTrades(other), await store.getRivens(other)]).toEqual([{}, {}, {}, {}, [], [], []]);
+		for (const key of ['parts', 'progress', 'ranks', 'relics', 'resources', 'sales', 'trades', 'rivens', 'logins', 'sessions']) expect(mine[key], key).toEqual([]);
+		expect([await store.getParts(other), await store.getProgress(other), await store.getRanks(other), await store.getRelics(other), await store.getResources(other), await store.getSales(other), await store.getTrades(other), await store.getRivens(other)]).toEqual([{}, {}, {}, {}, {}, [], [], []]);
 		expect(await store.getSettings(other)).toMatchObject({ threshold: 5, marketName: null });
 	});
 	it('changes nothing, even when it knows the ids', async () => {
@@ -125,7 +135,7 @@ describe('another account', () => {
 		expect(await everything(june)).toBe(before);
 	});
 	it('writes only to its own rows', async () => {
-		await store.saveChanges(other, { parts: { blade: 1, bp: 0 }, relics: { 'Axi A1': 0 }, resources: { '/cell': 0 }, progress: { '/fang': { crafted: false, mastered: false, goal: false } } }, game);
+		await store.saveChanges(other, { parts: { blade: 1, bp: 0 }, relics: { 'Axi A1': 0 }, resources: { '/cell': 0 }, ranks: { 'Mastery Rank': 3, Piloting: 0 }, progress: { '/fang': { crafted: false, mastered: false, goal: false } } }, game);
 		await store.saveSettings(other, 1, null);
 		expect(await everything(june)).toBe(before);
 	});
@@ -139,7 +149,7 @@ it('deleting an account leaves no trace', async () => {
 	await accountFor({ provider: 'google', subject: 'sealed-1', name: null }, june);
 	await store.deleteAccount(june);
 	const tables = await t.query<{ name: string }>("SELECT table_name AS name FROM information_schema.columns WHERE column_name = 'account_id'");
-	expect(tables.map((x) => x.name).sort()).toEqual(['gear', 'identities', 'parts', 'progress', 'relics', 'resources', 'rivens', 'sales', 'sessions', 'trades']);
+	expect(tables.map((x) => x.name).sort()).toEqual(['gear', 'identities', 'parts', 'progress', 'ranks', 'relics', 'resources', 'rivens', 'sales', 'sessions', 'trades']);
 	for (const { name } of tables) expect(await t.query(`SELECT 1 FROM ${name} WHERE account_id = $1`, [june]), name).toEqual([]);
 });
 

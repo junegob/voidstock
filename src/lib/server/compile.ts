@@ -8,7 +8,7 @@ export interface MarketWeapon { slug: string; gameRef: string; group: string; ri
 export interface MarketStat { slug: string; exclusiveTo?: string[]; positiveOnly?: boolean; negativeOnly?: boolean; i18n: { en: { name: string } } }
 /** What is used of WFCD/warframe-items. */
 export interface WfcdItem {
-	uniqueName: string; name?: string; category?: string; type?: string; masterable?: boolean; masteryReq?: number; bpCost?: number; marketCost?: number; description?: string; productCategory?: string;
+	uniqueName: string; name?: string; category?: string; type?: string; masterable?: boolean; masteryReq?: number; bpCost?: number; marketCost?: number; description?: string; productCategory?: string; maxLevelCap?: number;
 	criticalChance?: number; criticalMultiplier?: number; procChance?: number; fireRate?: number; magazineSize?: number; damagePerShot?: number[]; totalDamage?: number;
 }
 export interface WfcdRelic { uniqueName: string; name: string; locations?: { location: string; chance: number }[]; rewards: { chance: number; item: { warframeMarket?: { id: string } } }[] }
@@ -58,9 +58,26 @@ const readable = (ref: string) => ref.split('/').pop()!.replace(/([a-z])([A-Z0-9
 const BY_TYPE: Record<string, string> = { Necramech: 'Archwings and Necramechs', 'Kitgun Component': 'Kitguns', 'Zaw Component': 'Zaws', 'K-Drive Component': 'K-Drives' };
 const BY_CATEGORY: Record<string, string> = { Archwing: 'Archwings and Necramechs', 'Arch-Gun': 'Archguns', 'Arch-Melee': 'Archmelee' };
 const PETS: [RegExp, string][] = [[/ Kavat$/, 'Kavats'], [/ (Moa|Hound)$/i, 'MOAs and Hounds'], [/ (Predasite|Vulpaphyla)$/, 'Predasites and Vulpaphylas'], [/./, 'Kubrows']];
+/** The dataset has it nowhere, because it is no weapon, but it is levelled like one. */
+export const PLEXUS: WfcdItem = { uniqueName: '/Lotus/Types/Game/CrewShip/RailJack/DefaultHarness', name: 'Plexus', category: 'Railjack', type: 'Plexus', masterable: true };
+/** What gives mastery although the dataset says it does not, with its place. `with` is the warframe that brings it along. */
+const FORGOTTEN: { ref: RegExp; what: string; where: string; kind?: string; with?: string }[] = [
+	{ ref: /\/SentAmpTrainingBarrel$/, what: 'Amp', where: 'the Quills in Cetus, after The War Within' },
+	{ ref: /\/Sentients\/OperatorAmplifiers\/.*\/Barrel\//, what: 'Blueprint', where: 'the Quills in Cetus' },
+	{ ref: /\/Corpus\/OperatorAmplifiers\/.*\/Barrel\//, what: 'Blueprint', where: 'Little Duck in Fortuna' },
+	{ ref: /\/InfKitGun\/Barrels\//, what: 'Blueprint', where: 'Father in the Necralisk', kind: 'Kitguns' },
+	{ ref: /\/BryskoHoundSuit$/, what: 'Companion', where: 'comes with Brysko', kind: 'MOAs and Hounds', with: 'Brysko' },
+	{ ref: /\/KhoraKavatPowerSuit$/, what: 'Companion', where: 'comes with Khora', kind: 'Kavats', with: 'Khora' },
+	{ ref: /\/KhoraPrimeKavatPowerSuit$/, what: 'Companion', where: 'comes with Khora Prime', kind: 'Kavats', with: 'Khora Prime' },
+	{ ref: /\/RailJack\/DefaultHarness$/, what: 'Plexus', where: 'after the quest The Archwing' }
+];
+const forgotten = (i: WfcdItem) => FORGOTTEN.find((f) => f.ref.test(i.uniqueName));
+export const givesMastery = (i: WfcdItem) => !!i.masterable || !!forgotten(i);
 /** One of SECTIONS in mastery.ts. */
 export function sectionOf(i: WfcdItem): string {
-	if (i.productCategory === 'OperatorAmps') return 'Amps';
+	const known = forgotten(i)?.kind;
+	if (known) return known;
+	if (i.productCategory === 'OperatorAmps' || i.type === 'Amp') return 'Amps';
 	// The dataset calls these primary weapons.
 	if (i.productCategory === 'SentinelWeapons') return 'Companion weapons';
 	if (i.category === 'Pets') return PETS.find(([name]) => name.test(i.name ?? ''))![1];
@@ -68,7 +85,7 @@ export function sectionOf(i: WfcdItem): string {
 }
 const feedsHelminth = (i: WfcdItem) => i.category === 'Warframes' && i.type !== 'Necramech' && !/ (Prime|Umbra)$/.test(i.name ?? '');
 /** 200 points per rank for what fights beside or carries you, 100 for weapons. */
-const pointsFor = (i: WfcdItem) => (['Warframes', 'Sentinels', 'Pets', 'Archwing'].includes(i.category ?? '') || i.type === 'K-Drive Component' ? 6000 : 3000);
+const pointsFor = (i: WfcdItem) => (['Warframes', 'Sentinels', 'Pets', 'Archwing', 'Railjack'].includes(i.category ?? '') || i.type === 'K-Drive Component' ? 6000 : 3000);
 /** "... Location: Mars, Phobos and Europa." -> "Mars, Phobos and Europa" */
 export const placeIn = (description?: string) => /Location:\s*(?:Obtained by )?([^\n]+?)\.?\s*$/.exec(description ?? '')?.[1] ?? null;
 
@@ -128,6 +145,8 @@ export function piecesOf(name: string, recipe: Recipe, names: Map<string, string
 }
 function sourcesOf(item: WfcdItem, recipe: Recipe | undefined, origins: Origins, clan: Set<string>, parts: Map<string, [string, { where: string; chance: number }][]>): Source[] {
 	const name = item.name!;
+	const special = forgotten(item);
+	if (special) return [{ what: special.what, where: special.where }];
 	if (recipe?.blueprint && clan.has(recipe.blueprint)) return [{ what: 'Blueprint', where: 'clan research' }];
 	const result: Source[] = [];
 	if (item.bpCost && item.marketCost) result.push({ what: 'Blueprint', where: `market, ${item.bpCost.toLocaleString('en')} credits` });
@@ -166,9 +185,9 @@ export function compileCraftables(items: WfcdItem[], recipes: Recipe[], names: M
 	const owners = new Map(items.flatMap((i) => { const blueprint = byResult.get(i.uniqueName)?.blueprint; return i.name && blueprint ? [[stem(blueprint), i.name] as const] : []; }));
 	const result = new Map<string, Craftable>();
 	for (const item of items) {
-		if (!item.name || (!item.masterable && !primeRefs.has(item.uniqueName))) continue;
+		if (!item.name || (!givesMastery(item) && !primeRefs.has(item.uniqueName))) continue;
 		// Orion comes with Sirius: the game lists both, but only one is built and gives mastery.
-		if (item.productCategory === 'SpecialItems') continue;
+		if (item.productCategory === 'SpecialItems' && !forgotten(item)) continue;
 		// The game has a second Grimoire for a clone. Nobody can own it: only the real one has a blueprint.
 		if (!byResult.has(item.uniqueName) && items.some((o) => o !== item && o.name === item.name && o.masterable && byResult.has(o.uniqueName))) continue;
 		const needs = new Map<string, number>();
@@ -197,12 +216,18 @@ export function compileCraftables(items: WfcdItem[], recipes: Recipe[], names: M
 			ref: item.uniqueName, name: item.name, kind: sectionOf(item), mr: item.masteryReq ?? 0,
 			credits, hours: Math.round(seconds / 3600), needs: list.sort((a, b) => a.name.localeCompare(b.name)),
 			points: pointsFor(item),
+			...((item.maxLevelCap === 40 || item.type === 'Necramech') && { forty: true }),
 			...(!primeRefs.has(item.uniqueName) && { from: sourcesOf(item, byResult.get(item.uniqueName), origins, clan, parts) }),
 			...(pieces.length && { pieces }),
 			...(feedsHelminth(item) && { helminth: true }),
 			// The main blueprint of a warframe costs credits too, but its parts come from bosses.
 			...(item.bpCost && item.category !== 'Warframes' && list.length && pieces.length < 2 && !primeRefs.has(item.uniqueName) && list.every((n) => COMMON.has(n.ref)) && { blueprint: item.bpCost })
 		});
+	}
+	for (const item of items) {
+		const owner = forgotten(item)?.with;
+		const frame = owner && [...result.values()].find((c) => c.name === owner);
+		if (frame) result.get(item.uniqueName)!.with = frame.ref;
 	}
 	for (const c of result.values()) for (const p of c.pieces ?? []) {
 		if (!p.other) continue;

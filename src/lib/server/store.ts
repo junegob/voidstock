@@ -1,6 +1,6 @@
 // Everything that belongs to one account. Every function takes the account first, and every
 // statement here names it, so nobody can reach another account's rows, even with a known id.
-import { CREDITS, pieceName } from '#lib/mastery.ts';
+import { CREDITS, highestRank, pieceName, RANKS } from '#lib/mastery.ts';
 import { availableCopies, contents, copiesOnSale, protectedCopies, type Counts, type ProgressMap } from '#lib/stock.ts';
 import type { EnteredStat } from '#lib/riven.ts';
 import type { GameData } from '#lib/types.ts';
@@ -50,8 +50,10 @@ export const getResources = async (account: string): Promise<Counts> =>
 	toMap(await query<{ k: string; v: number }>('SELECT ref AS k, quantity::float8 AS v FROM resources WHERE account_id = $1', [account]));
 export const getGear = async (account: string, q: Query = query): Promise<Counts> =>
 	toMap(await q<{ k: string; v: number }>('SELECT ref AS k, quantity AS v FROM gear WHERE account_id = $1', [account]));
+export const getRanks = async (account: string): Promise<Counts> =>
+	toMap(await query<{ k: string; v: number }>('SELECT name AS k, quantity AS v FROM ranks WHERE account_id = $1', [account]));
 export async function getProgress(account: string, q: Query = query): Promise<ProgressMap> {
-	const rows = await q<{ ref: string; crafted: boolean; mastered: boolean; goal: boolean; helminth: boolean }>('SELECT ref, crafted, mastered, goal, helminth FROM progress WHERE account_id = $1', [account]);
+	const rows = await q<{ ref: string; crafted: boolean; mastered: boolean; goal: boolean; helminth: boolean; maxed: boolean }>('SELECT ref, crafted, mastered, goal, helminth, maxed FROM progress WHERE account_id = $1', [account]);
 	return Object.fromEntries(rows.map(({ ref, ...rest }) => [ref, rest]));
 }
 export const getSales = (account: string, q: Query = query) =>
@@ -81,28 +83,29 @@ async function changing<T>(account: string, work: (q: Query) => Promise<T>): Pro
 	});
 }
 
-export interface Changes { parts?: Record<string, number>; relics?: Record<string, number>; resources?: Record<string, number>; gear?: Record<string, number>; progress?: Record<string, { crafted: boolean; mastered: boolean; goal: boolean; helminth?: boolean }> }
-const TABLES = { parts: ['item_id', 99_999], relics: ['name', 99_999], resources: ['ref', 9_999_999_999], gear: ['ref', 99_999] } as const;
+export interface Changes { parts?: Record<string, number>; relics?: Record<string, number>; resources?: Record<string, number>; gear?: Record<string, number>; ranks?: Record<string, number>; progress?: Record<string, { crafted: boolean; mastered: boolean; goal: boolean; helminth?: boolean; maxed?: boolean }> }
+const TABLES = { parts: ['item_id', 99_999], relics: ['name', 99_999], resources: ['ref', 9_999_999_999], gear: ['ref', 99_999], ranks: ['name', 40] } as const;
 /** Sets quantities, as the checklists send them. Sending the same twice changes nothing. */
 export async function saveChanges(account: string, changes: Changes, game: GameData) {
 	const allowed = {
 		parts: () => new Set(game.primes.flatMap((p) => p.parts.map((x) => x.id))),
 		relics: () => new Set(game.relics.map((r) => r.name)),
 		resources: () => new Set([CREDITS, ...game.craftables.flatMap((c) => c.needs.map((n) => n.ref))]),
-		gear: () => new Set(game.craftables.flatMap((c) => c.pieces?.map((p) => p.id) ?? []))
+		gear: () => new Set(game.craftables.flatMap((c) => c.pieces?.map((p) => p.id) ?? [])),
+		ranks: () => new Set(RANKS)
 	};
 	const refs = new Set([...game.primes.map((p) => p.ref), ...game.craftables.map((x) => x.ref)]);
 	const total = Object.values(changes).reduce((n, c) => n + Object.keys(c ?? {}).length, 0);
 	if (total > 3000) throw new Refused('Too many changes at once.');
 	await changing(account, async (q) => {
-		for (const kind of ['parts', 'relics', 'resources', 'gear'] as const) {
+		for (const kind of ['parts', 'relics', 'resources', 'gear', 'ranks'] as const) {
 			const entries = Object.entries(changes[kind] ?? {});
 			if (!entries.length) continue;
 			const [column, max] = TABLES[kind];
 			const ok = allowed[kind]();
 			for (const [key, n] of entries) {
 				if (!ok.has(key)) throw new Refused('Unknown item. Reload the page.');
-				whole(n, 0, max, 'The quantity');
+				whole(n, 0, kind === 'ranks' ? highestRank(key) : max, kind === 'ranks' ? 'The rank' : 'The quantity');
 			}
 			const gone = entries.filter(([, n]) => n === 0).map(([k]) => k);
 			const kept = entries.filter(([, n]) => n > 0);
@@ -116,18 +119,18 @@ export async function saveChanges(account: string, changes: Changes, game: GameD
 			}
 		}
 		for (const [ref, p] of Object.entries(changes.progress ?? {})) {
-			if (!refs.has(ref) || [p?.crafted, p?.mastered, p?.goal, p?.helminth ?? false].some((b) => typeof b !== 'boolean')) throw new Refused('Unknown item. Reload the page.');
+			if (!refs.has(ref) || [p?.crafted, p?.mastered, p?.goal, p?.helminth ?? false, p?.maxed ?? false].some((b) => typeof b !== 'boolean')) throw new Refused('Unknown item. Reload the page.');
 		}
 		const progress = Object.entries(changes.progress ?? {});
 		if (progress.length) {
 			await q(
-				// Pages opened before an update don't send `helminth`. Then it stays as it is.
-				`INSERT INTO progress (account_id, ref, crafted, mastered, goal, helminth)
-				 SELECT $1, n.ref, n.crafted, n.mastered, n.goal, coalesce(n.helminth, p.helminth, false)
-				 FROM unnest($2::text[], $3::boolean[], $4::boolean[], $5::boolean[], $6::boolean[]) AS n (ref, crafted, mastered, goal, helminth)
+				// Pages opened before an update don't send `helminth` or `maxed`. Then they stay as they are.
+				`INSERT INTO progress (account_id, ref, crafted, mastered, goal, helminth, maxed)
+				 SELECT $1, n.ref, n.crafted, n.mastered, n.goal, coalesce(n.helminth, p.helminth, false), n.mastered AND coalesce(n.maxed, p.maxed, false)
+				 FROM unnest($2::text[], $3::boolean[], $4::boolean[], $5::boolean[], $6::boolean[], $7::boolean[]) AS n (ref, crafted, mastered, goal, helminth, maxed)
 				 LEFT JOIN progress p ON p.account_id = $1 AND p.ref = n.ref
-				 ON CONFLICT (account_id, ref) DO UPDATE SET crafted = excluded.crafted, mastered = excluded.mastered, goal = excluded.goal, helminth = excluded.helminth`,
-				[account, progress.map(([r]) => r), progress.map(([, p]) => p.crafted), progress.map(([, p]) => p.mastered), progress.map(([, p]) => p.goal), progress.map(([, p]) => p.helminth ?? null)]
+				 ON CONFLICT (account_id, ref) DO UPDATE SET crafted = excluded.crafted, mastered = excluded.mastered, goal = excluded.goal, helminth = excluded.helminth, maxed = excluded.maxed`,
+				[account, progress.map(([r]) => r), progress.map(([, p]) => p.crafted), progress.map(([, p]) => p.mastered), progress.map(([, p]) => p.goal), progress.map(([, p]) => p.helminth ?? null), progress.map(([, p]) => p.maxed ?? null)]
 			);
 		}
 	});
@@ -177,9 +180,9 @@ export async function craft(account: string, ref: string, { take, preview }: { t
 	const recipe = game.craftables.find((c) => c.ref === ref);
 	if (!prime && !recipe) throw new Refused('Unknown item. Reload the page.');
 	return changing(account, async (q) => {
-		const was = { crafted: false, mastered: false, goal: false, helminth: false, ...(await getProgress(account, q))[ref] };
+		const was = { crafted: false, mastered: false, goal: false, helminth: false, maxed: false, ...(await getProgress(account, q))[ref] };
 		if (was.crafted || was.mastered) throw new Refused('That is marked as crafted already.');
-		const empty = (): Required<Changes> => ({ parts: {}, relics: {}, resources: {}, gear: {}, progress: {} });
+		const empty = (): Required<Changes> => ({ parts: {}, relics: {}, resources: {}, gear: {}, ranks: {}, progress: {} });
 		const result: Crafting = { takes: [], before: empty(), after: empty() };
 		result.before.progress[ref] = was;
 		result.after.progress[ref] = { ...was, crafted: true };
@@ -339,7 +342,8 @@ export async function exportAccount(account: string, unseal: (s: string | null) 
 		logins: logins.map((l) => ({ provider: l.provider, user_id: unseal(l.subject), name: unseal(l.name) })),
 		sessions: await query('SELECT last_seen_at FROM sessions WHERE account_id = $1', [account]),
 		parts: await query('SELECT item_id, quantity FROM parts WHERE account_id = $1', [account]),
-		progress: await query('SELECT ref, crafted, mastered, goal, helminth FROM progress WHERE account_id = $1', [account]),
+		progress: await query('SELECT ref, crafted, mastered, goal, helminth, maxed FROM progress WHERE account_id = $1', [account]),
+		ranks: await query('SELECT name, quantity AS rank FROM ranks WHERE account_id = $1', [account]),
 		relics: await query('SELECT name, quantity, used_at FROM relics WHERE account_id = $1', [account]),
 		resources: await query('SELECT ref, quantity::float8 AS quantity, updated_at FROM resources WHERE account_id = $1', [account]),
 		gear: await query('SELECT ref, quantity FROM gear WHERE account_id = $1', [account]),

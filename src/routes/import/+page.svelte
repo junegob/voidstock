@@ -8,7 +8,7 @@
 	import NoData from '#lib/components/NoData.svelte';
 	import Picture from '#lib/components/Picture.svelte';
 	import TextBox from '#lib/components/TextBox.svelte';
-	import { bySection, pieceName } from '#lib/mastery.ts';
+	import { bySection, highestRank, INTRINSICS, MASTERY, pieceName } from '#lib/mastery.ts';
 	import { completion, isCrafted, type Counts, type ProgressMap } from '#lib/stock.ts';
 	interface Buildable { ref: string; name: string; kind: string; parts: { id: string; name: string; n: number; other?: boolean }[] }
 	let { data } = $props();
@@ -16,6 +16,7 @@
 	// The page works on its own copy, so that every tap shows at once.
 	const parts = $state<Counts>(untrack(() => ({ ...data.parts })));
 	const gear = $state<Counts>(untrack(() => ({ ...data.gear })));
+	const ranks = $state<Counts>(untrack(() => ({ ...data.ranks })));
 	const relics = $state<Counts>(untrack(() => ({ ...data.relics })));
 	const progress = $state<ProgressMap>(untrack(() => structuredClone($state.snapshot(data.progress))));
 	const saver = new Saver();
@@ -34,13 +35,14 @@
 	let field = $state<HTMLInputElement>();
 	let grid = $state<HTMLElement>();
 
-	type Counted = 'parts' | 'relics' | 'gear';
+	type Counted = 'parts' | 'relics' | 'gear' | 'ranks';
 	type Kind = Counted | 'progress';
-	const counts = { parts, relics, gear };
+	const counts = { parts, relics, gear, ranks };
+	const most = (kind: Counted, key: string) => (kind === 'ranks' ? highestRank(key) : 99_999);
 	type Change = { kind: Kind; key: string; to: unknown };
 	let history = $state.raw<{ what: string; back: Change[] }[]>([]);
 	let said = $state('');
-	const read = (c: { kind: Kind; key: string }) => (c.kind === 'progress' ? { crafted: false, mastered: false, goal: false, helminth: false, ...progress[c.key] } : (counts[c.kind][c.key] ?? 0));
+	const read = (c: { kind: Kind; key: string }) => (c.kind === 'progress' ? { crafted: false, mastered: false, goal: false, helminth: false, maxed: false, ...progress[c.key] } : (counts[c.kind][c.key] ?? 0));
 	function write(changes: Change[]) {
 		for (const c of changes) {
 			if (c.kind === 'progress') progress[c.key] = c.to as object;
@@ -62,11 +64,11 @@
 	}
 	const add = (kind: Counted, key: string, name: string, by: number) => {
 		const n = (read({ kind, key }) as number) + by;
-		if (n >= 0 && n <= 99_999) change(`${name}: ${n}`, [{ kind, key, to: n }]);
+		if (n >= 0 && n <= most(kind, key)) change(`${name}: ${n}`, [{ kind, key, to: n }]);
 	};
 	function typed(kind: Counted, key: string, name: string, e: Event & { currentTarget: HTMLInputElement }) {
 		const old = read({ kind, key }) as number;
-		const n = Math.min(99_999, Math.max(0, Math.round(Number(e.currentTarget.value)) || 0));
+		const n = Math.min(most(kind, key), Math.max(0, Math.round(Number(e.currentTarget.value)) || 0));
 		e.currentTarget.value = n ? String(n) : '';
 		if (n !== old) change(`${name}: ${n}`, [{ kind, key, to: n }]);
 	}
@@ -76,19 +78,19 @@
 		e.currentTarget.parentElement?.querySelector<HTMLElement>('[data-tap]')?.focus();
 	}
 	const fullSet = (p: Buildable, kind: 'parts' | 'gear') => change(`${p.name}: one full set`, p.parts.map((x) => ({ kind, key: x.id, to: (counts[kind][x.id] ?? 0) + x.n })));
-	const flag = (ref: string, name: string, which: 'crafted' | 'mastered' | 'helminth') => {
+	const flag = (ref: string, name: string, which: 'crafted' | 'mastered' | 'helminth' | 'maxed') => {
 		const now = read({ kind: 'progress', key: ref }) as Record<string, boolean>;
-		change(`${name}: ${now[which] ? 'not ' : ''}${which === 'helminth' ? 'given to the Helminth' : which}`, [{ kind: 'progress', key: ref, to: { ...now, [which]: !now[which] } }]);
+		change(`${name}: ${now[which] ? 'not ' : ''}${which === 'helminth' ? 'given to the Helminth' : which === 'maxed' ? 'at rank 40' : which}`, [{ kind: 'progress', key: ref, to: { ...now, [which]: !now[which], ...(which === 'mastered' && now.mastered && { maxed: false }) } }]);
 	};
 
 	// Filters look at how things were when they were chosen. Otherwise whatever is tapped would vanish and the rest would move under the finger.
-	const copy = () => ({ parts: { ...parts }, gear: { ...gear }, relics: { ...relics }, progress: $state.snapshot(progress) as ProgressMap });
+	const copy = () => ({ parts: { ...parts }, gear: { ...gear }, relics: { ...relics }, ranks: { ...ranks }, progress: $state.snapshot(progress) as ProgressMap });
 	let before = $state.raw(copy());
 	function choose(to: string) {
 		filter = to;
 		before = copy();
 	}
-	const types = $derived(step === 'parts' ? [...new Set(data.primes.map((p) => p.kind))].sort() : step === 'gear' ? [...new Set(data.blueprints.map((i) => i.kind))].sort(bySection) : step === 'mastery' ? [...new Set(data.items.map((i) => i.kind))].sort(bySection) : step === 'relics' ? [...new Set(data.relicNames.map((r) => r.name.split(' ')[0]))] : []);
+	const types = $derived(step === 'parts' ? [...new Set(data.primes.map((p) => p.kind))].sort() : step === 'gear' ? [...new Set(data.blueprints.map((i) => i.kind))].sort(bySection) : step === 'mastery' ? [...[...new Set(data.items.map((i) => i.kind))].sort(bySection), ...Object.keys(INTRINSICS)] : step === 'relics' ? [...new Set(data.relicNames.map((r) => r.name.split(' ')[0]))] : []);
 	function setFits(p: Buildable, kind: 'parts' | 'gear') {
 		const c = completion(p, before[kind]);
 		return (!type || p.kind === type) && (filter === 'all' || (filter === 'missing' ? c.have > 0 && c.have < c.need : filter === 'complete' ? c.sets > 0 : !isCrafted(before.progress[p.ref])));
@@ -107,6 +109,8 @@
 	const gearKinds = $derived([...new Set(shownGear.map((i) => i.kind))].sort(bySection));
 	const shownItems = $derived(step === 'mastery' ? data.items.filter((i) => (!type || i.kind === type) && itemFits(i.ref, 'mastered') && fits(i.name)) : []);
 	const kinds = $derived([...new Set(shownItems.map((i) => i.kind))].sort(bySection));
+	const intrinsics = $derived(step === 'mastery' ? Object.entries(INTRINSICS).map(([kind, list]) => ({ kind, list: list.filter((name) => (!type || type === kind) && fits(`${name} ${kind}`) && (filter === 'all' || (filter !== 'crafted' && (filter === 'done') === (before.ranks[name] ?? 0) >= 10))) })).filter((g) => g.list.length) : []);
+	const askRank = $derived(step === 'mastery' && filter === 'all' && !type && fits(MASTERY));
 	const feedable = $derived(data.items.filter((i) => i.helminth));
 	const fed = $derived(feedable.filter((i) => progress[i.ref]?.helminth).length);
 	const shownRelics = $derived(step === 'relics' ? data.relicNames.filter((r) => relicFits(r) && fits(r.name)) : []);
@@ -170,12 +174,13 @@
 <svelte:head><title>Checklist – Voidstock</title></svelte:head>
 <svelte:window onkeydown={keys} />
 
-{#snippet flagButton(ref: string, name: string, which: 'mastered' | 'helminth')}
+{#snippet flagButton(ref: string, name: string, which: 'mastered' | 'helminth', forty = false)}
 	{const on = $derived(!!progress[ref]?.[which])}
 	{const crafted = $derived(!!progress[ref]?.crafted)}
 	<span class={['chip', 'flag', { has: on }]}>
 		<button type="button" data-tap="1" class="tap" aria-pressed={on} onclick={() => flag(ref, name, which)}><span>{name}</span>{#if on}<Icon name="check" />{/if}</button>
 		{#if which === 'mastered' && !on}<button type="button" class={['less', { made: crafted }]} aria-pressed={crafted} aria-label="Already crafted: {name}" title="Already crafted" onclick={() => flag(ref, name, 'crafted')}><Icon name="hammer" /></button>{/if}
+		{#if which === 'mastered' && on && forty}<button type="button" class={['less', 'forty', { reached: progress[ref]?.maxed }]} aria-pressed={!!progress[ref]?.maxed} aria-label="Rank 40: {name}" title="Levelled to rank 40" onclick={() => flag(ref, name, 'maxed')}>40</button>{/if}
 	</span>
 {/snippet}
 
@@ -185,7 +190,7 @@
 		<button type="button" data-tap="1" class="tap" aria-label="{name}: {n}. Add one" onclick={() => add(kind, key, name, 1)}>
 			<span>{short}{#if need > 1}<small>{` ×${need}`}</small>{/if}</span>
 		</button>
-		{#if n || kind === 'relics'}<input class="count" type="number" inputmode="numeric" min="0" max="99999" placeholder="0" value={n || ''} aria-label={name} title="Type how many you have" onfocus={(e) => e.currentTarget.select()} onchange={(e) => typed(kind, key, name, e)} onkeydown={entered} />{/if}
+		{#if n || kind === 'relics' || kind === 'ranks'}<input class="count" type="number" inputmode="numeric" min="0" max={most(kind, key)} placeholder="0" value={n || ''} aria-label={name} title={kind === 'ranks' ? 'Type your rank' : 'Type how many you have'} onfocus={(e) => e.currentTarget.select()} onchange={(e) => typed(kind, key, name, e)} onkeydown={entered} />{/if}
 		{#if n}<button type="button" class="less" data-less aria-label="One less: {name}" title="One less" onclick={() => add(kind, key, name, -1)}><Icon name="minus" /></button>{/if}
 	</span>
 {/snippet}
@@ -245,13 +250,23 @@
 			<div class={['many', { below: list.some((p) => p.parts.length > 1) }]}>{#each list.filter((p) => p.parts.length === 1) as p (p.ref)}{@render chip('gear', p.parts[0].id, `${p.name} Blueprint`, p.name, 1)}{/each}</div>
 		{:else}<p class="empty">{data.blueprints.length ? nothing : 'The list of blueprints is being updated. Try again in a few minutes.'}</p>{/each}
 	{:else if step === 'mastery'}
-		<p class="hint">Tap everything you levelled to the maximum. Use the hammer for what you crafted but did not level yet.</p>
+		<p class="hint">Tap everything you levelled to the maximum. Use the hammer for what you crafted but did not level yet, and 40 for what you levelled that far.</p>
+		{#if askRank}
+			<h2 class="kind">{MASTERY}</h2>
+			<div class="many">{@render chip('ranks', MASTERY, MASTERY, 'Your rank', 1)}</div>
+			<p class="hint after">Legendary 1 is 31. Suggestions then know what you can use.</p>
+		{/if}
 		{#each kinds as kind (kind)}
 			<h2 class="kind">{kind}</h2>
 			<div class="many">
-				{#each shownItems.filter((i) => i.kind === kind) as i (i.ref)}{@render flagButton(i.ref, i.name, 'mastered')}{/each}
+				{#each shownItems.filter((i) => i.kind === kind) as i (i.ref)}{@render flagButton(i.ref, i.name, 'mastered', i.forty)}{/each}
 			</div>
-		{:else}<p class="empty">{nothing}</p>{/each}
+		{/each}
+		{#each intrinsics as g (g.kind)}
+			<h2 class="kind">{g.kind}</h2>
+			<div class="many">{#each g.list as name (name)}{@render chip('ranks', name, `${name} intrinsic`, name, 1)}{/each}</div>
+		{/each}
+		{#if !kinds.length && !intrinsics.length && !askRank}<p class="empty">{nothing}</p>{/if}
 	{:else if step === 'helminth'}
 		<p class="hint">Tap every warframe you gave to the Helminth. {fed} of {feedable.length} done.</p>
 		<div class="many below">{#each feedable.filter((i) => itemFits(i.ref, 'helminth') && fits(i.name)) as i (i.ref)}{@render flagButton(i.ref, i.name, 'helminth')}{:else}<p class="empty">{feedable.length ? nothing : 'The list of warframes is being updated. Try again in a few minutes.'}</p>{/each}</div>
@@ -292,6 +307,9 @@
 	.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
 	.filters select { width: auto; flex: 1 1 140px; max-width: 360px; }
 	.made { background: var(--tint); color: var(--accent); }
+	.forty { font-size: 13px; }
+	.reached, .reached:hover:not(:disabled) { background: var(--accent); color: var(--on-accent); }
+	.after { margin-top: 6px; }
 	.flag { content-visibility: auto; contain-intrinsic-size: auto 44px; }
 	.many .empty { grid-column: 1 / -1; }
 	@media (max-width: 800px) {

@@ -2,7 +2,7 @@
 import type { Offer, Prime } from './types.ts';
 
 export type Counts = Record<string, number>;
-export interface Progress { crafted?: boolean; mastered?: boolean; goal?: boolean; /** Given to the Helminth. */ helminth?: boolean }
+export interface Progress { crafted?: boolean; mastered?: boolean; goal?: boolean; /** Given to the Helminth. */ helminth?: boolean; /** Levelled to 40. Only with `mastered`. */ maxed?: boolean }
 export type ProgressMap = Record<string, Progress>;
 
 /** Something mastered was crafted once, even if it is gone by now. */

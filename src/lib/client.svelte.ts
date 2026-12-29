@@ -21,7 +21,7 @@ export async function send<T = object>(action: string, body: object = {}, keepal
 	return answer as T;
 }
 
-type Kind = 'parts' | 'relics' | 'resources' | 'gear' | 'progress';
+type Kind = 'parts' | 'relics' | 'resources' | 'gear' | 'ranks' | 'progress';
 /** Saves by itself, shortly after the last tap. Whatever could not be sent is kept and tried again. */
 export class Saver {
 	state = $state<'saved' | 'saving' | 'waiting'>('saved');

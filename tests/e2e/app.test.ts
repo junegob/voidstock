@@ -126,6 +126,28 @@ test('blueprints and parts of what is not a prime are counted and used', async (
 	await expect(page.getByRole('button', { name: 'Fang Blueprint: 1. Add one' })).toBeVisible();
 });
 
+test('ranks are typed, and count after a reload', async ({ page }, info) => {
+	await logIn(page, me(info));
+	await page.getByRole('button', { name: 'Mastered', exact: true }).click();
+	await count(page, 'Mastery Rank').fill('31');
+	await count(page, 'Piloting intrinsic').fill('99');
+	await count(page, 'Piloting intrinsic').press('Enter');
+	await expect(count(page, 'Piloting intrinsic')).toHaveValue('10');
+	await page.getByRole('button', { name: 'Kuva Bramma', exact: true }).click();
+	await page.getByRole('button', { name: 'Rank 40: Kuva Bramma' }).click();
+	await noSideScroll(page);
+	await saved(page);
+	await page.reload();
+	await page.getByRole('button', { name: 'Mastered', exact: true }).click();
+	await expect(count(page, 'Mastery Rank')).toHaveValue('31');
+	await expect(count(page, 'Piloting intrinsic')).toHaveValue('10');
+	await expect(page.getByRole('button', { name: 'Rank 40: Kuva Bramma' })).toHaveAttribute('aria-pressed', 'true');
+	await expect(page.getByRole('button', { name: 'Plexus', exact: true })).toBeVisible();
+	await page.getByRole('button', { name: 'Done', exact: true }).last().click();
+	await expect(count(page, 'Piloting intrinsic')).toBeVisible();
+	await expect(count(page, 'Riding intrinsic')).toHaveCount(0);
+});
+
 test('the Helminth list has warframes only, without primes', async ({ page }, info) => {
 	await logIn(page, me(info));
 	await page.getByRole('button', { name: 'Helminth', exact: true }).click();

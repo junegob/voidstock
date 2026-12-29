@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bySection, easyMastery, gist, inMyRelics, pieceName, placeOf, rankAtLeast, resourceList } from '../src/lib/mastery.ts';
-import { compileCraftables, compileOrigins, compileRelics, placeIn } from '../src/lib/server/compile.ts';
+import { compileCraftables, compileOrigins, compileRelics, placeIn, PLEXUS } from '../src/lib/server/compile.ts';
 import type { Craftable, GameData } from '../src/lib/types.ts';
 
 const part = (id: string, n = 1) => ({ id, slug: id, name: `Fang Prime ${id}`, short: id, ducats: 45, n });
@@ -51,6 +51,10 @@ it('knows the lowest possible rank', () => {
 	const ten = Array.from({ length: 10 }, (_, i) => thing(`/${i}`));
 	expect(rankAtLeast(ten, {})).toBe(0);
 	expect(rankAtLeast(ten, Object.fromEntries(ten.map((t) => [t.ref, { mastered: true }])))).toBe(3); // 30,000 points; rank 3 takes 22,500, rank 4 40,000
+	expect(rankAtLeast(ten, {}, { Piloting: 10, Combat: 5 })).toBe(3); // 22,500 points
+	expect(rankAtLeast(ten, {}, { 'Mastery Rank': 17 })).toBe(17);
+	const forty = [thing('/k', { points: 7500, forty: true })];
+	expect([rankAtLeast(forty, { '/k': { mastered: true } }), rankAtLeast(forty, { '/k': { mastered: true, maxed: true } })]).toEqual([1, 2]);
 	expect(rankAtLeast([thing('/a', { mr: 8 })], { '/a': { mastered: true } })).toBe(8);
 });
 
@@ -126,6 +130,20 @@ describe('regular gear', () => {
 		const item = (uniqueName: string) => ({ uniqueName, name: 'Grimoire', category: 'Secondary', masterable: true });
 		const found = compileCraftables([item('/TnDoppelgangerGrimoire'), item('/TnGrimoire')], [{ blueprint: '/b', resultType: '/TnGrimoire', ingredients: [] }], new Map(), new Set());
 		expect(found.map((c) => c.ref)).toEqual(['/TnGrimoire']);
+	});
+	it('knows what the dataset forgets, and what goes to 40', () => {
+		const item = (uniqueName: string, name: string, category: string, type: string, more = {}) => ({ uniqueName, name, category, type, masterable: false, ...more });
+		const items = [
+			item('/Lotus/Weapons/Corpus/OperatorAmplifiers/Set1/Barrel/CorpAmpSet1BarrelPartA', 'Cantic Prism', 'Misc', 'Amp'), item('/Lotus/Weapons/Corpus/OperatorAmplifiers/Set1/Grip/CorpAmpSet1GripPartC', 'Certus Brace', 'Misc', 'Amp'),
+			item('/Lotus/Weapons/Infested/Pistols/InfKitGun/Barrels/InfBarrelEgg/InfModularBarrelEggPart', 'Sporelacer', 'Misc', 'Pistol'), item('/Khora', 'Khora', 'Warframes', 'Warframe', { masterable: true }),
+			item('/Lotus/Powersuits/Khora/Kavat/KhoraKavatPowerSuit', 'Venari', 'Pets', 'Warframe', { productCategory: 'SpecialItems' }), PLEXUS,
+			item('/Bramma', 'Kuva Bramma', 'Primary', 'Rifle', { masterable: true, maxLevelCap: 40 })
+		];
+		const found = compileCraftables(items, [], new Map(), new Set());
+		expect(found.map((c) => [c.name, c.kind, c.points, !!c.forty])).toEqual([['Cantic Prism', 'Amps', 3000, false], ['Khora', 'Warframes', 6000, false], ['Kuva Bramma', 'Primary', 3000, true], ['Plexus', 'Railjack', 6000, false], ['Sporelacer', 'Kitguns', 3000, false], ['Venari', 'Kavats', 6000, false]]);
+		const data = { ...game, craftables: found };
+		expect(names(easyMastery(data, {}, {}, {}, {})).level).toEqual([]);
+		expect(names(easyMastery(data, {}, {}, {}, { '/Khora': { crafted: true } })).level).toEqual(['Khora', 'Venari']);
 	});
 	it('uses the parts somebody has', () => {
 		const pieces = [{ id: 'bp', name: 'Blueprint', n: 1 }, { id: 'ch', name: 'Chassis', n: 1 }];

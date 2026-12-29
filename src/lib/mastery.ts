@@ -3,7 +3,12 @@ import { completion, isCrafted, type Counts, type ProgressMap } from './stock.ts
 import type { Craftable, GameData, Piece, Source } from './types.ts';
 
 /** The sections of the checklist, in the order of the codex. */
-export const SECTIONS = ['Warframes', 'Archwings and Necramechs', 'Primary', 'Secondary', 'Kitguns', 'Melee', 'Zaws', 'Sentinels', 'Kubrows', 'Kavats', 'MOAs and Hounds', 'Predasites and Vulpaphylas', 'Companion weapons', 'Archguns', 'Archmelee', 'K-Drives', 'Amps'];
+export const SECTIONS = ['Warframes', 'Archwings and Necramechs', 'Primary', 'Secondary', 'Kitguns', 'Melee', 'Zaws', 'Sentinels', 'Kubrows', 'Kavats', 'MOAs and Hounds', 'Predasites and Vulpaphylas', 'Companion weapons', 'Archguns', 'Archmelee', 'K-Drives', 'Amps', 'Railjack'];
+/** What somebody types in: the Mastery Rank, where Legendary 1 is 31, and the intrinsics. */
+export const MASTERY = 'Mastery Rank';
+export const INTRINSICS: Record<string, string[]> = { 'Railjack intrinsics': ['Tactical', 'Piloting', 'Gunnery', 'Engineering', 'Command'], 'Drifter intrinsics': ['Combat', 'Riding', 'Opportunity', 'Endurance'] };
+export const RANKS = [MASTERY, ...Object.values(INTRINSICS).flat()];
+export const highestRank = (name: string) => (name === MASTERY ? 40 : 10);
 const place = (kind: string) => (SECTIONS.indexOf(kind) + 1 || SECTIONS.length + 1);
 export const bySection = (a: string, b: string) => place(a) - place(b) || a.localeCompare(b);
 
@@ -27,11 +32,12 @@ export interface MissingNeed { name: string; n: number; /** Whether it takes mor
 export interface Suggestion { ref: string; name: string; points: number; slug: string | null; image: string | null; have: number; need: number; missing: MissingPart[]; needs: MissingNeed[]; /** Whether the game data lists any resources at all. */ knowsNeeds: boolean; from: Source[]; /** Everything it is crafted from is there. */ ready: boolean; credits: number; blueprint: number; hours: number; tooHigh: number | null }
 export interface Suggestions { level: Suggestion[]; craft: Suggestion[]; finish: Suggestion[]; buy: Suggestion[]; frames: Suggestion[]; more: Suggestion[] }
 
-/** The lowest rank somebody must have: rank n takes 2,500 × n² points, and an item cannot be levelled below its own rank. */
-export function rankAtLeast(craftables: Craftable[], progress: ProgressMap): number {
+/** The lowest rank somebody must have: rank n takes 2,500 × n² points, and an item cannot be levelled below its own rank. What they typed counts, unless it is out of date. */
+export function rankAtLeast(craftables: Craftable[], progress: ProgressMap, ranks: Counts = {}): number {
 	const done = craftables.filter((c) => progress[c.ref]?.mastered);
-	const points = done.reduce((sum, c) => sum + (c.points ?? 0), 0);
-	return Math.max(Math.min(30, Math.floor(Math.sqrt(points / 2500))), ...done.map((c) => c.mr));
+	const items = done.reduce((sum, c) => sum + (c.points ?? 0) * (c.forty && progress[c.ref]?.maxed ? 4 / 3 : 1), 0);
+	const points = Math.round(items) + Object.values(INTRINSICS).flat().reduce((sum, name) => sum + (ranks[name] ?? 0) * 1500, 0);
+	return Math.max(ranks[MASTERY] ?? 0, Math.min(30, Math.floor(Math.sqrt(points / 2500))), ...done.map((c) => c.mr));
 }
 
 /** "Pride Handle", and "Wrath Blade" for the one Pride takes from Wrath. */
@@ -43,11 +49,11 @@ export function placeOf(c: Craftable, piece: Piece): string | null {
 }
 
 /** `free` is what is owned and not marked for sale, `gear` the blueprints and parts of what is not a prime. */
-export function easyMastery(game: GameData, free: Counts, relics: Counts, resources: Counts, progress: ProgressMap, gear: Counts = {}): Suggestions {
+export function easyMastery(game: GameData, free: Counts, relics: Counts, resources: Counts, progress: ProgressMap, gear: Counts = {}, ranks: Counts = {}): Suggestions {
 	const result: Suggestions = { level: [], craft: [], finish: [], buy: [], frames: [], more: [] };
 	const where = game.where;
 	if (!where) return result; // game data from an older version, replaced shortly
-	const rank = rankAtLeast(game.craftables, progress);
+	const rank = rankAtLeast(game.craftables, progress, ranks);
 	const primes = new Map(game.primes.map((p) => [p.ref, p]));
 	const sources = new Map<string, { relic: GameData['relics'][number]; chance: number }[]>();
 	for (const relic of game.relics) for (const r of relic.rewards) sources.set(r.id, [...(sources.get(r.id) ?? []), { relic, chance: r.chance }]);
@@ -75,7 +81,7 @@ export function easyMastery(game: GameData, free: Counts, relics: Counts, resour
 			knowsNeeds: c.needs.length > 0, from: c.from ?? [],
 			ready: c.needs.length > 0 && !needs.length && (resources[CREDITS] ?? 0) >= c.credits + (c.blueprint ?? 0), credits: c.credits, blueprint: c.blueprint ?? 0, hours: c.hours, tooHigh: c.mr > rank ? c.mr : null
 		};
-		if (isCrafted(progress[c.ref])) result.level.push(suggestion);
+		if (isCrafted(progress[c.ref]) || (c.with && isCrafted(progress[c.with]))) result.level.push(suggestion);
 		else if (done && !done.missing.length && done.need) result.craft.push(suggestion);
 		else if (done && (done.have || inMyRelics(suggestion))) result.finish.push(suggestion);
 		else if (prime || / Prime$/.test(c.name)) continue; // nothing of it is there, or it is not to be had any more
