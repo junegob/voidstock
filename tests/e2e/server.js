@@ -30,6 +30,10 @@ const site = createServer(async (request, response) => {
 	const [, provider, step, ...rest] = url.pathname.split('/');
 	const answer = (/** @type {number} */ status, /** @type {unknown} */ body) => response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
 	const market = (/** @type {unknown} */ body) => answer(200, { apiVersion: 'test', data: body, error: null });
+	if (step === 'worldState.json') {
+		const date = (/** @type {number} */ hours) => ({ $date: { $numberLong: String(Date.now() + hours * 3_600_000) } });
+		return answer(200, { VoidTraders: [{ Activation: date(-1), Expiry: date(47), Node: 'PlutoHUB', Manifest: data.baro }] });
+	}
 	if (provider === 'data') return step === 'weekly.json' ? response.writeHead(200).end(data.weekly) : answer(200, data.files[step.replace('.json', '')] ?? []);
 	if (provider === 'assets') return response.writeHead(200, { 'content-type': 'image/png' }).end(PNG);
 	if (provider === 'v2') {

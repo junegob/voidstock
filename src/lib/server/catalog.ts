@@ -13,7 +13,7 @@ import { MarketQueue } from './queue.ts';
 const env = process.env;
 const MARKET = env.TEST_ONLY_MARKET_URL ?? 'https://api.warframe.market';
 const ASSETS = env.TEST_ONLY_MARKET_URL ? `${MARKET}/assets/` : 'https://warframe.market/static/assets/';
-const WFCD = env.TEST_ONLY_DATA_URL ?? 'https://raw.githubusercontent.com/WFCD/warframe-items/master/data/json';
+export const WFCD = env.TEST_ONLY_DATA_URL ?? 'https://raw.githubusercontent.com/WFCD/warframe-items/master/data/json';
 /** Pictures of everything that is not only at warframe.market. */
 const PICTURES = env.TEST_ONLY_MARKET_URL ? `${MARKET}/assets/` : 'https://cdn.warframestat.us/img/';
 const RECIPES = env.TEST_ONLY_DATA_URL ? `${WFCD}/ExportRecipes.json` : 'https://raw.githubusercontent.com/calamity-inc/warframe-public-export-plus/senpai/ExportRecipes.json';
@@ -25,7 +25,7 @@ export const USER_AGENT = `Voidstock/${version} (+https://junegob.eu/voidstock; 
 const MINUTE = 60_000;
 const DAY = 86_400_000;
 /** Raise this when compile.ts changes, so that stored game data is replaced right after an update. */
-const GAME_SHAPE = 29;
+const GAME_SHAPE = 30;
 export const FRESH = 10 * MINUTE;
 /** The long list of parts does not need prices to the minute, and asking for all of them that often would be rude. */
 export const FRESH_FOR_LISTS = 6 * 60 * MINUTE;
@@ -54,11 +54,11 @@ export const getGame = () => game;
 export const getGameAge = () => gameAt;
 export const getWeekly = () => weekly;
 
-async function stored<T>(key: string): Promise<{ data: T; at: number } | null> {
+export async function stored<T>(key: string): Promise<{ data: T; at: number } | null> {
 	const [row] = await query<{ data: T; fetched_at: Date }>('SELECT data, fetched_at FROM catalog WHERE key = $1', [key]);
 	return row ? { data: row.data, at: new Date(row.fetched_at).getTime() } : null;
 }
-const store = (key: string, data: unknown) =>
+export const store = (key: string, data: unknown) =>
 	query('INSERT INTO catalog (key, data) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET data = excluded.data, fetched_at = now()', [key, JSON.stringify(data)]);
 
 /** The stored copy while it is young enough. If a new one cannot be had, the old one. */
@@ -94,12 +94,23 @@ function use(data: GameData, items: c.MarketItem[], at: number) {
 		images.set(image, PICTURES + encodeURIComponent(from));
 		later.add(image);
 	}
+	usePictures(baros);
+}
+/** Pictures of what Baro sells. They are fetched when somebody looks at them. */
+let baros: string[] = [];
+export function usePictures(files: string[]) {
+	baros = files;
+	for (const file of files) {
+		if (images.has(file)) continue;
+		images.set(file, PICTURES + encodeURIComponent(file));
+		later.add(file);
+	}
 }
 /** Only what is on warframe.market. */
 export const itemOf = (id: string) => { const item = itemIn(game, id); return item?.unlisted ? null : item; };
 export const isKnownItem = (id: string) => !!itemOf(id);
 
-async function outside(url: string): Promise<Response> {
+export async function outside(url: string): Promise<Response> {
 	const r = await fetch(url, { headers: { 'user-agent': USER_AGENT }, signal: AbortSignal.timeout(90_000) });
 	if (!r.ok) throw new Error(`${new URL(url).host} answered with ${r.status}`);
 	return r;
@@ -124,9 +135,11 @@ async function loadWfcd(origins: c.Origins) {
 		}
 	}
 	items.push(c.PLEXUS);
-	const relics = c.compileRelics((await (await outside(`${WFCD}/Relics.json`)).json()) as c.WfcdRelic[], origins.relics);
+	const all = (await (await outside(`${WFCD}/Relics.json`)).json()) as c.WfcdRelic[];
+	const relics = c.compileRelics(all, origins.relics);
+	const refs = c.compileRefs([], all).relics;
 	const recipes = Object.entries((await (await outside(RECIPES)).json()) as Record<string, c.Recipe>).map(([blueprint, { resultType, buildPrice, buildTime, ingredients }]) => ({ blueprint, resultType, buildPrice, buildTime, ingredients }));
-	return { items, names, where, stuff, relics, recipes };
+	return { items, names, where, stuff, relics, refs, recipes };
 }
 
 /** Where things come from. Nice to have: without it the suggestions only say less. */
@@ -202,6 +215,7 @@ export async function refreshGame() {
 		primes,
 		extras: c.compileExtras(items, facts),
 		relics: wfcd.relics,
+		refs: { extras: c.compileRefs(items, []).extras, relics: wfcd.refs },
 		craftables,
 		resources: Object.fromEntries(resourceList(craftables).flatMap(({ ref }) => (wfcd.stuff[ref] ? [[ref, wfcd.stuff[ref]]] : []))),
 		weapons: c.compileWeapons(marketWeapons, wfcd.items, official),

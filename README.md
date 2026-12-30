@@ -15,7 +15,7 @@ warframe.market password or token either. Everything is typed in by hand, and ev
   stats come from [warframe-items](https://github.com/WFCD/warframe-items) and
   [warframe-public-export-plus](https://github.com/calamity-inc/warframe-public-export-plus), drop places from
   [warframe-drop-data](https://github.com/WFCD/warframe-drop-data). Riven trade
-  prices are published weekly by Digital Extremes. Riven base values are from the Warframe Wiki.
+  prices are published weekly by Digital Extremes, and Baro Ki'Teer's visits and stock in the public state of the game. Riven base values are from the Warframe Wiki.
 - All requests to warframe.market go through one queue, at most two per second, and stop for a while when the site
   asks for it. Answers are stored and shared. If the site is down, the old price stays, with its age.
 

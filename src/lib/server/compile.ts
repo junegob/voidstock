@@ -130,6 +130,12 @@ export function compileRelics(relics: WfcdRelic[], places: Origins['relics'] = {
 	return [...result.values()].filter((r) => r.rewards.length).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'en', { numeric: true }));
 }
 
+/** Which mod, arcane or relic the game means. Baro's stock only has those names. */
+export const compileRefs = (items: MarketItem[], relics: WfcdRelic[]): NonNullable<GameData['refs']> => ({
+	extras: Object.fromEntries(items.filter((i) => isExtra(i) && i.gameRef).map((i) => [i.gameRef, i.id])),
+	relics: Object.fromEntries(relics.flatMap((r) => (/ (Intact|Relic)$/.test(r.name) ? [[r.uniqueName, r.name.replace(/ \w+$/, '')]] : [])))
+});
+
 /** "/Lotus/.../OrokinCell" -> "Orokin Cell", for the few things without a name in the lists. */
 const readable = (ref: string) => ref.split('/').pop()!.replace(/([a-z])([A-Z0-9])/g, '$1 $2');
 

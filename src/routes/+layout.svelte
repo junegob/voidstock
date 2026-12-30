@@ -102,6 +102,7 @@
 					{@render item(resolve('/open'), 'relic', 'Open a relic', page.route.id === '/open')}
 					{#snippet trades()}{#each TRADES as t (t.id)}{@render item(tradesUrl(t.id), t.icon, t.name, trading === t.id)}{/each}{/snippet}
 					{@render fold('trades', 'swap', 'Trades', trades)}
+					{@render item(resolve('/baro'), 'bag', 'Baro Ki’Teer', page.route.id === '/baro')}
 					{@render item(resolve('/rivens'), 'riven', 'Rivens', page.route.id === '/rivens')}
 					{@render item(resolve('/people'), 'people', 'People', page.route.id === '/people')}
 					{@render profile()}

@@ -25,7 +25,7 @@ export interface Extra { id: string; slug: string; name: string; kind: ExtraKind
 /** `where` says where resources are found. It is missing in data stored by versions before 0.2. */
 /** A mission or junction. Its mastery points, if any, come once on normal and once more on the Steel Path. */
 export interface Mission { id: string; name: string; planet: string; type: string; points: number }
-export interface GameData { /** Which version of compile.ts made this, see GAME_SHAPE. */ shape?: number; /** Pictures and types of what things are crafted from. */ resources?: Record<string, { image?: string; type?: string }>; where?: Record<string, string>; /** Missing in data stored by versions before 0.16. */ extras?: Extra[]; primes: Prime[]; relics: Relic[]; craftables: Craftable[]; weapons: RivenWeapon[]; stats: RivenStat[]; missions?: Mission[] }
+export interface GameData { /** Which version of compile.ts made this, see GAME_SHAPE. */ shape?: number; /** Pictures and types of what things are crafted from. */ resources?: Record<string, { image?: string; type?: string }>; /** The game's own names of mods, arcanes and relics, with our id or the relic's name. Baro's stock uses them. */ refs?: { extras: Record<string, string>; relics: Record<string, string> }; where?: Record<string, string>; /** Missing in data stored by versions before 0.16. */ extras?: Extra[]; primes: Prime[]; relics: Relic[]; craftables: Craftable[]; weapons: RivenWeapon[]; stats: RivenStat[]; missions?: Mission[] }
 
 /** One cheap online offer. */
 export interface Offer { platinum: number; quantity: number }

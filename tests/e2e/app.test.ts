@@ -723,6 +723,38 @@ test('mods and arcanes are counted and sold by rank', async ({ page }, info) => 
 	await expect(count(page, 'Primed Continuity, rank 10')).toHaveValue('1');
 });
 
+test('Baro: a countdown until he comes, then what is missing', async ({ page }, info) => {
+	await logIn(page, me(info));
+	await show(page, 'Mods');
+	await tap(page, 'Primed Continuity, rank 0').click();
+	await saved(page);
+	const card = (name: string) => page.getByRole('listitem').filter({ hasText: name });
+	await expect(async () => {
+		await page.goto(`${BASE}/baro`);
+		await expect(card('Primed Continuity')).toBeVisible({ timeout: 1000 });
+	}).toPass();
+	await expect(page.getByText('Leaves in')).toBeVisible();
+	await expect(card('Primed Continuity')).toContainText('1 owned');
+	await expect(card('Peculiar Bloom')).toContainText(/Missing.*250.*200,000/s);
+	await expect(card('Kulstar')).toContainText('Missing');
+	await expect(card('Axi A1')).toContainText('Missing');
+	await expect(page.getByText('4 missing')).toBeVisible();
+	await expect(card('Affinity Booster')).toHaveCount(0);
+	await noSideScroll(page);
+	await tab(page, 'Other (3)');
+	await expect(card('Affinity Booster 3 Day')).toBeVisible();
+	await expect(card('Kulstar')).toHaveCount(0);
+	await expect(page.getByText('Missing', { exact: true })).toHaveCount(0);
+	// Two days and a bit earlier.
+	await page.clock.setFixedTime(Date.now() - 50 * 3_600_000);
+	await page.reload();
+	await expect(page.getByText('Arrives in')).toBeVisible();
+	await expect(page.getByText(/2 d [01] h/)).toBeVisible();
+	await expect(page.getByText(/Orcus Relay, Pluto/)).toBeVisible();
+	await expect(page.getByRole('list', { name: 'Mods' })).toHaveCount(0);
+	await noSideScroll(page);
+});
+
 test('ducats: picked for a number, traded in together, and undone', async ({ page }, info) => {
 	await logIn(page, me(info));
 	for (let i = 0; i < 4; i++) await tap(page, 'Fang Prime Blueprint').click();

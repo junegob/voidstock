@@ -31,6 +31,11 @@ Public web app at junegob.eu/voidstock, for anyone who plays Warframe. English, 
 - Profiles are private by default. Every query in `people.ts` checks `public` and the shown group in SQL. Credits,
   resources, trade history, notes, settings and logins are never shown. Something new stays private until people choose to show it.
 
+## Baro Ki'Teer
+
+- His visits come from `api.warframe.com/cdn/worldState.php`, a public file that needs no login. His stock is only in it
+  while he is there. One request an hour is enough, see `src/lib/server/baro.ts`.
+
 ## Working on it
 
 - Commands are in the README. Run `pnpm check`, `pnpm test`, `pnpm build` and `pnpm test:e2e`.

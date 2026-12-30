@@ -1,6 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 import { resolve as path } from '$app/paths';
 import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
+import { startBaro } from '#lib/server/baro.ts';
 import { startCatalog } from '#lib/server/catalog.ts';
 import { purge, readSession } from '#lib/server/sessions.ts';
 
@@ -9,7 +10,7 @@ export const init: ServerInit = async () => {
 	void run();
 	setInterval(run, 86_400_000).unref();
 	// The first deployment may start before the tables exist.
-	const start = (): Promise<void> => startCatalog().catch((e) => {
+	const start = (): Promise<void> => startCatalog().then(startBaro).catch((e) => {
 		console.error('Loading the stored data failed:', e.message);
 		setTimeout(start, 5000).unref();
 	});
