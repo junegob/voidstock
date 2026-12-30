@@ -31,10 +31,16 @@
 	const list = $derived(page.route.id === '/[section]/[[list]]' ? listAt(page.params.section, page.params.list) : undefined);
 	const trading = $derived(tradesAt(page.route.id));
 	const farming = $derived(farmAt(page.route.id, page.url.searchParams.get('view')));
-	const inside = $derived({ farm: !!farming, trades: !!trading, inventory: list?.section === 'inventory', progress: list?.section === 'progress' });
+	/** The profile that is open. Its pages are in the menu, like one's own. */
+	const person = $derived(page.route.id === '/people/[name]/[[view]]' ? (page.data.person as { name: string; shown: Group[] } | undefined) : undefined);
+	const views = $derived(person ? viewsOf(person.shown) : []);
+	const theirs = $derived(views.find((v) => v.id === page.params.view)?.section);
+	const inside = $derived({ theirInventory: theirs === 'inventory', theirProgress: theirs === 'progress', farm: !!farming, trades: !!trading, inventory: list?.section === 'inventory', progress: list?.section === 'progress' });
 	const unfolded = $state(untrack(() => ({ ...inside })));
 	afterNavigate(({ from }) => {
 		open = false;
+		if (inside.theirInventory) unfolded.theirInventory = true;
+		if (inside.theirProgress) unfolded.theirProgress = true;
 		if (from?.route.id === page.route.id && from?.params?.section === page.params.section) return;
 		if (inside.trades) unfolded.trades = true;
 		if (farming) unfolded.farm = true;
@@ -50,8 +56,6 @@
 			// lasts until the page closes
 		}
 	}
-	/** The profile that is open. Its pages are in the menu, like one's own. */
-	const person = $derived(page.route.id === '/people/[name]/[[view]]' ? (page.data.person as { name: string; shown: Group[] } | undefined) : undefined);
 	const label = $derived(phone ? (open ? 'Close menu' : 'Open menu') : small ? 'Expand menu' : 'Collapse menu');
 </script>
 
@@ -62,7 +66,12 @@
 {#snippet profile()}
 	{#if person}<div class="sub" role="group" aria-label="Profile of {person.name}">
 		{@render item(viewUrl(person.name), 'person', person.name, !page.params.view)}
-		{#each viewsOf(person.shown) as v (v.id)}{@render item(viewUrl(person.name, v.id), v.icon, v.name, page.params.view === v.id)}{/each}
+		{#snippet pages(section?: string)}{#each views.filter((v) => v.section === section) as v (v.id)}{@render item(viewUrl(person.name, v.id), v.icon, v.name, page.params.view === v.id)}{/each}{/snippet}
+		{@render pages()}
+		{#each SECTIONS as s (s.id)}
+			{#snippet lists()}{@render pages(s.id)}{/snippet}
+			{#if views.some((v) => v.section === s.id)}{@render fold(s.id === 'inventory' ? 'theirInventory' : 'theirProgress', s.icon, s.name, lists)}{/if}
+		{/each}
 	</div>{/if}
 {/snippet}
 
@@ -133,8 +142,8 @@
 	.turn.unfolded { rotate: 0deg; }
 	.turn :global(svg) { width: 16px; }
 	.sub:not([hidden]) { display: grid; gap: 2px; padding-left: 22px; }
-	nav .sub a { min-height: 36px; font-size: 14px; }
-	nav .sub a > :global(svg) { width: 18px; }
+	nav .sub :is(a, .fold) { min-height: 36px; font-size: 14px; }
+	nav .sub :is(a, .fold) > :global(svg) { width: 18px; }
 	nav .text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.foot { display: flex; align-items: center; gap: 4px; padding-top: 8px; }
 	.on-desktop { flex: 1; min-width: 0; }
@@ -174,7 +183,7 @@
 		.on-phone .account { min-height: 44px; max-width: 45vw; }
 		.menu { display: none; padding-top: 8px; }
 		.open .menu { display: flex; }
-		nav :is(a, .fold), nav .sub a { min-height: 44px; }
+		nav :is(a, .fold), nav .sub :is(a, .fold) { min-height: 44px; }
 		.page { min-height: calc(100dvh - 57px); padding: 18px 14px 0; }
 		footer p:last-child { margin-left: 0; text-align: left; }
 	}

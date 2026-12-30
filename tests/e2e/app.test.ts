@@ -1062,6 +1062,15 @@ test('a profile is private until its owner shares it, and shows only what they c
 		if (list === 'Primes') await expect(visitor.getByRole('listitem').filter({ hasText: 'Fang Prime' })).toContainText('Blade');
 		await visitor.getByRole('heading', { level: 1 }).getByRole('link', { name }).click();
 	}
+	// The menu groups them as it does one's own.
+	await visitor.goto(`${BASE}/people/${name}`);
+	const menu = visitor.getByRole('button', { name: 'Open menu' });
+	if (await menu.isVisible()) await menu.click();
+	const theirs = visitor.getByRole('group', { name: `Profile of ${name}` });
+	await expect(theirs.getByRole('link', { name: 'Primes' })).toBeHidden();
+	await theirs.getByRole('button', { name: 'Inventory' }).click();
+	await theirs.getByRole('link', { name: 'Primes' }).click();
+	await expect(visitor.getByRole('heading', { level: 1 })).toContainText('Primes');
 	expect((await visitor.request.get(`${BASE}/people`, { maxRedirects: 0 })).status()).toBe(303);
 
 	await page.getByRole('checkbox', { name: /^For sale/ }).check();
