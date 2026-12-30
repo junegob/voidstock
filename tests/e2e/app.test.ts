@@ -659,6 +659,10 @@ test('mods and arcanes are counted and sold by rank', async ({ page }, info) => 
 	expect(await names()).toEqual(['Ubri-Kaneph']);
 	await tap(page, 'Ubri-Kaneph, rank 5').click();
 	await tab(page, 'Parazon');
+	await expect(tap(page, 'Khra, rank 3')).toHaveCount(0); // that is a used up one
+	await expect(tap(page, 'Khra, rank 0')).toHaveText('3');
+	for (let i = 0; i < 2; i++) await tap(page, 'Khra, rank 0').click();
+	await expect(page.getByText('3 charges')).toBeVisible();
 	await expect(tap(page, 'Swift Mercy')).toBeVisible();
 	await expect(tap(page, 'Primed Continuity, rank 10')).toHaveCount(0);
 	await show(page, 'Arcanes');
@@ -678,7 +682,8 @@ test('mods and arcanes are counted and sold by rank', async ({ page }, info) => 
 	expect([drawn.status(), drawn.headers()['content-type'], (await drawn.text()).split('<image ').length]).toEqual([200, 'image/svg+xml', 5]);
 	await tab(page, 'Arcanes');
 	await expect(page.getByRole('link', { name: 'Arcane Energize, rank 3', exact: true })).toBeVisible();
-	await expect(page.getByRole('listitem').filter({ hasText: 'Arcane Energize, rank 0' })).toContainText('20 p');
+	await expect(page.getByRole('listitem').filter({ hasText: 'Arcane Energize, rank 0' })).toContainText(/Rank 0\s*20 p\s*Rank 5\s*90 p/);
+	await expect(page.getByRole('listitem').filter({ hasText: 'Arcane Energize, rank 3' })).toContainText(/Rank 0\s*20 p\s*Rank 3\s*90 p\s*Rank 5\s*90 p/);
 	await expect(page.getByRole('link', { name: 'Primed Continuity, rank 10', exact: true })).toHaveCount(0);
 	await page.getByRole('link', { name: 'Arcane Energize, rank 3', exact: true }).click();
 	await expect(drawer.getByRole('group', { name: 'Rank' }).getByRole('button')).toHaveCount(6);
@@ -689,6 +694,7 @@ test('mods and arcanes are counted and sold by rank', async ({ page }, info) => 
 	await tab(page, 'Mods');
 	await expect(page.getByRole('link', { name: 'Ubri-Kaneph, rank 5', exact: true })).toHaveCount(0); // the only one
 	await expect(page.getByText('Umbral Fiber')).toHaveCount(0);
+	await expect(page.getByRole('link', { name: 'Khra, rank 0', exact: true })).toBeVisible();
 	await page.getByRole('link', { name: 'Primed Continuity, rank 10', exact: true }).click();
 	await expect(page.getByLabel('Price in platinum')).toHaveValue('90');
 	await expect(page.getByRole('spinbutton', { name: 'Quantity' })).toHaveValue('2');

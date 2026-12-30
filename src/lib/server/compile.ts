@@ -51,6 +51,8 @@ function knownType({ type, pet }: ModFacts = {}): string | null {
 	if (type === 'Companion Mod' && pet) return /^companion$/i.test(pet) ? 'Companion' : BEASTS.test(pet) ? 'Beast' : 'Robotic';
 	return TYPES.find(([name]) => name.test(type))?.[1] ?? null;
 }
+/** Requiem and antivirus mods. Their rank counts the charges that are gone. */
+const hasCharges = (i: MarketItem) => /\/Mods\/(Immortal|DataSpike\/Potency)\//.test(i.gameRef) && !!i.maxRank;
 function typeOf(i: MarketItem, facts?: ModFacts): string {
 	if (isArtifact(i)) return isArcane(i) ? 'Tektolyst artifacts' : 'Antique';
 	if (isVeiled(i)) return 'Rivens';
@@ -86,7 +88,7 @@ export function compileExtras(items: MarketItem[], known: Record<string, ModFact
 		id: `wf-${ref.split('/').pop()}`, slug: '', name, kind: 'Mods', unlisted: true, type: knownType(rest) ?? '', rarity: RARITIES.find((r) => r === rarity) ?? null, image: imageName ?? null, max
 	}]);
 	return items.filter(isExtra).map((i): Extra => ({
-		id: i.id, slug: i.slug, name: i.i18n.en.name, kind: isArcane(i) ? 'Arcanes' : 'Mods', ...(isArcane(i) && { arcane: true }), type: typeOf(i, facts[i.gameRef]), rarity: rarity(i), image: framedName(fileOf(i), facts[i.gameRef]?.imageName, files) ?? fileOf(i), max: i.maxRank ?? 0,
+		id: i.id, slug: i.slug, name: i.i18n.en.name, kind: isArcane(i) ? 'Arcanes' : 'Mods', ...(isArcane(i) && { arcane: true }), ...(hasCharges(i) && { charges: true }), type: typeOf(i, facts[i.gameRef]), rarity: rarity(i), image: framedName(fileOf(i), facts[i.gameRef]?.imageName, files) ?? fileOf(i), max: i.maxRank ?? 0,
 		// The first is the normal one: "regular", or "unrevealed" for a veiled riven.
 		...(i.subtypes?.length && { sub: i.subtypes[0] })
 	})).concat(unlisted).sort((a, b) => place(a) - place(b) || a.name.localeCompare(b.name));

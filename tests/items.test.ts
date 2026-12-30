@@ -1,6 +1,6 @@
 import { FLAT, symbolOf } from '../src/lib/server/framed.ts';
 import { describe, expect, it } from 'vitest';
-import { fitsTab, lastCopies, itemIn, keyOf, ranksOf, splitKey } from '../src/lib/items.ts';
+import { fitsTab, lastCopies, itemIn, keyOf, ranksOf, splitKey, usedUp } from '../src/lib/items.ts';
 import { RETIRED, compileExtras, type MarketItem, modFacts, type WfcdMod } from '../src/lib/server/compile.ts';
 import { game } from './database.ts';
 
@@ -75,6 +75,15 @@ describe('mods and arcanes', () => {
 		const extras = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
 		expect(lastCopies(extras, { a: 3, 'a@5': 2, b: 1, blade: 4 }, {})).toEqual({ 'a@5': 1, b: 1 });
 		expect(lastCopies(extras, { a: 3, 'a@5': 2, b: 1 }, { 'a@5': 2, b: 1 })).toEqual({ a: 1 });
+	});
+	it('know that Requiem and antivirus mods are full at rank 0', () => {
+		const ref = '/Lotus/Upgrades/Mods/';
+		const made = compileExtras([item('Khra', ['mod'], { gameRef: ref + 'Immortal/ImmortalEightMod', maxRank: 3 }), item('Quick Correct', ['mod'], { gameRef: ref + 'DataSpike/Potency/GainAntivirusSmallOnSingleUseMod', maxRank: 3 }), item('Untraceable', ['mod'], { gameRef: ref + 'DataSpike/Cipher/OnHackInvisMod' }), item('Flow', ['mod'], { gameRef: ref + 'Warframe/Flow', maxRank: 5 })]);
+		expect(Object.fromEntries(made.map((x) => [x.name, [!!x.charges, ranksOf(x)]]))).toEqual({ Khra: [true, [0]], 'Quick Correct': [true, [0]], Untraceable: [false, [0]], Flow: [false, [0, 5]] });
+		const khra = made.find((x) => x.name === 'Khra')!;
+		expect([0, 2, 3].map((r) => usedUp(khra, r))).toEqual([false, false, true]);
+		expect(lastCopies([{ id: 'k', charges: true }], { k: 2, 'k@1': 1, 'k@3': 4 }, {})).toEqual({ k: 1 });
+		expect(lastCopies([{ id: 'k', charges: true }], { k: 2, 'k@1': 1, 'k@3': 4 }, { k: 2 })).toEqual({ 'k@1': 1 });
 	});
 	it('leave out what is not one mod', () => expect(compileExtras([item('Grendel Chassis Locator', ['mod', 'locator'], { gameRef: '/GrendelKeyA' }), item('Arbiters of Hexis Augment Mod', ['syndicate', 'mod', 'rare'], { gameRef: '' })])).toEqual([]));
 	it('get the symbol from the game when the picture on the market is outdated', () => {

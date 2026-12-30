@@ -50,7 +50,8 @@
 		relics: [['owned', 'Owned'], ['all', 'Everything'], ['missing', 'Not owned'], ['current', 'Not vaulted']]
 	} as const;
 	/** Whatever was entered stays in reach, also at a rank that is not offered. */
-	const ranksFor = (x: { id: string; max: number; arcane?: boolean }) => Array.from({ length: x.max + 1 }, (_, r) => r).filter((r) => ranksOf(x).includes(r) || data.parts[keyOf(x.id, r)]);
+	const ranksFor = (x: { id: string; max: number; arcane?: boolean; charges?: boolean }) => Array.from({ length: x.max + 1 }, (_, r) => r).filter((r) => ranksOf(x).includes(r) || data.parts[keyOf(x.id, r)]);
+	const chargesAt = (x: { max: number }, rank: number) => (x.max - rank === 1 ? '1 charge' : `${x.max - rank} charges`);
 	const has = (kind: string) => data.extras.some((x) => x.kind === kind && ranksFor(x).some((r) => data.parts[keyOf(x.id, r)]));
 	// Every list keeps its own tab and filter.
 	const filters = $state<Record<ListId, string>>(untrack(() => ({ primes: look ? 'owned' : 'all', blueprints: look ? 'owned' : 'open', mastered: 'all', ranks: 'all', missions: 'all', helminth: 'all', mods: look || has('Mods') ? 'owned' : 'all', arcanes: look || has('Arcanes') ? 'owned' : 'all', relics: look || Object.values(data.relics).some((n) => n > 0) ? 'owned' : 'all' })));
@@ -170,7 +171,7 @@
 	let order = $state<(typeof ORDERS)[number][0]>('rarity');
 	const FEW = 60;
 	let shownMost = $state(FEW);
-	const holds = (x: { id: string; max: number; arcane?: boolean }, counts: Counts) => ranksFor(x).some((r) => counts[keyOf(x.id, r)] > 0);
+	const holds = (x: { id: string; max: number; arcane?: boolean; charges?: boolean }, counts: Counts) => ranksFor(x).some((r) => counts[keyOf(x.id, r)] > 0);
 	const extrasFitting = $derived(extraList ? extras.filter((x) => (tab === ALL || fitsTab(x.type, tab)) && fits(x.name) && (filter === 'all' || (!look && words.length > 0) || holds(x, before.parts) || holds(x, parts))) : []);
 	// They come by rarity.
 	const extrasFound = $derived(order === 'name' ? extrasFitting.toSorted((a, b) => a.name.localeCompare(b.name)) : extrasFitting);
@@ -248,12 +249,12 @@
 	</span>
 {/snippet}
 
-{#snippet rankCounts(x: { id: string; name: string; max: number; arcane?: boolean })}
+{#snippet rankCounts(x: { id: string; name: string; max: number; arcane?: boolean; charges?: boolean })}
 	{const all = $derived(ranksFor(x).map((r) => ({ r, key: keyOf(x.id, r), name: rankedName(x, r), n: parts[keyOf(x.id, r)] ?? 0 })))}
-	{#if !look}<div class="ranks"><span aria-hidden="true">Rank</span>{#each all as { r, key, name, n } (r)}<button type="button" data-tap="1" class={{ has: n > 0 }} aria-label="{name}: {n}. Add one" title="Add a copy at rank {r}" onclick={() => add('parts', key, name, 1)}>{r === x.max && !x.arcane ? 'Max' : r}</button>{/each}</div>{/if}
+	{#if !look}<div class="ranks"><span aria-hidden="true">{x.charges ? 'Charges' : 'Rank'}</span>{#each all as { r, key, name, n } (r)}<button type="button" data-tap="1" class={{ has: n > 0 }} aria-label="{name}: {n}. Add one" title={x.charges ? `Add a copy with ${chargesAt(x, r)}` : `Add a copy at rank ${r}`} onclick={() => add('parts', key, name, 1)}>{x.charges ? x.max - r : r === x.max && !x.arcane ? 'Max' : r}</button>{/each}</div>{/if}
 	{#each all.filter((a) => a.n) as { r, key, name, n } (r)}
 		<div class="chip has held">
-			<span>Rank {r}</span>
+			<span>{x.charges ? chargesAt(x, r) : `Rank ${r}`}</span>
 			{#if look}<b class="count">{n}</b>{:else}<input class="count" type="number" inputmode="numeric" min="0" max={most('parts', key)} value={n} aria-label={name} title="Type how many you have" onfocus={(e) => e.currentTarget.select()} onchange={(e) => typed('parts', key, name, e)} onkeydown={entered} />
 			<button type="button" class="less" data-less aria-label="One less: {name}" title="One less" onclick={() => add('parts', key, name, -1)}><Icon name="minus" /></button>{/if}
 		</div>

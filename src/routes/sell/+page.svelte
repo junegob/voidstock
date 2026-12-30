@@ -49,8 +49,9 @@
 	const things = (n: number) => `${n.toLocaleString('en')} ${n === 1 ? 'item' : 'items'}`;
 
 	onMount(() => {
+		const others = new Set(Object.values(data.ladders).flat().map((l) => l.id).filter((id) => !data.rows.some((r) => r.free > 0 && r.id === id)));
 		const stops = [
-			followPrices([...data.rows.filter((r) => r.free > 0).map((r) => r.id), ...data.sets.map((s) => s.id)], (p, n) => { prices = { ...prices, ...p }; waiting = n; }),
+			followPrices([...data.rows.filter((r) => r.free > 0).map((r) => r.id), ...data.sets.map((s) => s.id), ...others], (p, n) => { prices = { ...prices, ...p }; waiting = n; }),
 			followPrices(data.sales.flatMap((s) => s.item ?? []), (_, n) => { if (!n) void invalidateAll(); }, true)
 		];
 		return () => stops.forEach((s) => s());
@@ -64,7 +65,7 @@
 	const base = $derived(data.all.find((x) => x.id === at?.id) ?? null);
 	const item = $derived(base && at && at.rank <= (base.max ?? 0) ? { slug: base.slug, name: rankedName({ name: base.name, max: base.max ?? 0 }, at.rank) } : null);
 	/** Of a mod or arcane: those of items.ts, and the one that was asked for. */
-	const ranks = $derived(base?.max && at ? [...new Set([...ranksOf({ max: base.max, arcane: base.arcane }), at.rank])].sort((a, b) => a - b) : []);
+	const ranks = $derived(base?.max && at ? [...new Set([...ranksOf({ max: base.max, arcane: base.arcane, charges: base.charges }), at.rank])].sort((a, b) => a - b) : []);
 	const other = $derived(itemId ? '' : (params.get('name') ?? '').trim());
 	const name = $derived(item?.name ?? other);
 	const options = $derived.by(() => {
@@ -152,7 +153,10 @@
 
 {#snippet card(r: Row)}
 	<PartCard name={r.name} image={r.image} about={spareText(r)} href="?item={r.id}">
-		<strong>{r.platinum ? `${r.platinum} p` : r.price ? 'No sellers' : waiting ? 'Loading' : 'No price'}</strong>{#if r.price}<span class="small when">{ago(r.price.at)}</span>{/if}
+		{#each data.ladders[r.id] ?? [] as l (l.id)}
+			{const p = $derived(priceOf(l))}
+			<span class={['at', { own: l.id === r.id }]}><span>Rank {l.rank}</span><b>{p?.suggested ? `${p.suggested} p` : '–'}</b></span>
+		{:else}<strong>{r.platinum ? `${r.platinum} p` : r.price ? 'No sellers' : waiting ? 'Loading' : 'No price'}</strong>{/each}{#if r.price}<span class="small when">{ago(r.price.at)}</span>{/if}
 	</PartCard>
 {/snippet}
 
@@ -214,7 +218,7 @@
 			{#if !name}
 				<div class="field"><span>What do you sell?</span><Picker label="What do you sell?" placeholder="Search, or type any name" {options} bind:value={wanted} onchoose={() => prepare({ item: rankFor(wanted) })} onother={(name) => prepare({ name })} /></div>
 			{:else}
-				{#if ranks.length}<div class="ranks"><span aria-hidden="true">Rank</span><div class="segments" role="group" aria-label="Rank">{#each ranks as r (r)}<button type="button" aria-label="Rank {r}" aria-pressed={at!.rank === r} onclick={() => goto(`?item=${keyOf(at!.id, r)}`, { reset: false, replace: true })}>{r}</button>{/each}</div></div>{/if}
+				{#if ranks.length > 1}<div class="ranks"><span aria-hidden="true">Rank</span><div class="segments" role="group" aria-label="Rank">{#each ranks as r (r)}<button type="button" aria-label="Rank {r}" aria-pressed={at!.rank === r} onclick={() => goto(`?item=${keyOf(at!.id, r)}`, { reset: false, replace: true })}>{r}</button>{/each}</div></div>{/if}
 				{#if item}
 					<div>
 						<p class="small">{#if loading}Asking for the current price.{:else if live}Cheapest online sellers, {ago(live.at)}{:else}No price yet.{/if}</p>
@@ -242,6 +246,9 @@
 	section > .small { margin-bottom: 10px; }
 	section > h2 { margin-bottom: 6px; }
 	.when { text-align: right; }
+	.at { display: grid; flex: none; min-width: 56px; color: var(--muted); font-size: 13px; line-height: 1.3; }
+	.at b { font-size: 16px; font-weight: 650; }
+	.at.own { color: var(--accent); }
 	.does { display: flex; align-items: center; gap: 6px; margin-top: auto; }
 	.does input { width: 64px; }
 	.all { grid-column: 1 / -1; }

@@ -6,7 +6,7 @@ export const gameLists = ({ primes, craftables, relics, missions = [], extras = 
 	primes, missions,
 	items: craftables.map(({ ref, name, kind, helminth, forty, points, image }) => ({ ref, name, kind, points, image: image ?? null, helminth: !!helminth, forty: !!forty })),
 	blueprints: craftables.filter((c) => c.pieces).map(({ ref, name, kind, pieces }) => ({ ref, name, kind, parts: pieces! })),
-	extras: extras.map(({ id, name, kind, arcane, type = '', rarity = null, image, max, unlisted }) => ({ id, name, kind, arcane, type, rarity, image, max, unlisted })),
+	extras: extras.map(({ id, name, kind, arcane, charges, type = '', rarity = null, image, max, unlisted }) => ({ id, name, kind, arcane, charges, type, rarity, image, max, unlisted })),
 	relicNames: relics.map((r) => ({ name: r.name, vaulted: r.vaulted }))
 });
 /** Together with what somebody has and did. */

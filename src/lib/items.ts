@@ -11,19 +11,23 @@ export function splitKey(key: string): { id: string; rank: number } | null {
 	return found && { id: found[1], rank: Number(found[2] ?? 0) };
 }
 export const rankedName = (x: { name: string; max: number }, rank: number) => (x.max ? `${x.name}, rank ${rank}` : x.name);
-/** What can be chosen. Arcanes are often kept half way, mods are traded at the lowest or highest rank. */
-export const ranksOf = (x: { max: number; arcane?: boolean }) => (x.arcane ? Array.from({ length: x.max + 1 }, (_, r) => r) : x.max ? [0, x.max] : [0]);
+/** What can be chosen. Arcanes are often kept half way, mods are traded at the lowest or highest rank. What has charges is worth something when it is full. */
+export const ranksOf = (x: { max: number; arcane?: boolean; charges?: boolean }) => (x.charges ? [0] : x.arcane ? Array.from({ length: x.max + 1 }, (_, r) => r) : x.max ? [0, x.max] : [0]);
+
+/** Nobody needs a mod without charges, so it is never suggested for sale. */
+export const usedUp = (x: { max: number; charges?: boolean }, rank: number) => !!x.charges && rank >= x.max;
 
 /** Mods for any companion are with the beasts and with the robotic ones, as in the game. */
 export const fitsTab = (type: string, tab: string) => type === tab || (type === 'Companion' && (tab === 'Beast' || tab === 'Robotic'));
 
-/** One copy of every mod and arcane is kept: the highest rank that is not marked for sale. */
-export function lastCopies(extras: { id: string }[], owned: Record<string, number>, onSale: Record<string, number>): Record<string, number> {
-	const ids = new Set(extras.map((x) => x.id));
+/** One copy of every mod and arcane is kept: the highest rank that is not marked for sale. Of those with charges, the fullest. */
+export function lastCopies(extras: { id: string; charges?: boolean }[], owned: Record<string, number>, onSale: Record<string, number>): Record<string, number> {
+	const known = new Map(extras.map((x) => [x.id, x]));
 	const best = new Map<string, number>();
 	for (const [key, n] of Object.entries(owned)) {
 		const at = splitKey(key);
-		if (at && ids.has(at.id) && n > (onSale[key] ?? 0)) best.set(at.id, Math.max(at.rank, best.get(at.id) ?? 0));
+		const x = at && known.get(at.id);
+		if (x && n > (onSale[key] ?? 0)) best.set(at.id, x.charges ? Math.min(at.rank, best.get(at.id) ?? at.rank) : Math.max(at.rank, best.get(at.id) ?? 0));
 	}
 	return Object.fromEntries([...best].map(([id, rank]) => [keyOf(id, rank), 1]));
 }
